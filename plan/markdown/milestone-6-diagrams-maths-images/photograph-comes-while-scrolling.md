@@ -11,6 +11,8 @@ so that I need not stop and wait for it.
 * To find out first, in the protocol's text and in kitty and zellij: whether a placement may be changed between the chunks of a picture. From memory it may not.
 * If it may not, two ways to compare: a large picture is sent in bands, each a picture of its own with its own placement, so that a cut loses one band only; or a smaller one is sent first, a quarter of the bytes, and the full one at rest. Bands lose no sharpness and need no second bitmap, but more placements.
 * A picture that is no longer near the screen is not sent on.
+* Found by the review of images-in-the-terminal, 2026-12-30: a picture is sent again although the core still has its bitmap. The viewer forgets one that is more than a screen away, so three pages down and up send a photograph of 2.4 MB again, 4 s at 1 MB/s; and a resize by one row erases and sends all pictures again, though no room changes. Formulas do the same.
+  To weigh here: keep the last few pictures in the terminal within a limit of bytes, and after a resize place again what the terminal still has. If it does not fit in the points, a story of its own.
 
 ## Acceptance criteria
 
