@@ -133,3 +133,26 @@ fn a_set_that_begins_inside_a_quote_in_the_record_view_takes_it_whole() {
     assert_eq!(sel_range(&mut view), Some((8, 11)));
     assert_eq!(selected(&mut view), Some("\"".to_owned() + "b"));
 }
+
+/// Guards: an end at the edge of a written character, or in markup that is
+/// written for none, is where it was put.
+#[test]
+fn a_set_that_begins_at_or_after_a_written_character_begins_there() {
+    for Written {
+        name,
+        text,
+        start,
+        end,
+        ..
+    } in FILES
+    {
+        let (mut view, _dir) = view(name, text);
+        for from in [start, end] {
+            set(&mut view, from, end + 1);
+            assert_eq!(sel_range(&mut view), Some((from, end + 1)), "{text:?}");
+        }
+    }
+    let (mut view, _dir) = view("t.md", "a **bc** d\n");
+    set(&mut view, 3, 6);
+    assert_eq!(sel_range(&mut view), Some((3, 6)));
+}
