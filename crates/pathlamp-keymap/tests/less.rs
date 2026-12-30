@@ -207,43 +207,18 @@ fn v_is_the_editor_but_in_the_cursor_mode() {
     assert_eq!(resolve(Context::Cursor, "v"), ["sel.start mode=char"]);
 }
 
-/// The sequences `esc` begins in the document.
-const ESC: [(&str, &str); 7] = [
-    ("u", "search.clear"),
-    ("v", "view.column enabled=true"),
-    ("/", "prompt.open kind=project"),
-    ("f", "prompt.open kind=files"),
-    ("t", "prompt.open kind=headings"),
-    ("n", "view.goto target=result direction=next"),
-    ("p", "view.goto target=result direction=prev"),
-];
-
 #[test]
-fn a_selection_has_y_and_esc_and_keeps_the_esc_sequences() {
+fn a_selection_has_y_and_esc_which_is_no_prefix_there() {
     assert_eq!(resolve(Context::Select, "y"), ["sel.yank target=selection"]);
-    // `esc` clears at once, and what follows completes the sequence.
-    assert_eq!(resolve(Context::Select, "esc"), ["sel.clear"]);
-    for (key, command) in ESC {
+    // `esc` clears and that is all: the key after it is itself.
+    assert_eq!(
+        less_layers().bindings(Context::Select).lookup(&ks("esc")),
+        Lookup::Command("sel.clear")
+    );
+    for (key, command) in [("f", "view.scroll unit=page"), ("n", "search.next")] {
         let keys = format!("esc {key}");
         assert_eq!(resolve(Context::Select, &keys), ["sel.clear", command]);
     }
-    assert_eq!(
-        resolve(Context::Select, "esc j"),
-        ["sel.clear", "view.scroll unit=line"]
-    );
-}
-
-#[test]
-fn every_esc_sequence_of_the_document_is_one_of_a_selection() {
-    let under = |context| -> Vec<(String, String)> {
-        less_layers()
-            .effective(context)
-            .into_iter()
-            .filter(|e| e.notation().starts_with("esc "))
-            .map(|e| (e.notation(), e.command))
-            .collect()
-    };
-    assert_eq!(under(Context::Select), under(Context::Document));
 }
 
 #[test]

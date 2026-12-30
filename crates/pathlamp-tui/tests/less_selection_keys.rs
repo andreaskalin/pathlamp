@@ -46,6 +46,12 @@ fn ran(view: &mut EventLoop, keys: &str) -> Vec<String> {
         .collect()
 }
 
+/// How many matches the search in progress has.
+fn matches(view: &mut EventLoop) -> usize {
+    let found = ok(view, "search.matches", json!({}));
+    found["matches"].as_array().unwrap().len()
+}
+
 #[test]
 fn y_copies_the_dragged_selection_where_the_text_stands() {
     let (mut view, _tmp) = dragged("less");
@@ -94,28 +100,33 @@ fn esc_ends_the_selection_at_once() {
     assert!(copied().is_empty());
 }
 
-/// The key after `esc` comes by itself, as typed by hand.
 #[test]
-fn an_esc_sequence_typed_key_by_key_with_a_selection_runs() {
-    let cases = [
-        ("u", "search.clear"),
-        ("v", "view.column enabled=true"),
-        ("t", "prompt.open kind=headings"),
-    ];
-    for (second, command) in cases {
-        let (mut view, _tmp) = dragged("less");
-        key(&mut view, "esc");
-        assert_eq!(ran(&mut view, second), [command], "esc {second}");
-        assert_eq!(selected(&mut view), None, "esc {second}");
-    }
+fn after_esc_the_next_key_is_an_ordinary_key() {
+    let (mut view, _tmp) = dragged("less");
+    let before = top(&mut view);
+    key(&mut view, "esc");
+
+    assert_eq!(ran(&mut view, "f"), ["view.scroll unit=page"]);
+
+    assert_eq!(selected(&mut view), None);
+    assert!(top(&mut view) > before + 1);
+    // No finder is open: the next key is the document's too.
+    assert_eq!(ran(&mut view, "u"), ["view.scroll unit=half_page count=-1"]);
 }
 
 #[test]
-fn the_same_sequences_run_without_a_selection() {
+fn an_esc_sequence_after_the_selection_is_ended_runs_as_without_one() {
     let (mut view, _tmp) = dragged("less");
-    key(&mut view, "y");
+    ok(&mut view, "search.start", json!({"pattern": "tail"}));
+    ok(&mut view, "search.accept", json!({}));
+    drag_word(&mut view);
     key(&mut view, "esc");
+    assert!(matches(&mut view) > 0);
+
+    assert!(ran(&mut view, "esc").is_empty());
     assert_eq!(ran(&mut view, "u"), ["search.clear"]);
+
+    assert_eq!(matches(&mut view), 0);
 }
 
 #[test]
