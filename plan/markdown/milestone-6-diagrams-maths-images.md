@@ -72,7 +72,8 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [An image file becomes a bitmap within limits](milestone-6-diagrams-maths-images/image-bitmap.md) — 5 pts
 * [x] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
 * [ ] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
-* [ ] [An image that changes is drawn again](milestone-6-diagrams-maths-images/changed-image-drawn-again.md) — 3 pts
+* [ ] [An image that changes is drawn again](milestone-6-diagrams-maths-images/changed-image-drawn-again.md) — 5 pts
 * [ ] [A large image comes also while the reader scrolls](milestone-6-diagrams-maths-images/photograph-comes-while-scrolling.md) — 3 pts
+* [ ] [Enter on an image says what it is](milestone-6-diagrams-maths-images/enter-on-an-image-says-what-it-is.md) — 1 pts
 
-Total: 135 pts
+Total: 138 pts
