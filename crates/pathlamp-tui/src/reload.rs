@@ -21,7 +21,10 @@
 //! command someone waits for still say `reloaded`.
 //!
 //! Nor does the exchange of a large file's text for the document that its job
-//! has parsed: nothing was read again, though it is published as a reload.
+//! has parsed: nothing was read again, though it is published as a reload. A
+//! large file that is read again is told of when its job has ended and the
+//! new text is there, by the same rules: automatic is one that nobody asked
+//! for, of all the reloads that were made as one.
 //!
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
@@ -57,13 +60,11 @@ pub(crate) struct Reload {
     /// The path and refusal already told of a file that has become a
     /// pipe, a socket or a device.
     refused: Option<(String, String)>,
-    /// Set while a command nobody waits for runs (the watcher's reload).
-    automatic: bool,
 }
 
 /// Marks that the command about to run was not asked for by a reader.
 pub(crate) fn automatic(session: &mut Session) {
-    view_of(session).reload.automatic = true;
+    session.set_unasked();
 }
 
 /// Subscribes the client to the session's `doc.reloaded` events, once.
@@ -88,7 +89,7 @@ pub(crate) fn refresh(session: &mut Session) {
         .iter()
         .flat_map(Receiver::try_iter)
         .collect();
-    let automatic = std::mem::take(&mut view_of(session).reload.automatic);
+    let automatic = session.take_unasked();
     if !events.is_empty()
         && view_of(session).panes.is_open(crate::history::NAME)
         && let Ok(list) = session.dispatch("nav.history", serde_json::json!({}))
@@ -97,6 +98,7 @@ pub(crate) fn refresh(session: &mut Session) {
     }
     let path = session.current_plain().map(|d| d.path.clone());
     let leased = session.take_leased_reload(path.as_deref());
+    let unread = session.take_unread_again(path.as_deref());
     let Some(path) = path else {
         return;
     };
@@ -110,16 +112,21 @@ pub(crate) fn refresh(session: &mut Session) {
             && !pathlamp_core::was_exchanged(session.registry(), &path, revision)
     };
     let Some(event) = events.iter().rfind(reloaded) else {
-        if automatic {
+        if automatic || unread {
             refused(session, path);
         }
         return;
     };
     view_of(session).reload.refused = None;
-    if quiet(&event.data, automatic) && !session.is_pipe(&path) {
-        return;
+    // One that a job made was asked for, or not, when the job began.
+    let revision = event.data["revision"].as_u64().unwrap_or_default();
+    let unasked = pathlamp_core::was_unasked(session.registry(), &path, revision);
+    if !quiet(&event.data, unasked.unwrap_or(automatic)) || session.is_pipe(&path) {
+        view_of(session).set_message(Some(message(&event.data)));
     }
-    view_of(session).set_message(Some(message(&event.data)));
+    if unread {
+        refused(session, path);
+    }
 }
 
 /// Tells, once, that the file of the document shown, at `path`, has

@@ -1,6 +1,8 @@
-//! Whether the document area shows the text of a large file that a job
-//! still parses (`docs/decisions.md`, P128): the status line says
-//! `reading…` meanwhile.
+//! Whether a job parses the large file that the document area shows
+//! (`docs/decisions.md`, P128): the status line says `reading…` meanwhile.
+//! What is shown is the plain text of a file that was opened, or the document
+//! that the file had before it changed. That one is whole: nothing but the
+//! word tells of the job.
 //!
 //! The session exchanges the document by itself when the job has ended, and
 //! [`crate::view::follow`] shows it as it does any other revision. The word
@@ -15,11 +17,18 @@ use pathlamp_core::Session;
 
 use crate::view::view_state;
 
-/// Notes whether the document of the area is still being parsed.
+/// Notes whether the document of the area is still being parsed, or its file
+/// read again.
 pub(crate) fn refresh(session: &mut Session) {
     let area = view_state(session).area();
     let (shown, edition) = (area.document_shown(), area.edition());
     let known = area.reading.clone();
+    let again = shown.as_ref().and_then(|shown| {
+        let registry = session.registry();
+        let stand_in = pathlamp_core::reading(registry, &shown.path).is_some();
+        let job = pathlamp_core::reading_job(registry, &shown.path);
+        job.filter(|_| !stand_in).map(str::to_owned)
+    });
     let reading = shown.and_then(|shown| {
         let reading = pathlamp_core::reading(session.registry(), &shown.path);
         let now = session.edition_of(&shown.path);
@@ -28,11 +37,13 @@ pub(crate) fn refresh(session: &mut Session) {
         reading.cloned().or(known.filter(|_| waits))
     });
     let area = view_state(session).area_mut();
-    if area.reading == reading {
+    let known = (area.reading.clone(), area.reading_again.clone());
+    if known == (reading.clone(), again.clone()) {
         return;
     }
     area.reading.clone_from(&reading);
-    if let Some(reading) = reading {
-        crate::failed_jobs::keep(session, reading.job);
+    area.reading_again.clone_from(&again);
+    for job in reading.map(|reading| reading.job).into_iter().chain(again) {
+        crate::failed_jobs::keep(session, job);
     }
 }
