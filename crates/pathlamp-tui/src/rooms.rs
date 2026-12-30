@@ -12,7 +12,8 @@
 //! cell under a picture shows through it. What is painted on the cells of a
 //! source offset leaves the marked ones alone ([`is_marked`]), so a selection
 //! and the cursor are seen at the blank columns beside a picture, and on all
-//! of a room whose picture is not there.
+//! of a room whose picture is not there. The focus of an image's link is seen
+//! at the two columns beside the picture alone, there or not.
 //!
 //! A picture within a line of text ([`crate::inline_pictures`]) has cells here
 //! as well, with a mark of their own ([`is_in_line`]): it has no blank column
