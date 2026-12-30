@@ -256,12 +256,16 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
         return Ok(());
     }
     let file = path.trim_start_matches(FILTERED).to_owned();
-    // An entry is a line of the list, and each has its link.
-    let cursor = ctx.dispatch("view.cursor", json!({}))?;
-    let entry = cursor["line"].as_u64().and_then(|line| line.checked_sub(1));
-    let entry = entry.and_then(|entry| usize::try_from(entry).ok());
-    let links = ctx.dispatch("doc.links", json!({}))?;
-    if let Some(link) = entry.and_then(|entry| links["links"][entry]["id"].as_str())
+    // An entry is a line of the list, and each has its link: asked for by
+    // itself, as a list can be long.
+    let line = ctx.dispatch("view.cursor", json!({}))?["line"].take();
+    let at = json!({ "line": line });
+    // A list with no entry has no link, and may have no such line.
+    let links = ctx.dispatch("doc.links", json!({ "range": { "start": at, "end": at } }));
+    let link = links
+        .ok()
+        .and_then(|links| links["links"][0]["id"].as_str().map(str::to_owned));
+    if let Some(link) = link
         && ctx.dispatch("nav.follow", json!({ "link": link })).is_ok()
     {
         return Ok(());

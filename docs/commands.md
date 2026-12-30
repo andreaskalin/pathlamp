@@ -345,7 +345,8 @@ Lists every link of a markdown file, or of the current document when `path` is o
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `check` | no | boolean | `false` | Ask the link resolver whether each link's target exists, and report `broken` on every link, or `unchecked` on one that is not looked at. Default false. |
-| `path` | no | string | - | The markdown file whose links to list; `-` is standard input, as `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. `range` is not implemented yet and is rejected as an unknown parameter. |
+| `path` | no | string | - | The markdown file whose links to list; `-` is standard input, as `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. |
+| `range` | no | object | - | Only the links that share a character with this range, by `offset` or `line`/`col` bounds with `end` exclusive, or begin where it does: an empty range gives the link at that place. Omitted: all. |
 
 Result: object {complete, links}
 
