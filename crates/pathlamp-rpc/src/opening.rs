@@ -25,7 +25,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use pathlamp_command::Bus;
+use pathlamp_command::{Bus, Error as CommandError};
 use serde_json::{Value, json};
 
 use crate::wait::Outcome;
@@ -147,7 +147,7 @@ fn reloaded(
                     job = next;
                     continue;
                 }
-                None => return Some(Ok(result)),
+                None => return Some(unread(&result).map_or(Ok(result), Err)),
             },
             Err(error) => error,
         };
@@ -161,6 +161,13 @@ fn reloaded(
             None => return Some(Err(error)),
         }
     }
+}
+
+/// Why the file could not be read once more after the job with this
+/// `result`, if so.
+fn unread(result: &Value) -> Option<CommandError> {
+    let error = result.get("unread")?;
+    serde_json::from_value(error.clone()).ok()
 }
 
 /// `doc.info` of the open document at `path`, without what no other command

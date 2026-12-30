@@ -19,7 +19,8 @@
 //! **A reload while a job reads the file** starts none. It is remembered,
 //! once, and made when the job has ended: in the turn that takes the job's
 //! document in ([`ended`]), so that nobody sees the file without a job
-//! between the two.
+//! between the two. When the file cannot be read then, the job is done all
+//! the same, and its result has the error beside the document, in `unread`.
 //!
 //! **What ends a job.** Closing the document and replacing it (a reload that
 //! needs no job) cancel its job and forget what was remembered ([`stop`]). A
@@ -407,7 +408,8 @@ fn headings_of(document: &Document) -> Vec<Heading> {
 /// The job that read the file at `path` has ended, and not by a cancel: takes
 /// in what it `made`, and makes the reload that was remembered meanwhile. The
 /// job's result is what that reload answers when it is there at once, else
-/// the info of the document taken in, with the job of that reload.
+/// the info of the document taken in, with the job of that reload, or with
+/// its error in `unread`.
 fn ended(registry: &mut Registry, path: &str, made: Result<Option<Made>, Error>) -> Outcome {
     let readings = registry.state_mut::<Readings>();
     let Some(running) = readings.and_then(|readings| readings.running.remove(path)) else {
@@ -423,17 +425,16 @@ fn ended(registry: &mut Registry, path: &str, made: Result<Option<Made>, Error>)
             note_unread(registry, path, !running.stand_in);
         }
     }
-    let again = running
-        .again
-        .and_then(|asker| reload_now(registry, path, asker));
+    let again = running.again.map(|asker| reload_now(registry, path, asker));
     let mut result = taken_in?.unwrap_or_default();
     match again {
-        Some(again) if again.get("job").is_none() => return Ok(again),
-        Some(mut again) => {
+        Some(Ok(again)) if again.get("job").is_none() => return Ok(again),
+        Some(Ok(mut again)) => {
             for key in ["complete", "job"] {
                 result[key] = again[key].take();
             }
         }
+        Some(Err(error)) => result["unread"] = json!(error),
         None => {}
     }
     Ok(result)
@@ -474,26 +475,32 @@ fn note_exchanged(
 }
 
 /// Makes the reload of the file at `path` that was remembered for `asker`.
-/// Its answer; `None` when the file cannot be read, which leaves the document
-/// as it is.
-fn reload_now(registry: &mut Registry, path: &str, asker: Asker) -> Option<Value> {
-    let unasked = registry
-        .state_mut::<Readings>()?
-        .set_unasked(asker == Asker::Nobody);
-    let answer = registry
-        .dispatch("doc.reload", json!({ "path": path }))
-        .ok();
-    let readings = registry.state_mut::<Readings>()?;
-    readings.set_unasked(unasked);
-    let Some(answer) = answer else {
-        readings.unread.insert(path.to_owned());
-        return None;
-    };
-    if answer.get("job").is_none() {
-        let revision = answer["revision"].as_u64()?;
-        note_exchanged(registry, path, revision, By::Reload(asker), None);
+/// Its answer; the error when the file cannot be read, which leaves the
+/// document as it is.
+fn reload_now(registry: &mut Registry, path: &str, asker: Asker) -> Outcome {
+    let before = set_unasked(registry, asker == Asker::Nobody);
+    let answer = registry.dispatch("doc.reload", json!({ "path": path }));
+    set_unasked(registry, before);
+    match &answer {
+        Ok(info) if info.get("job").is_none() => {
+            if let Some(revision) = info["revision"].as_u64() {
+                note_exchanged(registry, path, revision, By::Reload(asker), None);
+            }
+        }
+        Ok(_) => {}
+        Err(_) => {
+            if let Some(readings) = registry.state_mut::<Readings>() {
+                readings.unread.insert(path.to_owned());
+            }
+        }
     }
-    Some(answer)
+    answer
+}
+
+/// [`Readings::set_unasked`].
+fn set_unasked(registry: &mut Registry, unasked: bool) -> bool {
+    let readings = registry.state_mut::<Readings>();
+    readings.is_some_and(|readings| readings.set_unasked(unasked))
 }
 
 /// Forgets the jobs that were cancelled, and the reloads remembered with
