@@ -420,7 +420,19 @@ back at the start of what you copied. The selection is still there while
 typed after `:` can use it.
 Selecting and copying work in the record view (`x`) too: a selection
 there covers the values only, never the column names, and `y` copies
-the selected part of each value, one per line.
+the selected part of each value, one per line, when the selection is one
+by characters.
+
+Lines that you select with `V` are copied, and sent, whole. A long line
+that the window wraps takes several rows, and `V` marks one of them, but
+`y` and `S` take the whole line of the file, with what the rows do not
+show, such as the marker of a list item. It is the same for every line
+that a marked row shows a part of. In the record view that is the line
+of the file that holds the record, as it is written there, and not only
+the values marked. A selection by characters (`v`,
+or a drag with the mouse) is taken as it is marked, and so are the rows
+of [a formatted file](#formatted-json-and-xml), since the file may be
+one long line.
 
 A diagram that is shown as a drawing is selected as a whole. As soon as the
 selection touches it, by keys or with the mouse, it is highlighted with its
@@ -450,7 +462,8 @@ terminal set-up guide](terminal-setup.md).
 ### Sending to an agent
 
 When a coding agent runs in another pane of the same zellij or tmux
-session, `S` sends it what you have selected. Select some lines (`V`, then
+session, `S` sends it what you have selected, lines selected with `V`
+whole. Select some lines (`V`, then
 `j`) and press `S`. The first time, a list of the panes opens, the agents
 first: `enter` takes the row selected, and typing narrows the list. After
 that `S` sends to that pane at once, and the status line says where the

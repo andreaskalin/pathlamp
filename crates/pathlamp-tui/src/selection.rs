@@ -1154,10 +1154,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              view (`view.record`) a selection covers values only: char the \
              values' characters between the ends as shown, line the values \
              on the record's lines from the anchor's to the cursor's; its \
-             text (`sel.get`, `sel.yank`) is the selected part of each \
+             text (`sel.get`) is the selected part of each \
              value, in the order shown, one value per line, an empty value \
              between two selected ones an empty line, no line end after \
-             the last. Error 1006 \
+             the last; `sel.yank` takes that of a selection by characters, \
+             and of one by lines the record's source line (`sel.get`'s \
+             `taken`). Error 1006 \
              (view.no_client) when no client is attached, 1002 \
              (sel.no_document) when no text is shown, 1002 \
              (view.no_value) in a record with no value character.",
