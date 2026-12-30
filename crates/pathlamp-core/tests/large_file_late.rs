@@ -59,9 +59,11 @@ fn closed_and_opened_again_it_is_what_the_new_opening_reads() {
 fn read_again_it_has_the_new_text() {
     let (_project, mut reader, path, _) = made("big.csv", &csv());
     fs::write(&path, format!("new,row\n{}", csv())).unwrap();
-    let revision = reader.call("doc.reload", json!({ "path": path }))["revision"].clone();
+    reader.call("doc.reload", json!({ "path": path }));
+    reader.release();
     reader.turn_often();
-    assert_whole(&reader.info(&path), "table", revision.as_u64().unwrap());
+    // What the worker had made is taken in first.
+    assert_whole(&reader.info(&path), "table", 3);
     assert!(reader.document().text.text().starts_with("new,row\n"));
 }
 

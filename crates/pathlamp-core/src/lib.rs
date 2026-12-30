@@ -54,7 +54,7 @@ pub use pathlamp_fs::{Change, ChangeKind, LeftOut, Read, Stamp};
 pub use pathlamp_markdown::Heading;
 pub use pathlamp_model::Document;
 #[doc(hidden)]
-pub use reading::{OtherView, Reading, reading, was_exchanged};
+pub use reading::{OtherView, Reading, job as reading_job, reading, was_exchanged, was_unasked};
 pub use session::Session;
 pub use stream::{leads_to_pipe, names_stdin, place_of};
 pub use watch::{FileWatcher, WatcherFactory};

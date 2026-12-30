@@ -55,8 +55,8 @@ pub(crate) fn follow_state(registry: &Registry) -> (bool, bool) {
     follow::state(registry)
 }
 
-pub(crate) use changes::set_factory as set_tree_watcher_factory;
 pub use changes::{ChangeSink, TreeWatch, TreeWatcherFactory};
+pub(crate) use changes::{note_unread, set_factory as set_tree_watcher_factory};
 pub(crate) use config::apply_rules;
 
 /// The change feed's drain, and follow mode's act on what it published.
@@ -67,8 +67,8 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     !published.is_empty()
 }
 pub(crate) use doc::{
-    carry_out_asks, exchange, may_have_outline, note_reads, other_view, parse, parse_text,
-    publish_entered,
+    Compared, Reloaded, carry_out_asks, exchange, may_have_outline, note_reads, other_view, parse,
+    parse_text, publish_entered, reload_parsed,
 };
 pub use editor::EditorEnv;
 pub(crate) use fs::{fallback_root, home_dir};

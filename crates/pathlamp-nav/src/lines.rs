@@ -24,7 +24,7 @@
 
 use std::cell::OnceCell;
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 
 use pathlamp_text::{PosSpec, TextStore};
@@ -77,32 +77,48 @@ pub(crate) struct Found {
 
 /// Two revisions of a text and what finding a line again needs to know
 /// about them. Making one compares the texts once; the index of the lines
-/// is made when a line first needs it.
-pub(crate) struct Lines<'a> {
-    old: &'a TextStore,
-    new: &'a TextStore,
+/// is made when a line first needs it, or by [`Lines::whole`]. It keeps the
+/// texts and can be made on another thread than the one that looks for places
+/// with it ([`ReAnchor::with`](crate::ReAnchor::with)).
+pub struct Lines {
+    old: TextStore,
+    new: TextStore,
     /// How many whole lines are the same at the top of both texts, and
     /// at the bottom. In a text that repeats itself the two overlap.
     top: usize,
     bottom: usize,
-    index: OnceCell<Index<'a>>,
+    index: OnceCell<Index>,
 }
 
-impl<'a> Lines<'a> {
-    pub fn new(old: &'a TextStore, new: &'a TextStore) -> Self {
+impl Lines {
+    pub(crate) fn new(old: &TextStore, new: &TextStore) -> Self {
         let (top, bottom) = common_lines(old, new);
         Lines {
-            old,
-            new,
+            old: old.clone(),
+            new: new.clone(),
             top,
             bottom,
             index: OnceCell::new(),
         }
     }
 
+    /// With everything made now that takes the longer the longer the texts
+    /// are, whether a line will need it or not.
+    pub fn whole(old: &TextStore, new: &TextStore) -> Self {
+        let lines = Lines::new(old, new);
+        let index = lines.index();
+        index.outside(old, new);
+        lines
+    }
+
+    /// Whether these are the lines of the very texts `old` and `new`.
+    pub(crate) fn are_of(&self, old: &TextStore, new: &TextStore) -> bool {
+        self.old.is_same(old) && self.new.is_same(new)
+    }
+
     /// The line of the new text that is `line` of the old one, if it
     /// still has it.
-    pub fn find(&self, line: usize) -> Option<Found> {
+    pub(crate) fn find(&self, line: usize) -> Option<Found> {
         if let Some(line) = self.settled(line) {
             return Some(Found { line, beside: true });
         }
@@ -145,7 +161,7 @@ impl<'a> Lines<'a> {
     /// * the one with its number.
     ///
     /// Those between the two kept lines come first, each part in this order.
-    pub fn in_its_place(&self, line: usize) -> Vec<usize> {
+    pub(crate) fn in_its_place(&self, line: usize) -> Vec<usize> {
         let above = self.kept_above(line);
         let below = self.kept_below(line);
         let candidates = [
@@ -169,11 +185,10 @@ impl<'a> Lines<'a> {
     }
 
     /// Whether the text of the new line `there` is that of no old line.
-    pub fn is_new(&self, there: usize) -> bool {
+    pub(crate) fn is_new(&self, there: usize) -> bool {
         let index = self.index();
         index.new.id(there).is_some_and(|id| {
-            let (text, _) = index.texts[id as usize];
-            index.old.places(id).is_empty() && !index.outside(self.old).contains(text)
+            index.old.places(id).is_empty() && !index.outside(&self.old, &self.new)[id as usize]
         })
     }
 
@@ -226,8 +241,8 @@ impl<'a> Lines<'a> {
             return None;
         };
         let once = index.old.places(id).len() == 1;
-        let (text, _) = index.texts[id as usize];
-        let known = once && !text.is_empty() && !index.outside(self.old).contains(text);
+        let text = index.texts[id as usize].text(&self.old, &self.new);
+        let known = once && !text.is_empty() && !index.outside(&self.old, &self.new)[id as usize];
         known.then_some(there as usize)
     }
 
@@ -309,8 +324,8 @@ impl<'a> Lines<'a> {
         let (line_above, above) = side(usize::checked_sub);
         let (line_below, below) = side(usize::checked_add);
         let whole = index.old.id(here).is_none_or(|id| {
-            let (_, cut) = index.texts[id as usize];
-            !cut || line_text(self.old, here).trim() == line_text(self.new, there).trim()
+            !index.texts[id as usize].cut
+                || line_text(&self.old, here).trim() == line_text(&self.new, there).trim()
         });
         Agreement {
             sides: usize::from(line_above) + usize::from(line_below),
@@ -319,33 +334,49 @@ impl<'a> Lines<'a> {
         }
     }
 
-    fn index(&self) -> &Index<'a> {
+    fn index(&self) -> &Index {
         self.index
-            .get_or_init(|| Index::new(self.old, self.new, self.top, self.bottom))
+            .get_or_init(|| Index::new(&self.old, &self.new, self.top, self.bottom))
     }
 }
 
 /// The lines between those in common at the top and at the bottom, and
 /// [`NEAR`] of those on either side, by their text.
-struct Index<'a> {
+struct Index {
     old: Numbered,
     new: Numbered,
-    /// The text of each number and whether it was cut from a longer line.
-    texts: Vec<(&'a str, bool)>,
-    /// The texts of the old lines that are not indexed.
-    outside: OnceCell<HashSet<&'a str>>,
+    /// A line with the text of each number.
+    texts: Vec<Named>,
+    /// Whether an old line that is not indexed has the text of each number.
+    outside: OnceCell<Vec<bool>>,
 }
 
-impl<'a> Index<'a> {
-    fn new(old: &'a TextStore, new: &'a TextStore, top: usize, bottom: usize) -> Self {
+/// A line of one of the two texts.
+struct Named {
+    in_new: bool,
+    line: u32,
+    /// Whether its [snippet](snippet_of) was cut from a longer line.
+    cut: bool,
+}
+
+impl Named {
+    /// Its [snippet](snippet_of).
+    fn text<'a>(&self, old: &'a TextStore, new: &'a TextStore) -> &'a str {
+        let text = if self.in_new { new } else { old };
+        snippet_of(line_text(text, self.line as usize)).0
+    }
+}
+
+impl Index {
+    fn new(old: &TextStore, new: &TextStore, top: usize, bottom: usize) -> Self {
         let mut ids = HashMap::new();
         let mut texts = Vec::new();
-        let mut number = |text: &'a TextStore| {
-            let count = text.line_count();
+        let mut number = |text, in_new| {
+            let count = TextStore::line_count(text);
             let between = top.min(count - bottom)..top.max(count - bottom);
-            Numbered::new(text, &between, &mut ids, &mut texts)
+            Numbered::new(text, in_new, &between, &mut ids, &mut texts)
         };
-        let (old, new) = (number(old), number(new));
+        let (old, new) = (number(old, false), number(new, true));
         Index {
             old,
             new,
@@ -354,13 +385,22 @@ impl<'a> Index<'a> {
         }
     }
 
-    fn outside(&self, old: &'a TextStore) -> &HashSet<&'a str> {
+    fn outside(&self, old: &TextStore, new: &TextStore) -> &[bool] {
         self.outside.get_or_init(|| {
+            let text_of = |named: &Named| named.text(old, new);
+            let mut found: HashMap<&str, bool> = self
+                .texts
+                .iter()
+                .map(|named| (text_of(named), false))
+                .collect();
             let Range { start, end } = self.old.listed;
-            (0..start)
-                .chain(end..old.line_count())
-                .map(|line| snippet_of(line_text(old, line)).0)
-                .collect()
+            for line in (0..start).chain(end..old.line_count()) {
+                if let Some(found) = found.get_mut(snippet_of(line_text(old, line)).0) {
+                    *found = true;
+                }
+            }
+            let texts = self.texts.iter();
+            texts.map(|named| found[text_of(named)]).collect()
         })
     }
 }
@@ -380,9 +420,10 @@ struct Numbered {
 impl Numbered {
     fn new<'a>(
         text: &'a TextStore,
+        in_new: bool,
         between: &Range<usize>,
         numbers: &mut HashMap<(&'a str, bool), u32>,
-        texts: &mut Vec<(&'a str, bool)>,
+        texts: &mut Vec<Named>,
     ) -> Self {
         let count = text.line_count();
         let wider = |by: usize| between.start.saturating_sub(by)..(between.end + by).min(count);
@@ -394,10 +435,16 @@ impl Numbered {
             let raw = line_text(text, line);
             let id = match last {
                 Some((before, id)) if before == raw => id,
-                _ => *numbers.entry(snippet_of(raw)).or_insert_with_key(|&key| {
-                    texts.push(key);
-                    (texts.len() - 1) as u32
-                }),
+                _ => *numbers
+                    .entry(snippet_of(raw))
+                    .or_insert_with_key(|&(_, cut)| {
+                        texts.push(Named {
+                            in_new,
+                            line: line as u32,
+                            cut,
+                        });
+                        (texts.len() - 1) as u32
+                    }),
             };
             last = Some((raw, id));
             ids.push(id);

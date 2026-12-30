@@ -16,7 +16,7 @@
 //!
 //! Left out for all: what a text has none of (the next block, heading, link
 //! or hint, `view.format`, `view.record`, a name looked up), and a reload,
-//! which parses at once by itself (`large_file_left.rs` in pathlamp-core).
+//! which has tests of its own (`large_again_property.rs`).
 
 mod large_file_common;
 

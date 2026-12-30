@@ -650,6 +650,11 @@ file cannot be parsed the message line says why, and the text stays; type
 `:doc.reload`, or close the file and open it again, to try once more. A large
 file of plain text has nothing to be parsed, and says nothing.
 
+When such a file changes on the disk, what you read stays on the screen, whole,
+and the line says `reading…` until the new text has been parsed. Then that is
+shown, with your place in it, as after any reload. A file that goes on changing
+meanwhile is read once more after that, so you see it newer and newer.
+
 On a narrow terminal the state goes first.
 
 ## Other key profiles

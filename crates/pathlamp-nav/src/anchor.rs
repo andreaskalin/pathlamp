@@ -127,7 +127,7 @@ pub struct ReAnchor<'a> {
     new: &'a TextStore,
     old_headings: &'a [Heading],
     new_headings: &'a [Heading],
-    lines: Lines<'a>,
+    lines: Lines,
     /// What the pairs of an old and a new line asked for so far have in
     /// common: a long line is compared once, not for each place in it.
     common: RefCell<HashMap<(usize, usize), Rc<Common>>>,
@@ -193,12 +193,25 @@ impl<'a> ReAnchor<'a> {
         old_headings: &'a [Heading],
         new_headings: &'a [Heading],
     ) -> Self {
+        ReAnchor::with(None, old, new, old_headings, new_headings)
+    }
+
+    /// [`new`](Self::new) with the lines `compared` before, when that was
+    /// done with these very texts.
+    pub fn with(
+        compared: Option<Lines>,
+        old: &'a TextStore,
+        new: &'a TextStore,
+        old_headings: &'a [Heading],
+        new_headings: &'a [Heading],
+    ) -> Self {
+        let compared = compared.filter(|lines| lines.are_of(old, new));
         ReAnchor {
             old,
             new,
             old_headings,
             new_headings,
-            lines: Lines::new(old, new),
+            lines: compared.unwrap_or_else(|| Lines::new(old, new)),
             common: RefCell::default(),
         }
     }

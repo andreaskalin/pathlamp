@@ -124,7 +124,8 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     // or the pending keys or the message would be cut.
     let mut parts = left(x.saturating_sub(2));
     let indexing = view.indexing.running().then(|| format!("indexing{glyph}"));
-    let reading = area.reading.is_some().then(|| format!("reading{glyph}"));
+    let reading = area.reading.is_some() || area.reading_again.is_some();
+    let reading = reading.then(|| format!("reading{glyph}"));
     let formatting = area.format_pending.is_some();
     let formatting = formatting.then(|| format!("formatting{glyph}"));
     let words: Vec<&str> = [
