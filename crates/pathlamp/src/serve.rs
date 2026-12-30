@@ -96,9 +96,12 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     // Stops accepting, removes the socket file and returns once the
     // responses owed are written.
     if !server.shutdown() {
-        eprintln!(
-            "pathlamp serve: the socket at {} did not stop accepting; leaving it behind",
-            server.path().display()
+        crate::say(
+            "pathlamp serve",
+            &format!(
+                "the socket at {} did not stop accepting; leaving it behind",
+                server.path().display()
+            ),
         );
     }
     ran.map(|_| 0)
@@ -177,7 +180,7 @@ fn optional<T>(listened: io::Result<T>) -> io::Result<Option<T>> {
 }
 
 fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
-    eprintln!("pathlamp serve: {error}");
+    crate::say("pathlamp serve", &error);
     Ok(1)
 }
 
