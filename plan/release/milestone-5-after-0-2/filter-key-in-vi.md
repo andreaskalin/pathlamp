@@ -10,6 +10,7 @@ so that I can do what the less profile can.
   free in the vi profile and in the base bindings (checked 2026-12-26), and vim's own `&` repeats a
   substitution, which a viewer has not.
 * The command is there: `prompt.open kind=lines` (filter-key-asks).
+* An empty line gives the whole file back, by empty-filter-line-shows-the-whole-file, which goes first.
 * The emacs profile is not part of this: nothing was asked.
 
 ## Acceptance criteria
