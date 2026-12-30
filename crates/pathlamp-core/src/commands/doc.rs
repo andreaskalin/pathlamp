@@ -711,11 +711,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `complete` false and `job`, whose result is the answer above. A \
              reload that comes while a job reads the file answers with that \
              job, and the file is read once more when it has ended, whose \
-             result then has the next `job`; `job.cancel` drops that too. A \
+             result then has the next `job`, or `unread`, the error, when \
+             the file cannot be read then; `job.cancel` drops that too. A \
              job that fails or is cancelled leaves the document. On a socket \
-             the connection waits until no job reads the file, as for \
-             `job.wait`, and a job that ends without a document is its \
-             error; a request in an array is answered at once. A file that \
+             the connection waits for that job, as for `job.wait`, and for \
+             the next one if there is one, but for none after it, and \
+             answers with the document that came last, without `complete` \
+             and `job`; `unread` of the first job, and a job that ends \
+             without a document, are its error; a request in an array is \
+             answered at once. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`; so does one that has become a named pipe, \
              a socket or a device, which is not opened. `-`, and a directory, results or help \

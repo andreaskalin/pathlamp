@@ -14,10 +14,12 @@
 //! for: the document that is open is whole ([`stand_in_job`]).
 //!
 //! **A reload** is answered with the result of its job, which is what
-//! `doc.reload` answers when it needs none. That result names the next job when
-//! the file changed meanwhile, which is waited for too, until none reads the
-//! file. A job that ends without a document is an error, unless the file came
-//! to a new revision without it.
+//! `doc.reload` answers when it needs none. A job that ran already may have a
+//! text from before the request, so the next job, which its result names when
+//! the file is read once more, is waited for too, but none after that: the
+//! text of the second was read after the request. When the file could not be
+//! read once more, that is the error. So is a job that ends without a
+//! document, unless the file came to a new revision without it.
 //!
 //! A notification waits too, so that what follows it on the connection
 //! finds the document parsed. A server shutting down ends the wait without
@@ -66,8 +68,8 @@ pub(crate) fn handle(
     Some(None)
 }
 
-/// The response line to the request `line`, a call of `method`, once no job
-/// reads the file that it waits for.
+/// The response line to the request `line`, a call of `method`, once the jobs
+/// have ended that it waits for.
 fn answer(
     method: Method,
     line: String,
@@ -132,34 +134,51 @@ fn opened(
 }
 
 /// What `doc.reload` answers for the file that `job` reads, and whose
-/// document had `revision` then, once no job reads it.
+/// document had `revision` then, once that job has ended and the next, if
+/// there is one.
 fn reloaded(
     mut job: String,
     mut revision: Option<u64>,
     wait: impl Fn(&str) -> Option<Outcome>,
     info: impl Fn() -> Option<Outcome>,
 ) -> Option<Outcome> {
+    let mut is_next = false;
     loop {
-        let error = match wait(&job)? {
-            Ok(result) => match reading_job(&result) {
-                Some(next) => {
-                    revision = result["revision"].as_u64();
-                    job = next;
-                    continue;
+        let mut result = match wait(&job)? {
+            Ok(result) => result,
+            Err(error) => {
+                let Ok(info) = info()? else {
+                    return Some(Err(wait::cancelled(&job)));
+                };
+                // Reloaded by another that needed no job, or whose job has
+                // ended; or to be read by the next job.
+                let is_newer = info["revision"].as_u64() > revision;
+                if !is_newer && (is_next || reading_job(&info).is_none()) {
+                    return Some(Err(error));
                 }
-                None => return Some(unread(&result).map_or(Ok(result), Err)),
-            },
-            Err(error) => error,
+                info
+            }
         };
-        let Ok(info) = info()? else {
-            return Some(Err(wait::cancelled(&job)));
-        };
-        match reading_job(&info) {
-            Some(next) => job = next,
-            // Reloaded by another that needed no job, or whose job has ended.
-            None if info["revision"].as_u64() > revision => return Some(Ok(info)),
-            None => return Some(Err(error)),
+        let next = reading_job(&result);
+        if !is_next {
+            if let Some(error) = unread(&result) {
+                return Some(Err(error));
+            }
+            if let Some(next) = next {
+                revision = result["revision"].as_u64();
+                job = next;
+                is_next = true;
+                continue;
+            }
+        } else if let Some(result) = result.as_object_mut() {
+            // The document is whole, and of a text read after the request.
+            result.remove("unread");
+            if next.is_some() {
+                result.remove("complete");
+                result.remove("job");
+            }
         }
+        return Some(Ok(result));
     }
 }
 
