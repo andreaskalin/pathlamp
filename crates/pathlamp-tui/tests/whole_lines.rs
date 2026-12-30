@@ -13,6 +13,7 @@ mod mouse_select_common;
 
 use mouse_select_common::*;
 use pathlamp_tui::EventLoop;
+use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -270,6 +271,118 @@ fn a_formatted_view_keeps_to_its_rows() {
     assert!(!marked.contains("\"a\""), "{marked}");
     assert!(got(&mut view).get("taken").is_none());
     assert_eq!(yanked(&mut view), marked);
+}
+
+// A triple click selects a line as `V` does (P48); a double click and a
+// drag are by characters.
+
+/// `count` clicks on `at`, after a pause.
+fn clicks(view: &mut EventLoop, at: Cell, count: usize) {
+    let clock = view.front_end_mut();
+    clock.advance_clock(MULTI_CLICK_INTERVAL * 2);
+    for _ in 0..count {
+        click(view, at.0, at.1);
+    }
+}
+
+/// Two clicks on `from`, then a press there that is moved to `to`.
+fn triple_drag(view: &mut EventLoop, from: Cell, to: Cell) {
+    clicks(view, from, 2);
+    drag(view, from, to);
+}
+
+/// [`text`] at 40 columns, and the cell of the second row of [`LONG`].
+fn clicked() -> (EventLoop, tempfile::TempDir, Cell, String) {
+    let (mut view, dir) = selecting(&text(), "doc.txt", 40, 20);
+    rows(&mut view, 2, 2);
+    let row = selected(&mut view).unwrap();
+    ok(&mut view, "sel.clear", json!({}));
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    let at = cell_of(&mut view, &row[..8], 2);
+    (view, dir, at, row)
+}
+
+#[test]
+fn a_triple_click_marks_the_row_and_takes_the_whole_line() {
+    let (mut view, _dir, at, row) = clicked();
+    clicks(&mut view, at, 3);
+    assert_eq!(selected(&mut view).unwrap(), row, "marked as before");
+    assert_eq!(got(&mut view)["taken"]["text"], format!("{LONG}\n"));
+    let sent = send_text(&mut view);
+    assert!(sent.contains(&format!("\n\n{LONG}\n\n")), "{sent}");
+    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+}
+
+#[test]
+fn a_triple_click_after_a_double_click_on_a_row_of_one_word_takes_the_line() {
+    let word = "x".repeat(100);
+    let (mut view, _dir) = selecting(&format!("{word}\n"), "doc.txt", 40, 20);
+    let at = cell_of(&mut view, "xxxx", 2);
+    clicks(&mut view, at, 3);
+    assert_eq!(yanked(&mut view), format!("{word}\n"));
+}
+
+#[test]
+fn a_double_click_and_a_drag_are_taken_as_marked() {
+    let (mut view, _dir, at, _) = clicked();
+    clicks(&mut view, at, 2);
+    assert!(got(&mut view).get("taken").is_none(), "a double click");
+    ok(&mut view, "sel.clear", json!({}));
+    view.front_end_mut().advance_clock(MULTI_CLICK_INTERVAL * 2);
+    drag(&mut view, at, (at.0 + 9, at.1 + 1));
+    assert!(got(&mut view).get("taken").is_none(), "a drag");
+    // Nor is a drag long after a double click the third click.
+    ok(&mut view, "sel.clear", json!({}));
+    clicks(&mut view, at, 2);
+    view.front_end_mut().advance_clock(MULTI_CLICK_INTERVAL * 2);
+    drag(&mut view, at, (at.0 + 9, at.1));
+    assert!(got(&mut view).get("taken").is_none(), "a later drag");
+}
+
+#[test]
+fn a_triple_click_dragged_on_marks_rows_and_takes_whole_lines() {
+    let (mut view, _dir, at, row) = clicked();
+    let below = (at.0 + 3, at.1 + 3);
+    triple_drag(&mut view, at, below);
+    let marked = selected(&mut view).unwrap();
+    assert!(marked.starts_with(&row) && marked.ends_with("third"), "{marked:?}");
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+    // Upward too, and a drag after it is by characters again.
+    ok(&mut view, "sel.clear", json!({}));
+    triple_drag(&mut view, at, (at.0, at.1 - 2));
+    assert_eq!(yanked(&mut view), format!("first\n{LONG}\n"));
+    ok(&mut view, "sel.clear", json!({}));
+    drag(&mut view, at, below);
+    assert!(got(&mut view).get("taken").is_none());
+}
+
+#[test]
+fn a_triple_click_dragged_on_in_the_cursor_mode_takes_whole_lines() {
+    let (mut view, _dir, at, _) = clicked();
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    triple_drag(&mut view, at, (at.0, at.1 + 3));
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+}
+
+#[test]
+fn a_triple_click_copies_the_whole_line_when_a_release_copies() {
+    let (mut view, _dir, at, row) = clicked();
+    copy_on_select(&mut view, true);
+    clicks(&mut view, at, 3);
+    assert_eq!(copied().last().unwrap(), &format!("{LONG}\n"));
+    assert_eq!(selected(&mut view).unwrap(), row, "it stays marked");
+    assert_eq!(got(&mut view)["taken"]["text"], format!("{LONG}\n"));
+}
+
+#[test]
+fn sel_set_by_lines_marks_the_range_and_takes_its_lines() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    let range = json!({ "start": { "offset": 10 }, "end": { "offset": 14 } });
+    ok(&mut view, "sel.set", json!({ "range": range, "mode": "line" }));
+    assert_eq!(selected(&mut view).unwrap(), LONG[4..8]);
+    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+    ok(&mut view, "sel.set", json!({ "range": range }));
+    assert_eq!(yanked(&mut view), LONG[4..8]);
 }
 
 /// A line of words, some of double width, some long enough to wrap.
