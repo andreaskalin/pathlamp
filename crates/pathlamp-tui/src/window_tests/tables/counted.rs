@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use super::{Action, PIECE_CELLS, Size, Viewer, dispatch};
+use super::{Action, PIECE_CELLS, Size, Viewer, dispatch, read_whole};
 use crate::front_end::Viewing;
 
 /// The rows of the shorter table, several windows long.
@@ -114,6 +114,8 @@ impl Counted {
         let (method, params) = step.clone();
         let done = self.viewer.act(&Action::Run(method, params));
         assert!(done["error"].is_null(), "{step:?}: {done}");
+        // A reload is parsed by a job, too.
+        read_whole(&mut self.viewer.view);
         self.viewer.view.draw().unwrap();
         self.take()
     }

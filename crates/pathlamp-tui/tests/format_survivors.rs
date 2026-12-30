@@ -158,6 +158,7 @@ fn a_reload_of_a_large_file_shown_as_written_starts_no_formatting_job() {
     let (mut view, started, dir) = counting(&text);
     std::fs::write(dir.path().join("big.json"), format!("{text}\n")).unwrap();
     ok(&mut view, "doc.reload", json!({}));
+    read_whole(&mut view);
     view.draw().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert_eq!(started.load(Ordering::SeqCst), 0);
