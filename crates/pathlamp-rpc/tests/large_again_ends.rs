@@ -68,6 +68,23 @@ fn after_a_job_that_fails_the_remembered_reload_is_the_answer() {
     assert_whole(&script.result(2), "table", 3);
 }
 
+/// The watcher's reload was first, and its text is older than the request:
+/// the script's own is the one that fails.
+#[test]
+fn a_remembered_reload_that_fails_is_an_error_though_the_job_before_it_did_not() {
+    let (viewer, path, mut script) = parsed();
+    viewer.reader_runs("doc.reload", &path);
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    viewer.gate.release(1);
+    viewer.gate.wait_arrived(3);
+    viewer.broken.store(true, Ordering::SeqCst);
+    viewer.gate.release(1);
+    assert_eq!(refused(&mut script).1, "job.panicked");
+    let info = script.call(3, "doc.info", json!({ "path": path }));
+    assert_whole(&as_opened(info), "table", 3);
+}
+
 /// The document that is open is whole.
 #[test]
 fn opening_and_going_to_a_file_that_is_read_again_is_answered_at_once() {
