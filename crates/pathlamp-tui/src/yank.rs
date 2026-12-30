@@ -46,6 +46,8 @@ use pathlamp_text::is_unsafe;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::borrow::Cow;
+use std::path::Path;
 
 use crate::selection::{Shown, no_document, none, range_text, selection_text, shown};
 use crate::view::{DocView, ViewState};
@@ -168,6 +170,8 @@ fn link_target(context: &mut Context<'_, ViewState>) -> Result<String, Error> {
         )
     })?;
     let from = view.path.clone().ok_or_else(no_document)?;
+    // A directory listing links to its entries' paths as they are.
+    let listing = context.state_mut().dir_current();
     let listed = context.dispatch("doc.links", json!({}))?;
     let target = listed["links"]
         .as_array()
@@ -184,6 +188,10 @@ fn link_target(context: &mut Context<'_, ViewState>) -> Result<String, Error> {
     if pathlamp_nav::is_external_url(target) {
         return Ok(target.to_owned());
     }
+    let target = match listing && Path::new(target).is_absolute() {
+        true => Cow::Owned(pathlamp_nav::encode_path(target)),
+        false => Cow::Borrowed(target),
+    };
     let resolved = context.dispatch("fs.resolve", json!({ "target": target, "from": from }))?;
     let no_target = || Error::not_found("nav.no_target", "the link's target does not exist");
     if resolved["exists"] != true {

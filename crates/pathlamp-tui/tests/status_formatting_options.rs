@@ -63,6 +63,7 @@ fn format_auto_never_after_an_ended_job_holds_over_a_reload() {
     set(&mut view, "format.auto", json!("never"));
     std::fs::write(&path, format!("{}\n", large_json())).unwrap();
     ok(&mut view, "doc.reload", json!({}));
+    read_whole(&mut view);
     turn_often(&mut view);
     let jobs = formatting_jobs(&mut view);
     assert_eq!(jobs.len(), 1, "{jobs:?}");

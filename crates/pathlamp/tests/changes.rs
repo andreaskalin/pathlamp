@@ -223,7 +223,10 @@ fn two_files_modified_are_listed_most_recent_first_in_the_current_results_docume
         .iter()
         .map(|b| b["spans"][0]["link"]["target"].clone())
         .collect();
-    assert_eq!(targets, [json!(format!("{c}:1")), json!(format!("{b}:1"))]);
+    assert_eq!(
+        targets,
+        [json!(format!("{c}:1:1")), json!(format!("{b}:1:1"))]
+    );
 
     let history = scratch.ctl(&["nav.history"]);
     let again = scratch.ctl(&["user.changes"]);

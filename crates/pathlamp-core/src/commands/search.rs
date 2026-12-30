@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
+use pathlamp_fs::{LinePos, target_of};
 use pathlamp_model::{
     Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
@@ -296,8 +297,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              current document) that match `pattern`, as a derived view: \
              a document of kind `results` with one `line` block per \
              matching line, in source order, over text of those lines. \
-             Each block has a link span to `<path>:<line>`, which \
-             `nav.follow` opens at that line. In a list made of such a \
+             Each block has a link span to that line of the file, \
+             which `nav.follow` opens. In a list made of such a \
              list the links are that list's own, so they still lead to \
              what was filtered first. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
@@ -724,7 +725,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
             text: l.text.clone(),
             target: match &targets {
                 Some(listed) => listed.get(l.line - 1).cloned().flatten(),
-                None => Some(format!("{path}:{}", l.line)),
+                None => Some(target_of(
+                    &path,
+                    Some(LinePos {
+                        line: l.line,
+                        col: 1,
+                    }),
+                )),
             },
         })
         .collect();

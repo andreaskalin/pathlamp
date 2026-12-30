@@ -438,7 +438,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              when `path` is omitted, or of the open `results` document \
              `path` names by its id, in document order: explicit, reference \
              and autolinks, images and footnote references, each with its \
-             id, kind, target and source range; and the file names written \
+             id, kind, target and source range (`target` is as written in \
+             the document; in a `results` document it is a path with `%` as \
+             `%25` and `#` as `%23`, mostly followed by `:LINE:COL`: give it \
+             to `fs.resolve` rather than cut it; in a directory document it \
+             is the entry's absolute path as it is); and the file names written \
              in the prose or the inline code that name a file that exists, \
              as kind `implicit-path` with the name as written, punctuation \
              stripped, as target; a name that does not resolve as written but \

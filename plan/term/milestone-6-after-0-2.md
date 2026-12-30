@@ -12,6 +12,8 @@ started too.
 ⚠️ Andreas: windows-file-links waits for his choice between a question
 in a dialog and an option (P115), and for his try in Windows Terminal.
 
+⚠️ Andreas: putty-recognised needs a try in a real PuTTY.
+
 Moved from milestone 5 on 2026-12-26, when 0.2 was closed. New findings
 about terminals and platforms go here.
 
@@ -26,5 +28,6 @@ about terminals and platforms go here.
 * [ ] [A device's name typed as a file is a file, or is not there](milestone-6-after-0-2/windows-device-names-typed.md) — 1 pt (found 2026-12-25 by windows-plain-paths; split roles)
 * [ ] [An emoji the terminal draws at another width does not shift the row](milestone-6-after-0-2/disputed-width-in-a-row.md) — 2 pts (seen 2026-12-25 in Apple's Terminal; split roles)
 * [ ] [A terminal taken half way is given back](milestone-6-after-0-2/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
+* [ ] [PuTTY is recognised, and a copy there does not claim to have worked](milestone-6-after-0-2/putty-recognised.md) — 2 pts (Andreas 2026-12-30; needs a try in a real PuTTY)
 
-Total: 18 pts
+Total: 20 pts

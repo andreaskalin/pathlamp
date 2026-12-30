@@ -19,7 +19,9 @@ use super::doc::{
     Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
     long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
-use super::fs::{project_root, resolve_path, resolve_target, resolve_written};
+use super::fs::{
+    named_file, project_root, resolve_path, resolve_target, resolve_written, target_in,
+};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
 use crate::reading;
@@ -444,7 +446,7 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
         };
     }
     let implicit = link.kind == LinkKind::ImplicitPath;
-    let resolved = resolve_written(sight, &link.target, written);
+    let resolved = resolve_written(sight, &target_in(document, link), written);
     if resolved.unchecked {
         return Resolution {
             exists: implicit,
@@ -594,7 +596,7 @@ fn follow(
     let resolved = resolve_target(
         open.sight(),
         Ask::Reader,
-        &link.target,
+        &target_in(current, link),
         std::path::Path::new(&current.path),
     );
     let path = resolved.path.to_string_lossy().into_owned();
@@ -605,9 +607,14 @@ fn follow(
         Arc::clone(current.expect("the link was found in the current document"))
     } else {
         if !resolved.exists {
+            // A list's target is encoded, so its path is what is named.
+            let named = match current.kind {
+                DocumentKind::Results => flat(&path),
+                _ => link.target.clone(),
+            };
             return Err(Error::not_found(
                 "nav.no_target",
-                format!("the target `{}` does not exist", link.target),
+                format!("the target `{named}` does not exist"),
             ));
         }
         if resolved.path.is_dir() {
@@ -712,6 +719,21 @@ fn several(
     })
 }
 
+/// `typed`, a path as the reader gave it, as a link target: the file of
+/// that name, whole or before its `:LINE`. One that is not there keeps
+/// the position written after it, and a `#` with no separator after it
+/// begins a fragment.
+fn list_target(typed: &str) -> String {
+    if let Some((file, position)) = named_file(typed) {
+        return format!("{}{position}", pathlamp_nav::encode_path(file));
+    }
+    let (path, position) = pathlamp_nav::split_position(typed);
+    let name = path.rfind(std::path::is_separator).map_or(0, |at| at + 1);
+    let cut = path[name..].find('#').map_or(path.len(), |at| name + at);
+    let (path, fragment) = path.split_at(cut);
+    format!("{}{fragment}{position}", pathlamp_nav::encode_path(path))
+}
+
 /// Makes the `results` document `id` current as a jump: one line per
 /// `(text, target)` entry, each a link to its target, a path as
 /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
@@ -724,7 +746,7 @@ pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)])
         .iter()
         .map(|(text, target)| Entry {
             text: text.clone(),
-            target: Some(pathlamp_nav::encode_path(target)),
+            target: Some(list_target(target)),
         })
         .collect();
     open.jump_named(results_document(id.to_owned(), &entries));

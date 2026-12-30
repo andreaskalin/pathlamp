@@ -4,8 +4,8 @@
 //!
 //! * A target with a scheme is a candidate as it stands; whether it may
 //!   be a hyperlink is decided when it is written.
-//! * Any other target is a path: percent-decoded as `fs.resolve` decodes
-//!   it, its `#fragment` dropped, joined to the document's directory,
+//! * Any other target is a path: its `#fragment` dropped, then
+//!   percent-decoded, as `fs.resolve` does, joined to the document's directory,
 //!   and made a `file://HOST/PATH` URI. A target that names no file (an
 //!   anchor, a network-path reference, the empty string) and a path that
 //!   cannot be made absolute are no candidate.
@@ -211,5 +211,13 @@ fn a_styled_link_has_its_hyperlink_inside_its_style() {
     assert_eq!(
         out,
         "\x1b[1m\x1b]8;;https://e.com/\x1b\\docs\x1b]8;;\x1b\\\x1b[0m"
+    );
+}
+
+#[test]
+fn an_escaped_hash_sign_is_part_of_the_name() {
+    assert_eq!(
+        in_docs("c%23/a.md#my%23part").as_deref(),
+        Some("file://box/home/u/my%20docs/c%23/a.md")
     );
 }

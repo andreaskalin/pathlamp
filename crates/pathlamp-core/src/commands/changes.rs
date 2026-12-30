@@ -33,6 +33,7 @@ use std::time::{Duration, Instant};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
+use pathlamp_fs::{LinePos, target_of};
 use pathlamp_model::INITIAL_REVISION;
 use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
@@ -343,8 +344,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`created`, `modified` or `removed`) and `line`, at most the \
              option `changes.limit`, the oldest dropping off. With no \
              `state` it also opens `results:user.changes` as the current \
-             document, one line per entry linking to `path:line`, refreshed \
-             in place when it is already current. While watching, each \
+             document, one line per entry linking to that line of the file, \
+             refreshed in place when it is already current. While watching, each \
              change is published as `user.changed` (`path`, `kind`, `line`: \
              1 for a file that is not open, the line its reload found for \
              an open document, published after that `doc.reloaded`, however \
@@ -433,7 +434,7 @@ fn list(context: &mut Context<'_, Open>) {
         .map(|recorded| match recorded.line {
             Some(line) => Entry {
                 text: format!("{}  {}:{line}", kind_name(recorded.kind), recorded.path),
-                target: Some(format!("{}:{line}", recorded.path)),
+                target: Some(target_of(&recorded.path, Some(LinePos { line, col: 1 }))),
             },
             None => Entry {
                 text: format!("{}  {}", kind_name(recorded.kind), recorded.path),

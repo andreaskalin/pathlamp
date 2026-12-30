@@ -249,3 +249,50 @@ fn a_file_name_with_a_control_and_a_newline_never_reaches_the_command_as_one() {
         other => panic!("{other:?}: {output:?}"),
     }
 }
+
+#[test]
+fn the_link_of_a_listed_file_with_a_hash_sign_in_its_name_is_handed_over() {
+    let scratch = Scratch::new();
+    let listed = scratch.0.path().join("listed");
+    fs::create_dir(&listed).unwrap();
+    fs::write(listed.join("c#"), "x\n").unwrap();
+    let _viewer = view(&scratch, "y9", &listed, &[]);
+    scratch.ok(
+        "y9",
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
+    scratch.yank("y9", "link");
+    let wanted = fs::canonicalize(listed.join("c#")).unwrap();
+    assert_eq!(scratch.handed(), wanted.to_str().unwrap().as_bytes());
+}
+
+#[test]
+fn the_link_to_a_file_below_a_directory_with_a_colon_is_handed_over_as_its_path() {
+    let scratch = Scratch::new();
+    let project = scratch.0.path().join("project");
+    let files = ["https:/evil.example/x.md", "mailto:x.md/y.md", "C:/z.md"];
+    for file in files {
+        fs::create_dir_all(project.join(file).parent().unwrap()).unwrap();
+        fs::write(project.join(file), "x\n").unwrap();
+    }
+    fs::create_dir(project.join(".git")).unwrap();
+    fs::write(project.join("notes.md"), "See x.md, y.md and z.md.\n").unwrap();
+    let _viewer = view(&scratch, "y10", &project.join("notes.md"), &[]);
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.ok("y10", "doc.links", json!({}))["complete"] != true {
+        assert!(Instant::now() < give_up, "the implicit links never came");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for file in files {
+        scratch.ok(
+            "y10",
+            "view.goto",
+            json!({"target": "link", "direction": "next"}),
+        );
+        scratch.yank("y10", "link");
+        let wanted = fs::canonicalize(project.join(file)).unwrap();
+        assert_eq!(scratch.handed(), wanted.to_str().unwrap().as_bytes());
+        fs::remove_file(scratch.out()).unwrap();
+    }
+}

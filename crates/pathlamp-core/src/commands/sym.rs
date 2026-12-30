@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_data::Kind;
+use pathlamp_fs::{LinePos, target_of};
 use pathlamp_highlight::resolve_language;
 use pathlamp_index::{
     Answered, Hint, Index, Match, Provider, Query, SourceName, SymbolSource, Tier, merge, rank,
@@ -1284,8 +1285,10 @@ fn entries(checked: &[Checked], root: &Path, unread: usize, last: Option<String>
             let at = &candidate.symbol.location;
             let path = Path::new(&at.path);
             let shown = paths::below(path, root).unwrap_or(path).display();
-            // `nav.follow` decodes `%XX` in a target.
-            let target = at.path.replace('%', "%25");
+            let position = LinePos {
+                line: at.pos.line,
+                col: at.pos.col,
+            };
             let stale = if candidate.symbol.stale == Some(true) {
                 " (stale)"
             } else {
@@ -1293,7 +1296,7 @@ fn entries(checked: &[Checked], root: &Path, unread: usize, last: Option<String>
             };
             Entry {
                 text: format!("{shown}:{}: {}{stale}", at.pos.line, candidate.line),
-                target: Some(format!("{target}:{}:{}", at.pos.line, at.pos.col)),
+                target: Some(target_of(&at.path, Some(position))),
             }
         })
         .collect();

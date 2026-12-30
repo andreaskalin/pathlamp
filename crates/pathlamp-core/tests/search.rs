@@ -506,7 +506,7 @@ fn filter_lines_returns_a_results_document_with_an_entry_per_matching_line() {
     for (block, (line, _)) in blocks.iter().zip(&expected) {
         assert_eq!(
             block["spans"][0]["link"]["target"],
-            json!(format!("{}:{line}", fixture()))
+            json!(format!("{}:{line}:1", fixture()))
         );
     }
     assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "results");
@@ -544,7 +544,7 @@ fn filtering_a_filtered_list_links_to_the_file_it_was_made_of() {
     );
     assert_eq!(
         result["document"]["blocks"][0]["spans"][0]["link"]["target"],
-        json!(format!("{}:{line}", fixture()))
+        json!(format!("{}:{line}:1", fixture()))
     );
     let followed = call(&mut session, "nav.follow", json!({"link": "l1"}));
     assert_eq!(followed["location"]["path"], json!(fixture()));

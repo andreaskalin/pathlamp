@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use pathlamp_command::{CommandSpec, Context, Layer, RegisterError, Registry, Stability};
-use pathlamp_fs::project_root_of;
+use pathlamp_fs::{LinePos, project_root_of, target_of};
 use pathlamp_git::call::status_call;
 use pathlamp_git::status::{Change, Entry as Changed, parse_porcelain};
 use pathlamp_platform::paths;
@@ -97,7 +97,7 @@ fn build(root: &Path, stdout: &[u8]) -> Built {
         };
         let text = format!("{}{} {shown}", changed.index, changed.worktree);
         let target = (changed.change() != Change::Deleted)
-            .then(|| format!("{}:1:1", path.replace('%', "%25")));
+            .then(|| target_of(&path, Some(LinePos { line: 1, col: 1 })));
         lines.push(Entry {
             // The caret form for a control character, before the
             // line is made one row.
