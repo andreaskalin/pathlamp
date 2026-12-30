@@ -2,7 +2,7 @@
 
 use super::source::Source;
 use super::turn::Turn;
-use crate::fit::fitted;
+use crate::fit::{fitted, padded};
 
 /// The pixels of the source, of `from` on a side, that pixel `at` of `to`
 /// covers, each with how much of it, in `to`ths.
@@ -38,11 +38,18 @@ fn average(source: &Source, (x, y): (u32, u32), to: (u32, u32)) -> [u8; 4] {
     [red, green, blue, nearest(alphas, area)]
 }
 
-/// The pixels of `source`, turned and made to fit `room`, with their size.
-pub(super) fn turned(source: &Source, turn: Turn, room: (u32, u32)) -> (Vec<u8>, u32, u32) {
-    let (width, height) = fitted(turn.sides((source.width, source.height)), room);
+/// The pixels of `source`, turned and made to fit `room`, with clear ones right
+/// of them and below up to whole cells of `cell`; and the size of it all.
+pub(super) fn turned(
+    source: &Source,
+    turn: Turn,
+    room: (u32, u32),
+    cell: (u32, u32),
+) -> (Vec<u8>, u32, u32) {
+    let shown = fitted(turn.sides((source.width, source.height)), room, cell);
+    let (width, height) = padded(shown, cell);
     // The size in the direction the file is stored in.
-    let stored = turn.sides((width, height));
+    let stored = turn.sides(shown);
     let mut pixels = vec![0; width as usize * height as usize * 4];
     for y in 0..stored.1 {
         for x in 0..stored.0 {

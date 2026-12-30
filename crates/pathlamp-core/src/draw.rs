@@ -61,8 +61,8 @@ use pathlamp_draw::{
     Bitmap, Glyphs, NotDrawn, PictureLook, Role, TextDrawing, formula_svg, mermaid_text,
 };
 use pathlamp_layout::{
-    self as layout, BlockId, DrawnId, Formula, LayoutOptions, PictureSize, code_lines, code_rooms,
-    formulas_in, images_in,
+    self as layout, BlockId, DrawnId, Formula, Image, LayoutOptions, PictureSize, code_lines,
+    code_rooms, formulas_in, images_in, images_within,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
@@ -1260,6 +1260,10 @@ pub enum Drawable {
     /// paragraph, or one within a line of any text. It has a drawing only where
     /// there are pictures.
     Formula,
+    /// An image alone on its line in a paragraph, with the link that is of
+    /// nothing else. It has a drawing only where there are pictures and its file
+    /// can be shown.
+    Image,
 }
 
 /// What `id` of `document` is as a drawing, for a client; `None` for what is
@@ -1272,7 +1276,10 @@ pub fn drawable(document: &Document, id: impl Into<DrawnId>) -> Option<Drawable>
     if tex_of(document, &id).is_some() {
         return Some(Drawable::Formula);
     }
-    let block = find(&document.blocks, &id.block).filter(|_| id.span.is_none())?;
+    let block = find(&document.blocks, &id.block)?;
+    if id.span.is_some() {
+        return image_at(block, &id).then_some(Drawable::Image);
+    }
     is_diagram(block).then_some(Drawable::Diagram)
 }
 
@@ -1285,7 +1292,7 @@ pub fn is_within_a_line(document: &Document, id: &DrawnId) -> bool {
 
 /// All that has a byte in `within` of `document` and is something to draw
 /// ([`drawable`]), in order, with the source of each: blocks, at any depth, and
-/// the formulas in their text. Not part of the command API.
+/// the formulas and images in their text. Not part of the command API.
 #[doc(hidden)]
 pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Range<usize>)> {
     fn of(
@@ -1301,10 +1308,16 @@ pub fn drawables(document: &Document, within: Range<usize>) -> Vec<(DrawnId, Ran
                 let source = block.source.start.offset..block.source.end.offset;
                 found.push((block.id.as_str().into(), source));
             } else {
+                let first = found.len();
                 let formulas = formulas_in(text, block, within.clone()).into_iter();
-                found.extend(formulas.map(|Formula { id, span, .. }| {
-                    (id, span.source.start.offset..span.source.end.offset)
-                }));
+                let formulas = formulas.map(|Formula { id, span, .. }| (id, span));
+                let images = images_within(block, within.clone());
+                let all = formulas.chain(images.map(|Image { id, span, .. }| (id, span)));
+                found.extend(
+                    all.map(|(id, span)| (id, span.source.start.offset..span.source.end.offset)),
+                );
+                // None of them is in another.
+                found[first..].sort_by_key(|(_, source)| source.start);
             }
             of(text, &block.children, within, found);
         }
@@ -1352,7 +1365,11 @@ fn tex_of<'a>(document: &'a Document, id: &DrawnId) -> Option<(&'a str, Place)> 
 
 /// Whether `id` is an image in the text of `block` that may have a picture.
 fn image_at(block: &Block, id: &DrawnId) -> bool {
-    images_in(block).any(|image| image.id == *id)
+    let Some(place) = id.span else {
+        return false;
+    };
+    let at = block.source.start.offset + place;
+    images_within(block, at..at + 1).any(|image| image.id == *id)
 }
 
 /// Hands each of `blocks`, at any depth, to `found`, in order.

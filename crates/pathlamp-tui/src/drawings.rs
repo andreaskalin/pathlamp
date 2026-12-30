@@ -1,16 +1,16 @@
 //! The drawings of a markdown document (`view.draw`): the `mermaid` code
-//! blocks the area shows as rows of text, and the formulas it shows as
-//! pictures.
+//! blocks the area shows as rows of text, and the formulas and images it shows
+//! as pictures.
 //!
 //! The core draws them, by jobs (`Session::drawings`), and the layout
 //! puts them in their frames, and makes the rooms of the pictures
-//! (`LayoutOptions::drawings`). The client asks
-//! for those of the document and the width shown after every dispatch and
-//! at every resize, and lays the document out again when they are others
-//! than it has ([`ViewState::show_drawings`]): the end of a job wakes the loop, and that turn's frame
-//! shows the drawing. The view stays on the place it shows
-//! ([`crate::held`]), as over every new layout the reader did not ask
-//! for.
+//! (`LayoutOptions::drawings`). The client asks for those of the document
+//! and the width shown after every dispatch and at every resize, and lays
+//! the document out again when they are others than it has
+//! ([`ViewState::show_drawings`]): the end of a job wakes the loop, and
+//! that turn's frame shows the drawing. The view stays on the place it
+//! shows ([`crate::held`]), as over every new layout the reader did not
+//! ask for.
 //!
 //! **A frame between two layouts.** Every drawing that comes may lay the
 //! document out, and has the next ones started, which may come before the
@@ -34,9 +34,9 @@
 //! painted on them ([`DocView::is_drawn`]). For the same reason a selection
 //! has all of a drawing or nothing ([`DocView::with_drawings`]).
 //!
-//! What is drawn is a block, or a formula on lines of its own in a paragraph,
-//! whose other rows are text: a [`DrawnId`] says which, and [`place_at`] finds
-//! the one at an offset. A row of such a formula is known by its
+//! What is drawn is a block, or a formula on lines of its own or an image alone
+//! on its line in a paragraph, whose other rows are text: a [`DrawnId`]
+//! says which, and [`place_at`] finds the one at an offset. A row of such a one is known by its
 //! `Line::picture`, since its block is the paragraph. Any other formula within
 //! text has its picture within its line ([`crate::inline_pictures`]), and
 //! its row is one of text: a selection takes it whole, but not the lines it is
@@ -148,7 +148,7 @@ pub(crate) fn are_wanted(session: &mut Session) -> bool {
 }
 
 /// What at `at` in `document` may be shown as a drawing, and its source: a
-/// block, or a formula in a paragraph. `None` in the text of a paragraph.
+/// block, or a formula or image in a paragraph. `None` in the text of a paragraph.
 pub(crate) fn place_at(document: &Document, at: usize) -> Option<(DrawnId, Range<usize>)> {
     let there = pathlamp_core::drawables(document, at..at + 1);
     there.into_iter().next()
@@ -248,7 +248,7 @@ impl DocView {
     }
 
     /// What the cursor is on, if it can be drawn, whether it is so now or not:
-    /// in a paragraph the formula that has the text the cursor is on.
+    /// in a paragraph the formula or image that has the text the cursor is on.
     pub(crate) fn drawable_at_cursor(&self) -> Option<(DrawnId, Drawable)> {
         let (document, line) = (self.shown.as_deref()?, self.layout.lines.get(self.cursor)?);
         let as_drawable = |id: DrawnId| {

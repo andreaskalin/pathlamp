@@ -76,8 +76,8 @@ proptest! {
         note_panics();
         PANICKED.set(false);
         let bytes = damaged(file, &changes, cut);
-        let whole = image_bitmap(&bytes, 1, (u32::MAX, u32::MAX));
-        let made = image_bitmap(&bytes, 1, room);
+        let whole = image_bitmap(&bytes, 1, (u32::MAX, u32::MAX), (1, 1));
+        let made = image_bitmap(&bytes, 1, room, (1, 1));
         prop_assert!(!PANICKED.get(), "a panic");
         if let Ok(made) = made {
             let whole = whole.expect("the same file in a larger room");

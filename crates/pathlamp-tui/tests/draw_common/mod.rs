@@ -11,7 +11,7 @@ pub mod mouse_common;
 
 mod pictures;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, ThreadId};
@@ -83,7 +83,12 @@ pub struct Setup {
     pub caps: Caps,
     /// The pictures of the formulas, for a terminal that shows them.
     pub pictures: Option<Pictures>,
+    /// What is done with the directory and the session before the document is
+    /// opened.
+    pub prepare: Option<Prepare>,
 }
+
+pub type Prepare = Box<dyn FnOnce(&Path, &mut Session)>;
 
 impl Default for Setup {
     /// 80 columns by 60 rows, the gate open, in colour.
@@ -98,6 +103,7 @@ impl Default for Setup {
             glyphs: Glyphs::Unicode,
             caps: caps(false),
             pictures: None,
+            prepare: None,
         }
     }
 }
@@ -136,6 +142,9 @@ pub fn viewer_with(text: &str, setup: Setup, register: &[Register]) -> Viewer {
             json!({"name": "view.draw", "value": setup.draw}),
         )
         .unwrap();
+    if let Some(prepare) = setup.prepare {
+        prepare(dir.path(), &mut session);
+    }
     let caps = match &setup.pictures {
         Some(pictures) => {
             pictures.size(&mut session);

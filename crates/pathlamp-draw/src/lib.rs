@@ -8,6 +8,8 @@
 //! crate that names a drawing library, and no type of that library is
 //! part of what it offers, so the library can be replaced.
 
+use std::sync::Arc;
+
 #[cfg(feature = "pictures")]
 mod bitmap;
 mod fit;
@@ -133,8 +135,9 @@ pub struct PictureLook {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bitmap {
     /// A PNG of [`cols`](Self::cols) by [`rows`](Self::rows) cells, with
-    /// nothing (no colour, wholly transparent) where there is no ink.
-    pub png: Vec<u8>,
+    /// nothing (no colour, wholly transparent) where there is no ink. Shared,
+    /// so that who hands it on copies nothing.
+    pub png: Arc<[u8]>,
     /// Its size in cells, at least one each way.
     pub cols: u16,
     pub rows: u16,
@@ -144,8 +147,9 @@ pub struct Bitmap {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageBitmap {
     /// A PNG of [`width`](Self::width) by [`height`](Self::height) pixels,
-    /// 8 bits a channel, with red, green, blue and alpha.
-    pub png: Vec<u8>,
+    /// 8 bits a channel, with red, green, blue and alpha. Shared, so that who
+    /// hands it on copies nothing.
+    pub png: Arc<[u8]>,
     pub width: u32,
     pub height: u32,
 }
@@ -249,8 +253,12 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 /// PNG, GIF, WebP and JPEG, told by their first bytes; of an animation the
 /// first frame. `turn` is the orientation of its EXIF block, 1 to 8 (any
 /// other value is 1), and is applied before the room is. The picture keeps
-/// its proportions to a pixel, is never larger than the image nor than
-/// [`MAX_BITMAP_SIDE`], and has a pixel at least each way.
+/// its proportions to a pixel, is never larger than the image, and has a pixel
+/// at least each way. `cell` is the size of a cell of the terminal in pixels,
+/// width and height: right of the picture and below it are clear pixels, up to
+/// the fewest whole cells that hold it. With them no side is over
+/// [`MAX_BITMAP_SIDE`]; for a cell that is larger than that every image is
+/// [`NotDrawn::TooLarge`].
 ///
 /// Another kind of file, and every file without the feature `pictures`, is
 /// [`NotDrawn::Unsupported`]; a damaged one [`NotDrawn::Invalid`], as are a
@@ -261,12 +269,17 @@ pub fn formula_line_bitmap(set: &FormulaSvg, look: PictureLook) -> Result<Bitmap
 /// picture, unlike the other kinds, and that is meant: its decoder makes what
 /// it can of what is there. A large image takes much longer than a frame, so a
 /// client calls this in a job.
-pub fn image_bitmap(bytes: &[u8], turn: u8, room: (u32, u32)) -> Result<ImageBitmap, NotDrawn> {
+pub fn image_bitmap(
+    bytes: &[u8],
+    turn: u8,
+    room: (u32, u32),
+    cell: (u32, u32),
+) -> Result<ImageBitmap, NotDrawn> {
     #[cfg(feature = "pictures")]
-    return image::bitmap(bytes, turn, room);
+    return image::bitmap(bytes, turn, room, cell);
     #[cfg(not(feature = "pictures"))]
     {
-        let _ = (bytes, turn, room);
+        let _ = (bytes, turn, room, cell);
         Err(NotDrawn::Unsupported)
     }
 }

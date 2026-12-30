@@ -1,6 +1,7 @@
 //! The drawn blocks that a search has *opened*: shown as their source, so
 //! that the match in them can be seen. A formula on lines of its own in a
-//! paragraph is one here, and the paragraph round it is not.
+//! paragraph is one here, and so is an image that may have a picture, and
+//! the paragraph round it is not.
 //!
 //! Which blocks are open follows from what the searches have done
 //! ([`SearchTrail`]) alone:
@@ -282,7 +283,7 @@ impl DocView {
     }
 
     /// The first row of what is open at the cursor, `id`: the block that its
-    /// row is of, or the formula in that.
+    /// row is of, or the formula or image in that.
     fn first_row(&self, id: &DrawnId) -> Option<usize> {
         let from = if id.span.is_some() {
             place_at(self.shown.as_deref()?, self.text_at_cursor()?)?

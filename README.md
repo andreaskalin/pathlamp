@@ -32,9 +32,9 @@ cargo build --release --no-default-features
 ```
 
 Symbols are then read by the scope rules alone. That build is also
-without the feature `pictures`, and so draws no formulas: `doc.draw` of
-one answers `unsupported`. `--features pictures` adds them, still
-without C.
+without the feature `pictures`, and so draws no formulas and shows no
+images, but their text: `doc.draw` of a formula answers `unsupported`.
+`--features pictures` adds them, still without C.
 
 **Platforms:** Linux, macOS and Windows. On Windows, use Windows
 Terminal. The viewer is new there: it cannot be suspended with `Ctrl-Z`,

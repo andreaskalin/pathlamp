@@ -62,7 +62,7 @@ fn painted(
         let tree = read(&set.svg, ink).ok_or(NotDrawn::Invalid)?;
         let size = size(&tree)?;
         Ok(Bitmap {
-            png: png_of(&tree, &size).ok_or(NotDrawn::Invalid)?,
+            png: png_of(&tree, &size).ok_or(NotDrawn::Invalid)?.into(),
             cols: size.across.cells,
             rows: size.down.cells,
         })

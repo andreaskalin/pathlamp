@@ -493,7 +493,7 @@ impl Batch {
         if self.is_stopped.load(Ordering::SeqCst) {
             return None;
         }
-        let made = image_bitmap(&bytes, shape.turn, room.within);
+        let made = image_bitmap(&bytes, shape.turn, room.within, room.cell);
         seen.picture = Some(made.map(|made| {
             Arc::new(Bitmap {
                 png: made.png,

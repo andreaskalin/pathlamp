@@ -809,7 +809,7 @@ mod tests {
 
     fn bitmap(cols: u16) -> Arc<Bitmap> {
         Arc::new(Bitmap {
-            png: Vec::new(),
+            png: Arc::default(),
             cols,
             rows: 1,
         })
@@ -942,7 +942,7 @@ mod tests {
         let mut formulas = formulas(&["a", "b", "a", "c"]);
         for (text, bytes) in formulas.texts.iter_mut().zip([100, 10, 1]) {
             let bitmap = Bitmap {
-                png: vec![0; bytes],
+                png: vec![0; bytes].into(),
                 cols: 3,
                 rows: 1,
             };
@@ -1096,7 +1096,7 @@ mod tests {
             let batch = batch(5, on_screen);
             for made in &batch.made[..2] {
                 let bitmap = Bitmap {
-                    png: vec![0; 1_000_000],
+                    png: vec![0; 1_000_000].into(),
                     cols: 9,
                     rows: 1,
                 };

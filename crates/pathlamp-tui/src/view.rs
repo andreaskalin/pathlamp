@@ -3357,12 +3357,16 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if text.is_empty() && first < cols.start && col <= cols.start {
                 continue;
             }
-            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
+            // Of the link that the room of an image has nothing is drawn here:
+            // what the terminal does with a hyperlink, and the looks, are for
+            // text. Its focus is seen beside the picture, below.
+            let is_link = run.link.is_some() && line.picture.is_none();
+            let mut style = view.theme.resolve_run(&run.class, is_link);
             if let Some(span) = &run.style {
                 style = crate::style::with_span_style(style, span);
             }
             let over = |mut style: Style| {
-                if record.is_none() && run.link.is_some() && run.link == area.focus {
+                if record.is_none() && is_link && run.link == area.focus {
                     style = overlaid(style, &focused);
                 }
                 if record.is_none() && index == area.cursor {
@@ -3390,11 +3394,12 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                     }
                 }
             }
-            if let Some(uri) = run.link.as_ref().and_then(|id| area.uri_of(line, id)) {
+            let link = run.link.as_ref().filter(|_| is_link);
+            if let Some(uri) = link.and_then(|id| area.uri_of(line, id)) {
                 target.link(start, y, end - start, &uri);
             }
             rooms.mark(&mut target.buffer, origin, y, start..end);
-            if record.is_none() && run.link.is_some() && run.link == area.focus {
+            if record.is_none() && is_link && run.link == area.focus {
                 crate::rooms::underline(&mut target.buffer, y, start..end);
             }
             let hint = run
@@ -3405,6 +3410,27 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             if let Some((id, label)) = hint {
                 labelled.push(id.to_owned());
                 hints.push((start, label));
+            }
+        }
+        // The focus of a room's link reverses the two columns beside the
+        // picture, as a selection does: its own cells would not show it.
+        let focused_link = record.is_none() && area.focus.is_some();
+        if let Some(picture) = line.picture.as_ref().filter(|_| focused_link)
+            && let Some(run) = line.runs.iter().find(|run| run.link == area.focus)
+        {
+            // Its run is the blanks under the picture, one a column.
+            let beside = [
+                picture.col.checked_sub(1),
+                Some(picture.col + run.text.len()),
+            ];
+            for col in beside
+                .into_iter()
+                .flatten()
+                .filter(|col| cols.contains(col))
+            {
+                if let Some(cell) = target.buffer.cell_mut((x_of(col), y)) {
+                    cell.modifier.insert(ratatui::style::Modifier::REVERSED);
+                }
             }
         }
         hints

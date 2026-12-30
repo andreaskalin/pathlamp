@@ -74,12 +74,16 @@ pub(super) struct Room {
     pixels: (u32, u32),
     /// What that is made to fit.
     pub(super) within: (u32, u32),
+    /// The size of a cell in pixels.
+    pub(super) cell: (u32, u32),
 }
 
 impl Room {
-    /// Whether an image has the same picture in `other`.
+    /// Whether an image has the same bitmap in `other`: what is clear of it
+    /// depends on the cell.
     fn is_as(&self, other: &Room) -> bool {
-        (self.cells, self.pixels) == (other.cells, other.pixels)
+        let of = |room: &Room| (room.cells, room.pixels, room.cell);
+        of(self) == of(other)
     }
 }
 
@@ -94,7 +98,7 @@ impl Frame {
         };
         let rows = usize::from(self.rows) * 3 / 4;
         let within = (most(cols, cell[0]), most(rows, cell[1]));
-        let pixels = fitted(size, within);
+        let pixels = fitted(size, within, cell.into());
         Room {
             // No more than the most there are, which is a `u16`.
             cells: PictureSize {
@@ -103,6 +107,7 @@ impl Frame {
             },
             pixels,
             within,
+            cell: cell.into(),
         }
     }
 }

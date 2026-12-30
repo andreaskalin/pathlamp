@@ -1,16 +1,18 @@
-//! The size of an image in a room.
+//! The size of an image in a room, and in the cells of the terminal.
 
 use crate::MAX_BITMAP_SIDE;
 
-/// The size in pixels that [`image_bitmap`](crate::image_bitmap) gives an
-/// image of `width` by `height`, as it is shown, in `room`: never larger than
-/// either nor than [`MAX_BITMAP_SIDE`], with its proportions to a pixel and a
-/// pixel at least each way.
-pub fn fitted((width, height): (u32, u32), room: (u32, u32)) -> (u32, u32) {
-    let (most_wide, most_high) = (
-        room.0.clamp(1, MAX_BITMAP_SIDE),
-        room.1.clamp(1, MAX_BITMAP_SIDE),
-    );
+/// The size in pixels that the picture of an image of `width` by `height`, as
+/// it is shown, has in the bitmap that [`image_bitmap`](crate::image_bitmap)
+/// makes for `room` and `cell`: never larger than the image, than the room or
+/// than the whole cells within [`MAX_BITMAP_SIDE`], with its proportions to a
+/// pixel and a pixel at least each way.
+pub fn fitted((width, height): (u32, u32), room: (u32, u32), cell: (u32, u32)) -> (u32, u32) {
+    let most = |room: u32, cell: u32| {
+        let cell = cell.max(1);
+        room.min(MAX_BITMAP_SIDE / cell * cell).max(1)
+    };
+    let (most_wide, most_high) = (most(room.0, cell.0), most(room.1, cell.1));
     if width <= most_wide && height <= most_high {
         return (width, height);
     }
@@ -24,4 +26,11 @@ pub fn fitted((width, height): (u32, u32), room: (u32, u32)) -> (u32, u32) {
     } else {
         (part(width, most_high, height), most_high)
     }
+}
+
+/// The smallest number of whole cells that hold `size`, in pixels.
+#[cfg(feature = "pictures")]
+pub(crate) fn padded(size: (u32, u32), cell: (u32, u32)) -> (u32, u32) {
+    let whole = |side: u32, cell: u32| side.next_multiple_of(cell.max(1));
+    (whole(size.0, cell.0), whole(size.1, cell.1))
 }

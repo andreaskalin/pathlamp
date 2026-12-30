@@ -977,17 +977,17 @@ impl<'a> Builder<'a> {
     }
 
     /// Like [`Builder::line`], for row `row` of the room of the picture `of`:
-    /// `blanks` is all of it, its first cell the blank one before the
+    /// `blanks` are all of it, the first cell the blank one before the
     /// picture.
     pub fn picture_line(
         &mut self,
         of: &DrawnId,
         row: usize,
-        blanks: Run,
+        blanks: Vec<Run>,
         unit: Unit,
         (start, end): (usize, usize),
     ) {
-        self.line(&of.block, vec![blanks], vec![unit], start, end);
+        self.line(&of.block, blanks, vec![unit], start, end);
         let first = self.units.last().and_then(|units| units.last());
         let col = first.map_or(0, |unit| unit.col) + 1;
         if let Some(line) = self.lines.last_mut() {

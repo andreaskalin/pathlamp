@@ -1,9 +1,10 @@
-//! The formulas of a markdown document as pictures: what they are made for,
-//! and those the terminal is given.
+//! The formulas and images of a markdown document as pictures: what they are
+//! made for, and those the terminal is given.
 //!
-//! The core draws them, in the ink and for the cells the client says
+//! The core draws the formulas, in the ink and for the cells the client says
 //! ([`tell`], `Session::show_pictures`), with the diagrams
-//! ([`crate::drawings`]), and the layout has a room for each. The core gives a
+//! ([`crate::drawings`]), and reads the images for the height of the document
+//! area (`Session::show_images`). The layout has a room for each. The core gives a
 //! PNG, and a terminal knows a picture by an id of its own, so each bitmap is
 //! made a [`Picture`] once and kept while it may be seen again
 //! ([`refresh`]): one made anew would be sent anew.
@@ -15,15 +16,16 @@
 //! terminal has answered ([`ViewState::set_terminal`]) before anything asks
 //! for drawings, so the turn of an answer starts the pictures.
 //!
-//! **Never an old one.** With another ink or size of a cell everything kept
-//! is dropped, and nothing is asked of a session that has not been told yet:
-//! a room is empty rather than of another colour.
+//! **Never an old one.** With another size of a cell everything kept is
+//! dropped, and with another ink all but the pictures of images, and nothing is
+//! asked of a session that has not been told yet: a room is empty rather than of
+//! another colour.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use pathlamp_core::{Bitmap, CellPixels, Document, Edition, Ink, PictureLook, Session};
+use pathlamp_core::{Bitmap, CellPixels, Document, Drawable, Edition, Ink, PictureLook, Session};
 use pathlamp_layout::{Drawing, DrawnId, PictureSize};
 use pathlamp_term::pictures::Picture;
 use pathlamp_term::query::Rgb;
@@ -60,26 +62,34 @@ pub(crate) struct Terminal {
 /// The picture there is of a formula of a document, as a test gives it.
 type Given = Arc<dyn Fn(&Document, &DrawnId) -> Option<Picture> + Send + Sync>;
 
-/// What a view knows of the pictures of formulas.
+/// What a view knows of the pictures of formulas and images.
 #[derive(Default)]
 pub(crate) struct Formulas {
     /// `None` while no client has told.
     terminal: Option<Terminal>,
     /// What the session makes them for, as it was told last.
     told: Option<PictureLook>,
-    /// The pictures of the formulas on the screen or near it.
+    /// The height it was told that images are shown in; `None` for no images.
+    rows: Option<u16>,
+    /// The pictures on the screen or near it.
     kept: HashMap<DrawnId, Kept>,
     given: Option<Given>,
 }
 
-/// The picture of a formula.
+/// The picture of a formula or an image.
 #[derive(Clone)]
 struct Kept {
-    /// The text the formula is in.
+    /// The text it is in.
     of: Edition,
+    /// Whether it is that of an image, which depends on no ink.
+    is_image: bool,
     drawn: Drawn,
     picture: Picture,
 }
+
+/// The bytes at each end of a PNG that its hash is made of. The last ones have
+/// the sums of all that is before them, and a photograph has megabytes.
+const HASHED: usize = 4096;
 
 /// What a picture is made of, to look for the picture by: two are equal when
 /// all their bytes are. The hash is made once, with this, so that no frame
@@ -93,7 +103,12 @@ struct Drawn {
 impl Drawn {
     fn new(bitmap: Arc<Bitmap>) -> Drawn {
         let mut hasher = DefaultHasher::new();
-        (&bitmap.png, bitmap.cols, bitmap.rows).hash(&mut hasher);
+        let png = &bitmap.png;
+        let ends = [
+            &png[..png.len().min(HASHED)],
+            &png[png.len().saturating_sub(HASHED)..],
+        ];
+        (ends, png.len(), bitmap.cols, bitmap.rows).hash(&mut hasher);
         let hash = hasher.finish();
         Drawn { bitmap, hash }
     }
@@ -114,6 +129,17 @@ impl Eq for Drawn {}
 impl Hash for Drawn {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.hash.hash(state);
+    }
+}
+
+impl Formulas {
+    /// Drops the pictures that are not for `look`, which is another than the
+    /// session was told: all with another size of a cell, and with another ink
+    /// those of formulas.
+    fn keep_for(&mut self, look: Option<PictureLook>) {
+        let cell = |look: Option<PictureLook>| look.map(|look| look.cell);
+        let is_same_cell = look.is_some() && cell(look) == cell(self.told);
+        self.kept.retain(|_, kept| is_same_cell && kept.is_image);
     }
 }
 
@@ -214,18 +240,25 @@ impl ViewState {
     }
 }
 
-/// Tells the session what pictures are to be made for, before it is asked for
-/// drawings. Of another ink or size of a cell than before, or of none, no
-/// picture made before is shown.
+/// Tells the session what pictures are to be made for, and how high the area is
+/// that shows images, before it is asked for drawings. Of another ink or size of
+/// a cell than before, or of none, no picture made before is shown, but for
+/// those of images with another ink.
 pub(crate) fn tell(session: &mut Session) {
     let view = view_state(session);
     let look = view.picture_look();
-    if view.formulas.told == look {
-        return;
+    let rows = look.and(view.doc_rows().ok());
+    let rows = rows.map(|rows| u16::try_from(rows).unwrap_or(u16::MAX));
+    let is_as_told = (view.formulas.told == look, view.formulas.rows == rows);
+    if !is_as_told.0 {
+        view.formulas.keep_for(look);
+        view.formulas.told = look;
+        session.show_pictures(look);
     }
-    view.formulas.told = look;
-    view.formulas.kept.clear();
-    session.show_pictures(look);
+    if !is_as_told.1 {
+        view_state(session).formulas.rows = rows;
+        session.show_images(rows);
+    }
 }
 
 /// Takes the pictures for the next frame. The session is asked for those on
@@ -237,10 +270,14 @@ pub(crate) fn tell(session: &mut Session) {
 #[doc(hidden)]
 pub fn refresh(session: &mut Session) {
     let view = view_state(session);
-    let had = std::mem::take(&mut view.formulas.kept);
     let look = view.picture_look();
     // A session not told yet has only those for what was before.
-    let Some(look) = look.filter(|look| view.formulas.told == Some(*look)) else {
+    if look != view.formulas.told {
+        view.formulas.keep_for(look);
+        return;
+    }
+    let had = std::mem::take(&mut view.formulas.kept);
+    let Some(look) = look else {
         return;
     };
     let area = view.area();
@@ -270,7 +307,13 @@ pub fn refresh(session: &mut Session) {
                 let same = pictures.entry(drawn.clone());
                 let picture = same.or_insert_with(|| new_picture(&drawn.bitmap, look.cell));
                 let picture = picture.clone();
-                Some(Kept { of, drawn, picture })
+                let kind = pathlamp_core::drawable(&document, id.clone());
+                Some(Kept {
+                    of,
+                    is_image: kind == Some(Drawable::Image),
+                    drawn,
+                    picture,
+                })
             }
         };
         if let Some(made) = made {
@@ -283,8 +326,8 @@ pub fn refresh(session: &mut Session) {
 /// `bitmap`, made for cells of `cell`, as a picture the terminal has not had.
 fn new_picture(bitmap: &Bitmap, cell: CellPixels) -> Picture {
     let pixels = |cells: u16, each: u16| u32::from(cells) * u32::from(each);
-    Picture::new(
-        bitmap.png.clone(),
+    Picture::shared(
+        Arc::clone(&bitmap.png),
         pixels(bitmap.cols, cell.width),
         pixels(bitmap.rows, cell.height),
     )
@@ -327,7 +370,7 @@ mod tests {
     #[test]
     fn two_drawings_with_the_same_hash_and_other_bytes_are_two() {
         let drawn = |byte| {
-            let png = vec![byte; 9];
+            let png = vec![byte; 9].into();
             let (cols, rows) = (3, 1);
             let drawn = Drawn::new(Arc::new(Bitmap { png, cols, rows }));
             Drawn { hash: 1, ..drawn }
