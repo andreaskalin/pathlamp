@@ -419,8 +419,8 @@ fn ended(registry: &mut Registry, path: &str, made: Result<Option<Made>, Error>)
         if let Some(failed) = readings.and_then(|readings| readings.unparsed.get_mut(path)) {
             *failed = true;
         }
-        if !running.stand_in && running.again.is_none() {
-            note_unread(registry, path);
+        if running.again.is_none() {
+            note_unread(registry, path, !running.stand_in);
         }
     }
     let again = running
@@ -508,9 +508,8 @@ pub(crate) fn forget_cancelled(registry: &mut Registry) {
     for path in cancelled {
         let readings = registry.state_mut::<Readings>();
         let job = readings.and_then(|readings| readings.running.remove(&path));
-        if job.is_some_and(|job| !job.stand_in || job.again.is_some()) {
-            note_unread(registry, &path);
-        }
+        let reload = job.is_some_and(|job| !job.stand_in || job.again.is_some());
+        note_unread(registry, &path, reload);
     }
 }
 

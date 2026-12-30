@@ -751,7 +751,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let (decoded, read) = match read_stamped(&path, watched) {
                     Ok(read) => read,
                     Err(unread) => {
-                        note_unread(context.registry_mut(), &path);
+                        note_unread(context.registry_mut(), &path, true);
                         if is_leased(&unread) {
                             context.state_mut().note_leased(&path);
                         }

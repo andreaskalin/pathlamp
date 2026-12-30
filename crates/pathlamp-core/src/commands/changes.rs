@@ -198,12 +198,16 @@ impl Changes {
 
     /// The file at `path` will not be read again for the changes there are:
     /// they are published without a wait, with the line of the last reload
-    /// when that has not been told.
-    fn note_unread(&mut self, path: &str) {
+    /// when that has not been told. After a `reload` one that arrives soon
+    /// counts too, for it may be the one the reload was for.
+    fn note_unread(&mut self, path: &str, reload: bool) {
         let now = Instant::now();
         match self.reloads.get_mut(path) {
             Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now,
             _ => self.note_reload(path, None, now),
+        }
+        if !reload && let Some(noted) = self.reloads.get_mut(path) {
+            noted.told = true;
         }
     }
 
@@ -543,14 +547,15 @@ fn line_of(registry: &mut Registry, pending: &Pending, path: &str) -> Option<Opt
     Some(Some(line.unwrap_or(1)))
 }
 
-/// The file at `path` was not read again: what changed in it is published
-/// without a wait, unless a job reads it still.
-pub(crate) fn note_unread(registry: &mut Registry, path: &str) {
+/// The file at `path` was not read, by a `reload` or else by the job of its
+/// opening: what changed in it is published without a wait, unless a job
+/// reads it still.
+pub(crate) fn note_unread(registry: &mut Registry, path: &str, reload: bool) {
     if reading::job(registry, path).is_some() {
         return;
     }
     if let Some(changes) = registry.state_mut::<Changes>() {
-        changes.note_unread(path);
+        changes.note_unread(path, reload);
     }
 }
 
@@ -662,12 +667,20 @@ mod tests {
         let (mut changes, read) = feed();
         changes.note_reload(PATH, Some(3), read);
         let arrived = [(); 2].map(|()| Instant::now());
-        changes.note_unread(PATH);
+        changes.note_unread(PATH, true);
         for arrived in arrived {
             assert_eq!(changes.line_of(PATH, arrived, false), Some(Some(3)));
         }
         let next = Instant::now();
-        changes.note_unread(PATH);
+        changes.note_unread(PATH, true);
         assert_eq!(changes.line_of(PATH, next, false), Some(None));
+    }
+
+    #[test]
+    fn after_an_opening_that_failed_only_the_changes_there_are_count() {
+        let (mut changes, arrived) = feed();
+        changes.note_unread(PATH, false);
+        assert_eq!(changes.line_of(PATH, arrived, false), Some(None));
+        assert_eq!(changes.line_of(PATH, Instant::now(), false), None);
     }
 }
