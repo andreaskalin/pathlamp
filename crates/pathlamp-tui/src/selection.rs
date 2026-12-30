@@ -494,31 +494,42 @@ impl DocView {
     }
 
     /// The characters from the one at the lower of two offsets to the one
-    /// at the higher, both included, the higher one to its end as it is
-    /// written ([`DocView::written_end`]): what a selection by characters
-    /// covers.
+    /// at the higher, both included, the lower one from its start and the
+    /// higher one to its end as they are written ([`DocView::written`]):
+    /// what a selection by characters covers.
     pub(crate) fn chars_between(&self, source: &Source, a: usize, b: usize) -> Range<usize> {
         let range = source.between(a, b);
-        range.start..range.end.max(self.written_end(a.max(b)))
+        self.written_start(range.start)..range.end.max(self.written_end(a.max(b)))
     }
 
-    /// Where what is written for the character at `offset` ends, when the
-    /// layout shows that as one thing and it is one character written with
-    /// several ([`writes_one_character`]). `offset` itself when not.
+    /// Where what is written for the character at `offset` starts
+    /// ([`DocView::written`]), `offset` itself when it is one.
+    fn written_start(&self, offset: usize) -> usize {
+        self.written(offset).map_or(offset, |unit| unit.start)
+    }
+
+    /// Where what is written for the character at `offset` ends
+    /// ([`DocView::written`]), `offset` itself when it is one.
     fn written_end(&self, offset: usize) -> usize {
+        self.written(offset).map_or(offset, |unit| unit.end)
+    }
+
+    /// What is written for the character at `offset`, when the layout shows
+    /// that as one thing and it is one character written with several
+    /// ([`writes_one_character`]); `None` when not.
+    fn written(&self, offset: usize) -> Option<Range<usize>> {
         let written = |layout: &Layout, _| {
             let cell = layout.map.to_cell(offset)?;
             let mut units = layout.map.sources(cell.line, cell.col..cell.col + 1);
             let unit = units.next()?;
             let text = self.text.as_ref()?.text().get(unit.clone())?;
-            (unit.contains(&offset) && writes_one_character(text)).then_some(unit.end)
+            (unit.contains(&offset) && writes_one_character(text)).then_some(unit)
         };
-        let found = if self.holds_offset(offset) {
+        if self.holds_offset(offset) {
             written(&self.layout, self.window.clone())
         } else {
             self.aside(offset, written).flatten()
-        };
-        found.unwrap_or(offset)
+        }
     }
 
     /// What the row an end of a selection by rows is on contributes: the
@@ -609,6 +620,8 @@ impl DocView {
             return (low, high);
         };
         let layout = &record.layout;
+        // Also the value character that `low` is inside of.
+        let low = self.written_start(low);
         let inside = record_places(layout, layout.lines.len())
             .map(|(_, unit)| unit.offset)
             .filter(|offset| (low..high).contains(offset));
