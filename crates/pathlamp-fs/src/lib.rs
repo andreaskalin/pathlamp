@@ -299,10 +299,35 @@ fn canonical_lossy(sight: &Sight, path: &Path) -> PathBuf {
 }
 
 /// `path` and, if given, a position, as a link target that [`resolve`]
-/// reads back as the same.
+/// reads back as the same: `%`, `#` and control characters are
+/// percent-encoded. A position is written `:<line>:<col>`; without one,
+/// the colon of a name that ends as a position does (`app:8080`) is
+/// encoded too.
 pub fn target_of(path: &str, pos: Option<LinePos>) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c == '%' || c == '#' || c.is_control() {
+            let mut bytes = [0; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
     match pos {
-        Some(pos) => format!("{path}:{}:{}", pos.line, pos.col),
-        None => path.to_owned(),
+        Some(LinePos { line, col }) => {
+            // `C:12` names a drive, not line 12 of a file `C`.
+            let beside = if is_name(&out) { "" } else { "./" };
+            format!("{beside}{out}:{line}:{col}")
+        }
+        None => {
+            if split_suffix(&out).2.is_some()
+                && let Some(colon) = out.rfind(':')
+            {
+                out.replace_range(colon..=colon, "%3A");
+            }
+            out
+        }
     }
 }
