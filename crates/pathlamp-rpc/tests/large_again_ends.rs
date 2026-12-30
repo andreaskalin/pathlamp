@@ -85,6 +85,40 @@ fn a_remembered_reload_that_fails_is_an_error_though_the_job_before_it_did_not()
     assert_whole(&as_opened(info), "table", 3);
 }
 
+/// The script's reload is remembered behind the watcher's, and `replace`
+/// takes the file away before it is made: the answer is what `doc.reload`
+/// says of the file when no job reads it.
+#[track_caller]
+fn is_told_why(replace: impl FnOnce(&str)) {
+    let (viewer, path, mut script) = parsed();
+    viewer.reader_runs("doc.reload", &path);
+    script.send(2, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    replace(&path);
+    viewer.gate.release(1);
+    let answer = script.answer(2);
+    let info = script.call(3, "doc.info", json!({ "path": path }));
+    assert_whole(&as_opened(info), "table", 3);
+    script.send(4, "doc.reload", json!({ "path": path }));
+    let error = script.answer(4)["error"].take();
+    assert!(error["code"].is_i64(), "{error}");
+    assert_eq!(answer.get("result"), None, "{answer}");
+    assert_eq!(answer["error"], error);
+}
+
+#[test]
+fn a_file_that_is_gone_when_it_is_to_be_read_is_an_error() {
+    is_told_why(|path| std::fs::remove_file(path).unwrap());
+}
+
+#[test]
+fn a_directory_in_the_place_of_the_file_is_an_error() {
+    is_told_why(|path| {
+        std::fs::remove_file(path).unwrap();
+        std::fs::create_dir(path).unwrap();
+    });
+}
+
 /// The document that is open is whole.
 #[test]
 fn opening_and_going_to_a_file_that_is_read_again_is_answered_at_once() {
