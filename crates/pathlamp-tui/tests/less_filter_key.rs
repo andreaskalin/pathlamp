@@ -5,6 +5,7 @@
 //! document and the status line.
 
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
@@ -32,11 +33,16 @@ fn caps() -> Caps {
 
 /// A viewer on [`TEXT`] with the less profile.
 fn viewing() -> (EventLoop, TempDir) {
+    viewing_as("lines.txt")
+}
+
+/// [`viewing`] with the text in a file called `name`.
+fn viewing_as(name: &str) -> (EventLoop, TempDir) {
     let tmp = tempfile::Builder::new()
         .prefix("pathlamp-tui-less-filter-")
         .tempdir()
         .unwrap();
-    let path = tmp.path().join("lines.txt");
+    let path = tmp.path().join(name);
     std::fs::write(&path, TEXT).unwrap();
     let session = Session::with_extensions(&[pathlamp_tui::register]);
     let size = Size {
@@ -332,10 +338,26 @@ fn with_a_pane_focused_an_empty_line_shows_the_file_too() {
     let (mut view, _tmp) = viewing();
     let (file, _) = at(&mut view);
     filter(&mut view, "^ b");
+    key(&mut view, "j");
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     ok(&mut view, "pane.focus", json!({"name": "dir"}));
     filter(&mut view, "");
     assert_eq!(at(&mut view).0, file);
+    assert_eq!(cursor_line(&mut view), 6);
+}
+
+#[test]
+fn with_a_pane_focused_beside_a_file_an_empty_line_changes_nothing() {
+    let (mut view, _tmp) = viewing();
+    key(&mut view, "j j");
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    ok(&mut view, "pane.focus", json!({"name": "dir"}));
+    let before = state(&mut view);
+    let panes = ok(&mut view, "pane.list", json!({}));
+    assert_eq!(panes["focus"], "dir");
+    filter(&mut view, "");
+    assert_eq!(state(&mut view), before);
+    assert_eq!(ok(&mut view, "pane.list", json!({})), panes);
 }
 
 #[test]
@@ -391,4 +413,130 @@ fn with_a_pane_focused_the_lines_of_the_document_are_filtered() {
     ampersand(&mut view);
     key(&mut view, "^ b enter");
     assert_eq!(listed(&mut view), ["bravo", "beta", "banana"]);
+}
+
+/// Filters the lines that start with `b`, goes to the second entry, lets
+/// `between` happen and takes the filter off.
+fn unfilter_at_beta(view: &mut EventLoop, between: impl FnOnce(&mut EventLoop)) -> Value {
+    filter(view, "^ b");
+    key(view, "j");
+    between(view);
+    ampersand(view);
+    key(view, "enter")
+}
+
+/// `nav.follow` refuses some names that `nav.goto` reads.
+#[test]
+fn a_text_file_with_a_name_that_is_not_followed_keeps_its_line() {
+    let (mut view, _tmp) = viewing_as("table.dat");
+    let (file, _) = at(&mut view);
+    unfilter_at_beta(&mut view, |_| {});
+    assert_unfiltered(&mut view, &file, 6);
+}
+
+/// Following it answers that it is an image and goes nowhere.
+#[test]
+fn a_text_file_with_the_name_of_an_image_is_shown_at_its_line() {
+    let (mut view, _tmp) = viewing_as("notes.png");
+    let (file, _) = at(&mut view);
+    unfilter_at_beta(&mut view, |_| {});
+    assert_unfiltered(&mut view, &file, 6);
+}
+
+#[test]
+fn a_file_deleted_while_it_is_open_is_shown_at_its_line() {
+    let (mut view, _tmp) = viewing();
+    let (file, _) = at(&mut view);
+    unfilter_at_beta(&mut view, |_| std::fs::remove_file(&file).unwrap());
+    assert_unfiltered(&mut view, &file, 6);
+}
+
+/// The line of the file that the entry at the cursor of a list is, by
+/// its link, and the number of that link's column.
+fn line_of_entry(view: &mut EventLoop) -> u64 {
+    let entry = cursor_line(view);
+    let links = ok(view, "doc.links", json!({}));
+    let at = usize::try_from(entry).unwrap() - 1;
+    let target = links["links"][at]["target"].as_str().unwrap().to_owned();
+    target.rsplit(':').nth(1).unwrap().parse().unwrap()
+}
+
+#[test]
+fn a_filtered_help_is_shown_again_at_the_line_of_the_entry() {
+    let (mut view, _tmp) = viewing();
+    ok(&mut view, "help.open", json!({}));
+    let (help, _) = at(&mut view);
+    filter(&mut view, "s e a r c h");
+    key(&mut view, "j j");
+    let line = line_of_entry(&mut view);
+    assert!(line > 1);
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, help);
+    assert_eq!(cursor_line(&mut view), line);
+}
+
+/// Runs `git` with `args` in `dir`, with no configuration but its own.
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let ran = std::process::Command::new("git")
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}: {ran:?}");
+}
+
+#[test]
+fn a_filtered_diff_is_shown_again_at_the_line_of_the_entry() {
+    let (mut view, tmp) = viewing();
+    let (file, _) = at(&mut view);
+    git(tmp.path(), &["init", "-q"]);
+    git(tmp.path(), &["add", "lines.txt"]);
+    git(tmp.path(), &["commit", "-qm", "text"]);
+    std::fs::write(&file, TEXT.replace("beta", "bete")).unwrap();
+    let job = ok(&mut view, "git.diff", json!({}))["job"].clone();
+    let give_up = Instant::now() + Duration::from_secs(60);
+    while ok(&mut view, "job.status", json!({"job": job}))["state"] == "running" {
+        assert!(Instant::now() < give_up, "git.diff did not end");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (diff, _) = at(&mut view);
+    assert_ne!(diff, file);
+    filter(&mut view, "b e t");
+    key(&mut view, "j");
+    let line = line_of_entry(&mut view);
+    assert!(line > 1);
+    filter(&mut view, "");
+    assert_eq!(at(&mut view).0, diff);
+    assert_eq!(cursor_line(&mut view), line);
+}
+
+/// A named pipe in the file's place is not opened: nobody typed its
+/// path now. No writer comes, so whoever reads it waits for ever; the
+/// case runs in a thread with a time limit.
+#[cfg(unix)]
+#[test]
+fn a_named_pipe_in_the_files_place_is_refused_and_the_prompt_stays() {
+    let (done, ran) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut view, _tmp) = viewing();
+        let (file, _) = at(&mut view);
+        let fed = unfilter_at_beta(&mut view, |view| {
+            ok(view, "doc.close", json!({"path": file}));
+            std::fs::remove_file(&file).unwrap();
+            let made = std::process::Command::new("mkfifo").arg(&file).status();
+            assert!(made.unwrap().success());
+        });
+        let list = at(&mut view).0;
+        done.send((fed, last_row(&mut view), list)).unwrap();
+    });
+    let (fed, row, list) = ran
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the pipe was read, or the case failed");
+    let kind = &fed["dispatched"][0]["error"]["data"]["kind"];
+    assert_eq!(kind, "doc.unreadable", "{fed}");
+    assert!(list.starts_with("results:filter_lines:"), "{list}");
+    assert!(row.contains("pipe") || row.starts_with('&'), "{row}");
 }

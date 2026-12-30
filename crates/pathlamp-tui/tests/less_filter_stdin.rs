@@ -59,7 +59,10 @@ fn unfilter_stdin() {
         view.turn().unwrap();
     }
     dispatch(&mut view, "keys.profile", json!({"name": "less"}));
-    for typed in ["&", "h i t", "enter", "j", "&", "4", "enter", "&", "enter"] {
+    // Three filters, each on the list before it.
+    for typed in [
+        "&", "r o w", "enter", "&", "h i t", "enter", "j", "&", "4", "enter", "&", "enter",
+    ] {
         keys(&mut view, typed);
     }
     let location = dispatch(&mut view, "session.info", json!({}))["location"].take();
