@@ -320,3 +320,47 @@ fn a_file_found_by_its_end_below_a_directory_with_a_colon_is_a_file() {
         call(&mut session, "nav.back", json!({}));
     }
 }
+
+#[test]
+fn a_file_of_the_command_lines_list_that_is_not_there_keeps_its_line() {
+    let project = Project::new();
+    project.write("there.rs", "x\n");
+    let mut session = Session::new();
+    let entries: Vec<(String, String)> = ["missing.rs:3", "there.rs"]
+        .map(|typed| (typed.to_owned(), project.path(typed)))
+        .into();
+    session.open_list("results:args", &entries);
+    let links = call(&mut session, "doc.links", json!({}));
+    assert_eq!(links["links"][0]["target"], project.path("missing.rs:3"));
+
+    project.write("missing.rs", "1\n2\n3\n");
+
+    let link = link_where(&mut session, |line| line == "missing.rs:3");
+    hit(&mut session, &link, &project.path("missing.rs"), Some(3));
+}
+
+// A `#` before a separator is in the name of a directory, not a fragment.
+#[test]
+fn a_file_of_the_command_lines_list_that_is_not_there_is_not_cut_at_a_directory() {
+    let project = Project::new();
+    project.write("c", "shortened\n");
+    let mut session = Session::new();
+    let entries: Vec<(String, String)> = ["c#/gone.txt", "c"]
+        .map(|typed| (typed.to_owned(), project.path(typed)))
+        .into();
+    session.open_list("results:args", &entries);
+
+    let link = link_where(&mut session, |line| line == "c#/gone.txt");
+    let error = session
+        .dispatch("nav.follow", json!({"link": link}))
+        .expect_err("there is no such file");
+
+    assert_eq!(error.kind(), "nav.no_target");
+    assert_eq!(
+        error.message(),
+        format!(
+            "the target `{}` does not exist",
+            project.path("c#/gone.txt")
+        )
+    );
+}

@@ -227,6 +227,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_is_not_there_is_not_cut_at_a_directory_with_a_hash_sign() {
+        let dir = tempfile::Builder::new()
+            .prefix("pathlamp-gone-")
+            .tempdir()
+            .unwrap();
+        std::fs::write(dir.path().join("c"), "x\n").unwrap();
+        for typed in ["c#/gone.txt", "c#/gone.txt:3"] {
+            let arg = dir.path().join(typed).to_string_lossy().into_owned();
+
+            let opening = request(&[&arg]).locate(&mut Session::new()).remove(0);
+
+            assert_eq!((opening.path, opening.target), (arg, None));
+        }
+    }
+
+    #[test]
     fn dash_is_not_split_at_a_line_suffix() {
         let mut session = Session::new();
         let opening = request(&["-"]).locate(&mut session).remove(0);
