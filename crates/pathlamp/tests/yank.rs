@@ -266,3 +266,33 @@ fn the_link_of_a_listed_file_with_a_hash_sign_in_its_name_is_handed_over() {
     let wanted = fs::canonicalize(listed.join("c#")).unwrap();
     assert_eq!(scratch.handed(), wanted.to_str().unwrap().as_bytes());
 }
+
+#[test]
+fn the_link_to_a_file_below_a_directory_with_a_colon_is_handed_over_as_its_path() {
+    let scratch = Scratch::new();
+    let project = scratch.0.path().join("project");
+    let files = ["https:/evil.example/x.md", "mailto:x.md/y.md", "C:/z.md"];
+    for file in files {
+        fs::create_dir_all(project.join(file).parent().unwrap()).unwrap();
+        fs::write(project.join(file), "x\n").unwrap();
+    }
+    fs::create_dir(project.join(".git")).unwrap();
+    fs::write(project.join("notes.md"), "See x.md, y.md and z.md.\n").unwrap();
+    let _viewer = view(&scratch, "y10", &project.join("notes.md"), &[]);
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.ok("y10", "doc.links", json!({}))["complete"] != true {
+        assert!(Instant::now() < give_up, "the implicit links never came");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for file in files {
+        scratch.ok(
+            "y10",
+            "view.goto",
+            json!({"target": "link", "direction": "next"}),
+        );
+        scratch.yank("y10", "link");
+        let wanted = fs::canonicalize(project.join(file)).unwrap();
+        assert_eq!(scratch.handed(), wanted.to_str().unwrap().as_bytes());
+        fs::remove_file(scratch.out()).unwrap();
+    }
+}

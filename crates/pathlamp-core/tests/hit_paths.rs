@@ -285,3 +285,38 @@ fn enter_on_a_file_of_the_command_lines_list_opens_it() {
         Some(3),
     );
 }
+
+// A directory whose name starts a path found by its end must not make
+// the link a URL, or anything but a file.
+#[test]
+fn a_file_found_by_its_end_below_a_directory_with_a_colon_is_a_file() {
+    let project = Project::new();
+    let files = [
+        ("x.md", "https:/evil.example/x.md"),
+        ("y.md", "mailto:x.md/y.md"),
+        ("z.md", "C:/z.md"),
+    ];
+    for (_, file) in files {
+        project.write(file, "# found\n");
+    }
+    project.write("notes.md", "See x.md, y.md and z.md.\n");
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": project.path("notes.md")}),
+    );
+
+    let links = call(&mut session, "doc.links", json!({"check": true}));
+    let links = links["links"].as_array().unwrap().clone();
+
+    assert_eq!(links.len(), files.len(), "{links:?}");
+    for (link, (_, file)) in links.iter().zip(files) {
+        assert_eq!(link["target"], format!("./{file}"), "{link}");
+        assert_eq!(link["broken"], false, "{link}");
+        let followed = call(&mut session, "nav.follow", json!({"link": link["id"]}));
+        assert_eq!(followed["kind"], "location", "{followed}");
+        assert_eq!(followed["location"]["path"], project.path(file));
+        call(&mut session, "nav.back", json!({}));
+    }
+}

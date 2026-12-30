@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 874b0ca70ba6587679a638827ba2d52712ab30a1f7cc9f6465de1c65e06cd888 # shrinks to path = "http", pos = Some((1, 1))

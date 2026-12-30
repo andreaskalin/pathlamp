@@ -2,7 +2,8 @@
 //! list, the cut of a target into path and position, and the encoding
 //! of a walked path as a target. Pure.
 
-use pathlamp_nav::{encode_path, split_position, suffix_matches};
+use pathlamp_fs::{LinePos, target_of};
+use pathlamp_nav::{encode_path, is_external_url, split_position, suffix_matches};
 use proptest::prelude::*;
 
 fn files(names: &[&str]) -> Vec<String> {
@@ -143,4 +144,18 @@ fn a_suffix_that_is_not_a_number_stays_in_the_path() {
 fn an_absolute_name_or_one_going_up_names_nothing_even_when_a_file_spells_it() {
     assert!(suffix_matches("/a.md", &files(&["/a.md"])).is_empty());
     assert!(suffix_matches("../a.md", &files(&["x/../a.md"])).is_empty());
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
+
+    #[test]
+    fn a_path_written_as_a_target_is_never_a_url(
+        path in "(https?|HTTP|mailto|ftps?|C|[a-z])?(:|%|#|/|\\\\|\\.|[a-z0-9]){0,8}",
+        pos in prop::option::of((1usize..100, 1usize..100)),
+    ) {
+        let pos = pos.map(|(line, col)| LinePos { line, col });
+        let target = target_of(&path, pos);
+        prop_assert!(!is_external_url(&target), "{}", target);
+    }
 }
