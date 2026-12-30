@@ -545,7 +545,9 @@ All terminal knowledge lives in `pathlamp-term`.
 - A drawn formula, as a drawn diagram, is selected and copied whole as its
   source, and shown as its source while a search has it open and by `=`. The
   selection and the cursor are shown at the room's two edge columns, not under
-  the picture, whose ink would not be seen there.
+  the picture, whose ink would not be seen there. So is the focus of the link
+  of an image: the edge columns are reversed on every row of the room, with the
+  picture there or not yet.
 - A picture within a line has no edge columns: where the selection or the cursor
   covers it, or it is in the link that has the focus, its cells are underlined.
 - A formula within a line is set in TeX's text style, `$$x$$` too, and its picture
