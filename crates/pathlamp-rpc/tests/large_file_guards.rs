@@ -97,15 +97,19 @@ fn a_server_without_events_waits_for_nothing() {
     assert_reading(&script.call(1, "doc.open", json!({ "path": path })));
 }
 
-/// A reload parses at once, and what has been parsed is not awaited again.
+/// A reload waits for the job that reads the file and for its own, and what
+/// has been parsed is not awaited again.
 #[test]
-fn a_reload_and_a_second_opening_are_answered_at_once() {
+fn a_reload_is_answered_when_parsed_and_a_second_opening_at_once() {
     let viewer = Viewer::new();
     let path = viewer.project.file("big.csv", &csv());
     viewer.reader_opens(&path);
     let mut script = viewer.client();
-    let reloaded = script.call(1, "doc.reload", json!({ "path": path }));
-    assert_whole(&reloaded, "table", 2);
+    script.send(1, "doc.reload", json!({ "path": path }));
+    viewer.until_it_waits(&mut script);
+    assert!(!script.has_answer(), "the file is not parsed yet");
+    viewer.gate.open();
+    assert_whole(&script.result(1), "table", 3);
     let opened = script.call(2, "doc.open", json!({ "path": path }));
-    assert_whole(&opened, "table", 2);
+    assert_whole(&opened, "table", 3);
 }

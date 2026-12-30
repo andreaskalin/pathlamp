@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
@@ -18,20 +18,21 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::json;
 
-use pathlamp_nav::{Found, Heading};
+use pathlamp_nav::{ComparedLines, Found, Heading};
 use pathlamp_platform::fs::{Special, special};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
 
-use super::changes::Changes;
+use super::changes::{Changes, note_unread};
 use super::fallback_root;
 use super::open::{Open, Resolution};
 use super::sym::{Asked, Data, asked};
+use crate::aside::drop_aside;
 use crate::config_files::ConfigLoad;
 use crate::data_outline::{
     DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
 };
-use crate::draw::{self, Drawings};
+use crate::draw::{self, Diagrams, Drawings};
 use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
@@ -80,8 +81,8 @@ pub(super) struct DocInfo {
     /// other.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     parse_failed: bool,
-    /// False while the document is the plain text of a large file that the
-    /// job `job` parses, and, in `doc.info` of standard input and a pipe,
+    /// False while the job `job` parses the large file that the document is
+    /// of: its plain text, or what it was before the file changed. And, in `doc.info` of standard input and a pipe,
     /// until the stream has ended (then true); absent for any other.
     #[serde(skip_serializing_if = "Option::is_none")]
     complete: Option<bool>,
@@ -107,8 +108,7 @@ impl DocInfo {
     /// that parses it, or that it failed.
     pub(super) fn of_open(registry: &Registry, document: &Document) -> Self {
         let info = DocInfo::of(document);
-        let reading = reading::reading(registry, &document.path);
-        let job = reading.map(|reading| reading.job.clone());
+        let job = reading::job(registry, &document.path).map(str::to_owned);
         DocInfo {
             complete: job.is_some().then_some(false),
             job,
@@ -657,7 +657,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              job that fails or is cancelled leaves the text. On a socket \
              the connection waits for that job, as for `job.wait`, and the \
              answer is the info of the parsed document; a request in an \
-             array is answered at once. \
+             array is answered at once, and so is one for a file that is \
+             open and only read again. \
              Publishes `doc.opened` with the path.",
         ),
         {
@@ -703,7 +704,22 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              differs from the revision before, the shorter text's end when \
              one is a prefix of the other; absent when no line differs and \
              for standard input and a pipe), and publishes `doc.reloaded` with the \
-             path, the new revision, the stage and the line. A file that \
+             path, the new revision, the stage and the line. In a session \
+             with a change poster a text of more than 256 KiB that is not \
+             plain is parsed by a job, `doc.read`: the document that is open \
+             stays as it is until then, and the answer is its info with \
+             `complete` false and `job`, whose result is the answer above. A \
+             reload that comes while a job reads the file answers with that \
+             job, and the file is read once more when it has ended, whose \
+             result then has the next `job`, or `unread`, the error, when \
+             the file cannot be read then; `job.cancel` drops that too. A \
+             job that fails or is cancelled leaves the document. On a socket \
+             the connection waits for that job, as for `job.wait`, and for \
+             the next one if there is one, but for none after it, and \
+             answers with the document that came last, without `complete` \
+             and `job`; `unread` of the first job, and a job that ends \
+             without a document, are its error; a request in an array is \
+             answered at once. A file that \
              cannot be read leaves the document as it was and reports the \
              error of `doc.open`; so does one that has become a named pipe, \
              a socket or a device, which is not opened. `-`, and a directory, results or help \
@@ -731,15 +747,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !open.has_file(document) {
                     return Err(not_a_file(&path));
                 }
+                let streams = open.streams().is_streaming();
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
+                let read_at = Instant::now();
                 let (decoded, read) = match read_stamped(&path, watched) {
                     Ok(read) => read,
                     Err(unread) => {
-                        if let Some(changes) = context.other_state::<Changes>() {
-                            changes.note_reload(&path, None);
-                        }
+                        note_unread(context.registry_mut(), &path, true);
                         if is_leased(&unread) {
                             context.state_mut().note_leased(&path);
                         }
@@ -749,8 +765,26 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&path, read);
                 }
+                let registry = context.registry_mut();
+                if streams && needs_job(&path, &decoded.0) {
+                    let (text, tab_width) = decoded;
+                    let file = reading::File {
+                        text,
+                        tab_width,
+                        threshold,
+                        read: read_at,
+                    };
+                    reading::read_again(registry, &path, file);
+                    let document = open_in(registry).get(&path).cloned();
+                    let document = document.ok_or_else(|| not_open(&path))?;
+                    return Ok(ReloadInfo {
+                        info: DocInfo::of_open(registry, &document),
+                        stage: None,
+                        line: None,
+                    });
+                }
                 let document = parse_decoded(&path, decoded, threshold);
-                reload(context.registry_mut(), document)
+                reload(registry, document, None, read_at)
             }
         },
     )?;
@@ -819,8 +853,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `text`, and absent for any other. For standard input \
              (`-`) and a pipe also `complete`: false until the stream has \
              ended. For a large file that is still being parsed (see \
-             `doc.open`) `complete` is false and `job` is the job that does \
-             it; both are absent once that has ended.",
+             `doc.open`), or parsed again since it changed (see \
+             `doc.reload`), `complete` is false and `job` is the job that \
+             does it; both are absent once that has ended.",
         ),
         |context: &mut Context<'_, Open>, p: OptionalPath| {
             let open = context.state_mut();
@@ -858,45 +893,118 @@ struct WatchInfo {
 
 pub(super) use crate::stream::STDIN;
 
+/// What a reload needs of the old and the new document alone: a job works it
+/// out beside the loop.
+pub(crate) struct Compared {
+    /// The text that was open.
+    old: TextStore,
+    line: Option<usize>,
+    /// Those of an old document that is markdown: of any other the session
+    /// has them.
+    old_headings: Option<Vec<Heading>>,
+    new_headings: Vec<Heading>,
+    lines: ComparedLines,
+    /// What there is to draw in the new document.
+    diagrams: Diagrams,
+}
+
+impl Compared {
+    /// `new` is of a large text and has these `headings`.
+    pub(crate) fn of(
+        old: &Document,
+        new: &Document,
+        headings: &[pathlamp_markdown::Heading],
+    ) -> Compared {
+        let is_markdown = old.kind == DocumentKind::Markdown;
+        Compared {
+            old: old.text.clone(),
+            line: pathlamp_nav::first_differing_line(&old.text, &new.text),
+            old_headings: is_markdown.then(|| markdown_headings(old)),
+            new_headings: headings.iter().map(place_of_heading).collect(),
+            lines: ComparedLines::whole(&old.text, &new.text),
+            diagrams: Diagrams::of(new),
+        }
+    }
+}
+
+/// A document that took the place of another, for [`crate::reading`].
+pub(crate) struct Reloaded {
+    pub(crate) revision: u64,
+    /// What `doc.reload` answers then.
+    pub(crate) answer: serde_json::Value,
+}
+
+impl Reloaded {
+    fn of(info: Result<ReloadInfo, Error>) -> Option<Self> {
+        // It fails for a document that is not open, which has no job.
+        let info = info.ok()?;
+        Some(Reloaded {
+            revision: info.info.revision,
+            answer: serde_json::to_value(info).expect("an info serialises"),
+        })
+    }
+}
+
 /// Replaces the open document of `document`'s path by it, which was read
-/// again, and notes that for the change feed.
-fn reload(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Error> {
-    let info = replace(registry, document)?;
+/// again at `read`, and notes that for the change feed.
+fn reload(
+    registry: &mut Registry,
+    document: Document,
+    compared: Option<Compared>,
+    read: Instant,
+) -> Result<ReloadInfo, Error> {
+    let info = replace(registry, document, compared)?;
     if let Some(changes) = registry.state_mut::<Changes>() {
-        changes.note_reload(&info.info.path, info.line);
+        changes.note_reload(&info.info.path, info.line, read);
     }
     Ok(info)
 }
 
 /// Replaces the open document of `document`'s path by it, one revision
 /// higher, re-anchoring what points into it, and publishes
-/// `doc.reloaded`. The job that parses the document replaced is cancelled.
-fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Error> {
+/// `doc.reloaded`. The job that reads the file is cancelled. What was
+/// `compared` with another text than the open one is worked out here.
+fn replace(
+    registry: &mut Registry,
+    document: Document,
+    compared: Option<Compared>,
+) -> Result<ReloadInfo, Error> {
     let path = document.path.clone();
     reading::stop(registry, &path);
     let open = open_in(registry);
-    let line = if path == STDIN || open.is_pipe(&path) {
-        None
-    } else {
-        open.get(&path)
-            .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
-    };
-    let parsed = (open_in(registry).get(&path)).is_some_and(|old| old.text.is_same(&document.text));
-    let (old_headings, new_headings) = if parsed {
+    let old = open.get(&path).ok_or_else(|| not_open(&path))?.text.clone();
+    let streamed = path == STDIN || open.is_pipe(&path);
+    let compared = compared.filter(|compared| compared.old.is_same(&old));
+    let (mut lines, mut diagrams) = (None, None);
+    let (line, old_headings, new_headings) = if old.is_same(&document.text) {
         // Each place in the text is where it was: none is looked for.
         Default::default()
+    } else if let Some(compared) = compared {
+        (lines, diagrams) = (Some(compared.lines), Some(compared.diagrams));
+        let old_headings = compared.old_headings;
+        let old_headings = old_headings.unwrap_or_else(|| old_headings_of(registry, &path));
+        (compared.line, old_headings, compared.new_headings)
     } else {
-        let old_headings = old_headings(registry, &path);
-        (old_headings, new_headings(registry, &document))
+        let line = (!streamed).then(|| pathlamp_nav::first_differing_line(&old, &document.text));
+        let old_headings = old_headings_of(registry, &path);
+        (
+            line.flatten(),
+            old_headings,
+            new_headings(registry, &document),
+        )
     };
     let (document, stage) = open_in(registry)
-        .reload(document, &old_headings, &new_headings)
+        .reload_compared(document, lines, &old_headings, &new_headings)
         .ok_or_else(|| not_open(&path))?;
     let info = ReloadInfo {
         info: DocInfo::of(document),
         stage: stage.map(pathlamp_nav::Stage::name),
         line,
     };
+    if diagrams.is_some() {
+        // Of a large text: hundreds of thousands.
+        drop_aside((old_headings, new_headings));
+    }
     let mut data = json!({"path": info.info.path, "revision": info.info.revision});
     if let Some(stage) = info.stage {
         data["stage"] = json!(stage);
@@ -905,18 +1013,26 @@ fn replace(registry: &mut Registry, document: Document) -> Result<ReloadInfo, Er
         data["line"] = json!(line);
     }
     cancel_formatting(registry, &info.info.path);
-    Drawings::reloaded(registry, &info.info.path);
+    Drawings::reloaded(registry, &info.info.path, diagrams);
     registry.bus().publish("doc.reloaded", data);
     Ok(info)
 }
 
 /// Puts `document`, a large file that its job has parsed, in the place of
 /// its text: no change of the file, so the change feed is told of none.
-/// The revision it has there.
-pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<u64> {
-    // It fails for a document that is not open, which has no job.
-    let replaced = replace(registry, document).ok()?;
-    Some(replaced.info.revision)
+pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<Reloaded> {
+    Reloaded::of(replace(registry, document, None))
+}
+
+/// Puts `document`, a large file that was read again at `read` and that its
+/// job has parsed, in the place of the one that is open: a reload.
+pub(crate) fn reload_parsed(
+    registry: &mut Registry,
+    document: Document,
+    compared: Option<Compared>,
+    read: Instant,
+) -> Option<Reloaded> {
+    Reloaded::of(reload(registry, document, compared, read))
 }
 
 fn open_in(registry: &mut Registry) -> &mut Open {
@@ -990,7 +1106,7 @@ fn reload_stream(
     match open.streams_mut().take(name) {
         Some(taken) => {
             let document = stream_parse(open, name, taken, threshold);
-            reload(context.registry_mut(), document)
+            reload(context.registry_mut(), document, None, Instant::now())
         }
         None => open
             .get(name)
@@ -1050,10 +1166,7 @@ pub(super) fn load_opened(open: &mut Open, threshold: usize, path: &str) -> Resu
         Typed::File(key) => key,
     };
     let decoded = read_noted(open, &key)?;
-    let (text, _) = &decoded;
-    let unparsed = open.streams().is_streaming()
-        && reading::is_large(text)
-        && Parser::of(&key, text.text()) != Parser::Plain;
+    let unparsed = open.streams().is_streaming() && needs_job(&key, &decoded.0);
     if !unparsed {
         return Ok(whole(parse_decoded(&key, decoded, threshold).into()));
     }
@@ -1066,6 +1179,12 @@ pub(super) fn load_opened(open: &mut Open, threshold: usize, path: &str) -> Resu
         document: document.into(),
         unparsed,
     })
+}
+
+/// Whether `text`, read from the file `path`, is left to a job to parse in a
+/// session that streams.
+fn needs_job(path: &str, text: &TextStore) -> bool {
+    reading::is_large(text) && Parser::of(path, text.text()) != Parser::Plain
 }
 
 /// [`load`] for a document about to be opened, parsed at once.
@@ -1324,7 +1443,7 @@ fn draw_block(
 /// `source` document's highlighting job has extracted, named as
 /// `doc.outline` names them; none while that job has not run, and none
 /// for any other kind.
-fn old_headings(registry: &mut Registry, path: &str) -> Vec<Heading> {
+fn old_headings_of(registry: &mut Registry, path: &str) -> Vec<Heading> {
     let sources = registry.state_mut::<Highlights>().map(|h| h.sources());
     let depth = outline_depth(registry);
     let outlines = registry.state_mut::<DataOutlines>().cloned();
@@ -1415,13 +1534,15 @@ fn markdown_headings(document: &Document) -> Vec<Heading> {
     if document.kind != DocumentKind::Markdown {
         return Vec::new();
     }
-    pathlamp_markdown::outline(document)
-        .into_iter()
-        .map(|h| Heading {
-            slug: h.slug,
-            offset: h.pos.offset,
-        })
-        .collect()
+    let headings = pathlamp_markdown::outline(document);
+    headings.iter().map(place_of_heading).collect()
+}
+
+fn place_of_heading(heading: &pathlamp_markdown::Heading) -> Heading {
+    Heading {
+        slug: heading.slug.clone(),
+        offset: heading.pos.offset,
+    }
 }
 
 /// Drops the drawings of the closed document at `path` and cancels the

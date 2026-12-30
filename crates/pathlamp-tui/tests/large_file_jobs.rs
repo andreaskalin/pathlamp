@@ -176,8 +176,8 @@ fn after_a_failure_a_new_opening_and_a_reload_show_the_table() {
             ok(&mut view, "doc.open", json!({ "path": other }));
             ok(&mut view, "doc.close", json!({ "path": path }));
             ok(&mut view, "doc.open", json!({ "path": path }));
-            settle(&mut view, READ);
         }
+        settle(&mut view, READ);
         assert_eq!(current(&mut view), (json!("table"), json!(2)), "{reload}");
         let row = status(&mut view);
         assert!(!row.contains("reading"), "{row:?}");

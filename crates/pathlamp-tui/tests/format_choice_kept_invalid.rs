@@ -14,7 +14,7 @@ use choice_common::*;
 use pathlamp_term::ColorDepth;
 use pathlamp_tui::Size;
 use serde_json::{Value, json};
-use written_common::{Viewer, viewer_in};
+use written_common::{Viewer, read_whole, viewer_in};
 
 const RECORDS: usize = 40;
 
@@ -69,6 +69,7 @@ fn change(v: &mut Viewer, data: Data, text: &str, behind: Behind) {
     v.write_file(&data.name(), text);
     if let Behind::Reloaded = behind {
         v.ok("doc.reload", json!({"path": doc}));
+        read_whole(&mut v.view);
     }
     v.ok("nav.back", json!({}));
 }

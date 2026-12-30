@@ -857,8 +857,40 @@ impl Session {
             .map(|_| commands::leased_refusal())
     }
 
+    /// Says that nobody asked for the commands that run from now on, until
+    /// [`Session::take_unasked`]: the watcher's reload, which
+    /// [`crate::was_unasked`] tells of when a job makes it. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn set_unasked(&mut self) {
+        self.readings().set_unasked(true);
+    }
+
+    /// Whether nobody asked for the commands since [`Session::set_unasked`];
+    /// somebody does for those after this. Not part of the command API.
+    #[doc(hidden)]
+    pub fn take_unasked(&mut self) -> bool {
+        self.readings().set_unasked(false)
+    }
+
+    /// Whether the document at `path` was not read again when a job on it
+    /// ended, since the last call, although its file had changed meanwhile: the
+    /// file could not be read. Not part of the command API.
+    #[doc(hidden)]
+    pub fn take_unread_again(&mut self, path: Option<&str>) -> bool {
+        let unread = self.readings().take_unread();
+        path.is_some_and(|path| unread.contains(path))
+    }
+
+    fn readings(&mut self) -> &mut Readings {
+        self.registry
+            .state_mut::<Readings>()
+            .expect("the reading slot is inserted at registration")
+    }
+
     /// The after-steps that end a turn, whatever started it: the
-    /// follow-ups of the jobs whose results are in run, the links asked
+    /// follow-ups of the jobs whose results are in run, what was cancelled of
+    /// the reading of large files is forgotten, the links asked
     /// for while a job looked at an older text are looked for if it ended
     /// without a result, the change feed publishes the changes its watcher
     /// queued, the documents
@@ -871,6 +903,7 @@ impl Session {
     /// settings files left out.
     fn settle(&mut self, always_sync: bool) {
         let followed = jobs::follow_up(&mut self.registry);
+        crate::reading::forget_cancelled(&mut self.registry);
         commands::carry_out_asks(&mut self.registry);
         let drained = commands::drain_changes(&mut self.registry);
         commands::note_reads(&mut self.registry);
@@ -975,10 +1008,7 @@ impl Session {
     /// holds a job with it. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_reading(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        self.registry
-            .state_mut::<Readings>()
-            .expect("the reading slot is inserted at registration")
-            .hold(hook);
+        self.readings().hold(hook);
     }
 
     /// Sets a hook that every drawing job's worker calls once, on its

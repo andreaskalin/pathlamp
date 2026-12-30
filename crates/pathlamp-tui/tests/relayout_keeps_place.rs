@@ -962,6 +962,7 @@ fn grow(path: &Path) {
 
 fn reload(view: &mut EventLoop, path: &Path) {
     ok(view, "doc.reload", json!({"path": path.to_str().unwrap()}));
+    read_whole(view);
 }
 
 fn pending(view: &mut EventLoop) -> bool {

@@ -240,7 +240,8 @@ fn a_file_left_for_another_is_parsed_on_the_way_back() {
     assert_eq!(rows(&mut view), rows(&mut expected));
 }
 
-/// A reload that the reader asks for is one, and says so: it parses at once.
+/// A reload that the reader asks for is one, and says so when the text read
+/// again is there: after that of the opening.
 #[test]
 fn a_reload_while_the_file_is_read_says_reloaded() {
     let (_tmp, path) = project("big.csv", &csv());
@@ -248,10 +249,13 @@ fn a_reload_while_the_file_is_read_says_reloaded() {
     says(&mut view, WORD);
     ok(&mut view, "doc.reload", json!({}));
     let row = status(&mut view);
+    assert!(!row.contains("reloaded"), "{row:?}");
+    assert!(row.contains(WORD), "{row:?}");
+    release(&mut view, &held);
+    let row = status(&mut view);
     assert!(row.contains("reloaded"), "{row:?}");
     assert!(!row.contains("reading"), "{row:?}");
-    assert_eq!(current(&mut view), (json!("table"), json!(2)));
-    held.reading.open();
+    assert_eq!(current(&mut view), (json!("table"), json!(3)));
 }
 
 /// The table of contents has nothing of a text, and the headings of the

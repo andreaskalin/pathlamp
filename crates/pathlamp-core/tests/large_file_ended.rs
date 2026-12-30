@@ -96,11 +96,13 @@ fn after_a_failure_a_new_opening_tries_again() {
 fn parsed_by_a_reload(end: End) {
     let (_project, mut reader, path) = ended(end);
     assert_whole(&reader.info(&path), "text", 1);
-    let reloaded = reader.call("doc.reload", json!({}));
-    assert_whole(&reloaded, "table", 2);
+    reader.call("doc.reload", json!({}));
+    reader.settle(READ);
+    assert_whole(&reader.info(&path), "table", 2);
     reader.turn_often();
     assert_whole(&reader.info(&path), "table", 2);
-    assert_eq!(reader.states(READ).len(), 1, "a reload parses at once");
+    let states = reader.states(READ);
+    assert_eq!(states[1..], ["done"], "one more job, by the reload");
 }
 
 #[test]
@@ -149,8 +151,9 @@ fn a_file_whose_job_failed_says_so_until_it_is_parsed() {
     assert_eq!(reader.jobs(READ), [], "the job is forgotten");
     assert_eq!(reader.info(&path)["parse_failed"], failed);
 
-    let reloaded = reader.call("doc.reload", json!({ "path": path }));
-    assert_eq!(reloaded.get("parse_failed"), None, "{reloaded}");
+    reader.call("doc.reload", json!({ "path": path }));
+    reader.settle(READ);
+    assert_whole(&reader.info(&path), "table", 2);
     assert_eq!(reader.info(&path).get("parse_failed"), None);
 }
 

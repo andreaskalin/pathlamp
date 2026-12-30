@@ -13,10 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use pathlamp_core::Ran;
-use pathlamp_core::Session;
 use pathlamp_core::command::Bus;
 use pathlamp_core::runtime::{Event, FrontEnd, Runtime};
+use pathlamp_core::{FileWatcher, Ran, Session};
 use pathlamp_platform::ipc::Stream;
 use pathlamp_rpc::Server;
 use serde_json::{Value, json};
@@ -27,6 +26,17 @@ mod large_file_common;
 pub use large_file_common::{
     Gate, LIMIT, Project, WATCHDOG, assert_reading, assert_whole, csv, markdown, plain,
 };
+
+/// Watches every file, and never sees a change.
+struct NoWatch;
+
+impl FileWatcher for NoWatch {
+    fn watch(&mut self, _: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn unwatch(&mut self, _: &Path) {}
+}
 
 /// Says which commands the keys ran.
 struct Keys(Sender<String>);
@@ -91,6 +101,8 @@ impl Viewer {
             .unwrap();
         let mut session = Session::new();
         session.set_cache_dir(None);
+        // A change is reloaded by the test alone.
+        session.set_watcher_factory(Box::new(|_| Ok(Box::new(NoWatch))));
         session.set_change_poster(|_| {});
         let gate = Gate::default();
         let broken = Arc::new(AtomicBool::new(false));
@@ -142,9 +154,14 @@ impl Viewer {
 
     /// The reader opens `path`: a command from within the viewer.
     pub fn reader_opens(&self, path: &str) -> Value {
+        self.reader_runs("doc.open", path)
+    }
+
+    /// The reader runs `method` on the file at `path`.
+    pub fn reader_runs(&self, method: &str, path: &str) -> Value {
         let (reply, answer) = mpsc::channel();
         let command = Event::Command {
-            method: "doc.open".to_owned(),
+            method: method.to_owned(),
             params: json!({ "path": path }),
             reply: Some(reply),
         };
@@ -166,6 +183,11 @@ impl Viewer {
             assert!(Instant::now() < give_up, "neither an answer nor a wait");
             thread::yield_now();
         }
+    }
+
+    /// Forgets what came to the loop over the socket.
+    pub fn forget_asked(&self) {
+        self.asked.lock().unwrap().clear();
     }
 
     /// Whether `method` came to the loop over the socket.

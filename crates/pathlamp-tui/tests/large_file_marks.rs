@@ -145,6 +145,7 @@ fn a_reload_after_the_exchange_has_no_marks_until_its_own_come() {
     file.marking.close();
     let path = file.path.clone();
     ok(&mut file.view, "doc.reload", json!({ "path": path }));
+    settle(&mut file.view, READ);
     assert_eq!(current(&mut file.view).1, json!(3));
     assert_eq!(file.marks(), 0);
     file.marks_come();

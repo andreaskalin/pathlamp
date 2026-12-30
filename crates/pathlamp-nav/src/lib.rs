@@ -46,6 +46,7 @@ pub use implicit::{
     Candidate, Found, Identifier, candidates, encode_path, identifiers, split_position,
     suffix_matches, weave,
 };
+pub use lines::Lines as ComparedLines;
 pub use marks::{InvalidName, Marks, PREVIOUS};
 pub use matching::{Direction, filter_indices, find, matches};
 pub use visited::{Visit, Visited};

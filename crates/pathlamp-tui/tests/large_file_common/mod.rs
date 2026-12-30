@@ -135,6 +135,17 @@ pub fn held(path: &Path, size: Size, glyphs: Glyphs) -> (EventLoop, Held) {
     (shown(session(&held), path, size, glyphs), held)
 }
 
+/// A viewer on `path`, which was parsed at once, as [`at_once`]; the
+/// `doc.read` jobs of its reloads are held.
+pub fn parsed(path: &Path, size: Size, glyphs: Glyphs) -> (EventLoop, Held) {
+    let held = Held::default();
+    held.reading.close();
+    let mut session = session(&held);
+    let opened = session.dispatch("doc.open", json!({ "path": path }));
+    assert_ne!(opened.unwrap()["complete"], json!(false));
+    (shown(session, path, size, glyphs), held)
+}
+
 /// A viewer on `path`, which the session had opened before it had a loop:
 /// parsed at once.
 pub fn at_once(path: &Path, size: Size, glyphs: Glyphs) -> EventLoop {

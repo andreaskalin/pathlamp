@@ -336,6 +336,7 @@ fn a_jump_to_the_place_the_view_stands_at_ends_the_place_held_for_the_plan() {
         let jump = to_the_line(&path)[index].clone();
         gate.set(false);
         ok(&mut view, "doc.reload", reload(&path).1);
+        read_whole(&mut view);
         assert_eq!(info(&mut view)["format"]["reason"], json!("pending"));
         let before = state_of(&mut view);
         ok(&mut view, jump.0, jump.1.clone());
@@ -352,6 +353,7 @@ fn a_reload_and_a_jump_in_one_request_hold_no_place_for_the_plan() {
         let jump = to_the_line(&path)[index].clone();
         gate.set(false);
         batch(&mut view, &[reload(&path), jump.clone()]);
+        read_whole(&mut view);
         assert_eq!(info(&mut view)["format"]["reason"], json!("pending"));
         gate.set(true);
         assert_on_the_first_row(&mut view, &format!("{jump:?}"));

@@ -52,6 +52,7 @@ fn one_line() -> String {
 
 fn reload(view: &mut EventLoop, path: &Path) {
     ok(view, "doc.reload", json!({"path": path.to_str().unwrap()}));
+    read_whole(view);
 }
 
 fn body(view: &mut EventLoop) -> Vec<String> {
