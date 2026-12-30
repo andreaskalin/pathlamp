@@ -70,7 +70,9 @@ Asked of Andreas in the demo (`untracked/demos-pictures-2026-12-28.md`, section 
      Mended (394755376): the two edge columns of the room are reversed on every row. The layout is no slower than `main`'s.
      That pictures are sent again after a resize or three pages away is in photograph-comes-while-scrolling. The review's probes: `untracked/review-probes-image-view`.
   3. Done 2026-12-30: all 16 reds proven; `ci --affected` at da27f8e34, 14,615 passed; looked at in kitty and zellij on a hidden screen (`untracked/milestone-6-scripts/demo-images.sh`). Left: five stress rounds (`stress-images.sh`, begins by itself at 12:00 UTC, log in `/var/tmp/pl-orch-stress/image-view`); the merge; `target/release/pathlamp` built anew.
-* **After it:** changed-image-drawn-again (5 points, opus, adjusted 2026-12-30; its contract is to be written first), enter-on-an-image-says-what-it-is (1 point, sonnet), photograph-comes-while-scrolling (3 points), then the mutants of the milestone.
+* **With it: enter-on-an-image-says-what-it-is**, branch and worktree `enter-image` (218f0808c, stands on `image-view`): reviewed, mended, all reds proven. One `ci --affected` of `enter-image` covers both, then one merge.
+* **In work: changed-image-drawn-again** (5 points, opus), branch and worktree `changed-image`, stands on `enter-image`; its contract is in `docs/architecture.md` there. The implementer commits what it has by 11:55 UTC on 2026-12-30 and is woken after the stress run.
+* **After it:** photograph-comes-while-scrolling (3 points), then the mutants of the milestone.
 * The weekly stress run may run in the afternoon (told by the release 5 session, 2026-12-29); it plans one for 2026-12-30 after noon and writes before and after. No stress, soak or mutation run beside it.
 * The demo (`untracked/demos-pictures-2026-12-28.md`) has section 8 on both stories, tried in kitty and zellij. Sections 5 and 7 have not been tried in zellij. The script: `untracked/milestone-6-scripts/demo-speed.sh`.
 * Scripts: `untracked/milestone-6-scripts` (`red.sh`, `ci-affected.sh`, `pl-orch-ci.sh`, `stress.sh`; the README there says how).
