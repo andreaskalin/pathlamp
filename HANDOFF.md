@@ -41,7 +41,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 ## Now
 
-The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session runs its stress run from 12:00 UTC; after it comes the weekly one on `main`. It is told before a full `ci` or a stress run.
+The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session is told before a full `ci` or a stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
@@ -51,8 +51,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** the weekly stress run on `main` (from 12:36 UTC, `untracked/stress-2026-12-30.txt`, worktree `stress`), and panic-text-is-plain (term 6, `../pathlamp-wt/panic-text`, branch `term6-panic-text`): tests written, the mend being made; `red` and `ci` after the stress run.
-* **Ready to do, release 5:** hit-in-a-path-with-a-hash-sign (in work, `../pathlamp-wt/hash-paths`), send-takes-whole-lines (matters to Andreas), click-ends-a-selection and wheel-leaves-a-selection (his too), less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file, cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
+* **In work:** four stories in one branch, `rel5-less-demo` (`../pathlamp-wt/less-demo`): panic-text-is-plain (term 6), hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file; built and reviewed, their 15 red checks and one full `ci` run from 16:40 UTC, then merge, tick, demos, a release build (ask "pathlamp orchestrator" first). send-takes-whole-lines is being built on top of it (`rel5-whole-lines`, in `../pathlamp-wt/hash-paths`).
+* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -73,7 +73,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 2. The daily opus review: only what had none before its merge. Left: comrak-1 (the whole upgrade; the parser itself was done 12-26). The other seven were read on 12-30: three stories, and nothing wrong in their own code.
 3. The ready list, in its order.
 4. `cargo mutants` over release 2's and term 5's changed code: never run as a whole.
-5. Weekly stress: next due 2026-12-30, in the afternoon (Andreas, 12-29). Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
+5. Weekly stress: next due 2027-01-06, in the afternoon (Andreas, 12-29). On 12-30 four hours gave 3 of 10 rounds beside two builders; 3 failures, all of tests that did not wait for a large file, mended. Watch `format_large_job.rs`: it stalled once under load on 12-27, unexplained (each test has a real file watcher). And three that failed together once in the red check of d013d4b5
    (12-28, evidence lost), and never since in 2,100 cases and 78 runs on two crowded cores: `a_walk_without_a_move_ends_as_a_view_opened_now`, `what_is_kept_when_drawings_come_is_what_a_fresh_layout_makes`, `enter_held_down_in_the_list_sends_once_and_follows_no_link`.
 6. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
