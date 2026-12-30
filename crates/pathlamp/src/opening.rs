@@ -1,9 +1,8 @@
 //! Where `pathlamp` opens a file: the `+N` and `+/PATTERN` arguments and
 //! the `FILE:LINE[:COL]` form.
 
-use std::path::Path;
-
 use pathlamp_core::Session;
+use pathlamp_core::named_file;
 use serde_json::json;
 
 /// The path standing for standard input.
@@ -93,6 +92,14 @@ fn plus_target(arg: &str, spec: &str) -> Result<Target, String> {
     Err(format!("{arg}: expected +LINE or +/PATTERN"))
 }
 
+/// The place that `position`, `:LINE` or `:LINE:COL`, names.
+fn line_and_column(position: &str) -> Option<Target> {
+    let mut numbers = position.split(':').skip(1).map(str::parse);
+    let line = numbers.next()?.ok()?;
+    let col = numbers.next().unwrap_or(Ok(1)).ok()?;
+    Some(Target::Line { line, col })
+}
+
 /// The file and the position `fs.resolve` finds in `file`, when it
 /// names a file that exists.
 fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)> {
@@ -112,8 +119,9 @@ fn suffix(session: &mut Session, file: &str) -> Option<(String, Option<Target>)>
 
 impl Request {
     /// The files and the places to open them at, in the order given.
-    /// A file that exists under the name as written is that file;
-    /// otherwise `fs.resolve` splits a `:LINE[:COL]` suffix off. The `+`
+    /// A file that exists under the name as written, or without its
+    /// `:LINE[:COL]` suffix, is that file; otherwise `fs.resolve` reads
+    /// the name as a link target. The `+`
     /// argument applies to the first file only, and wins over its
     /// suffix.
     pub fn locate(self, session: &mut Session) -> Vec<Opening> {
@@ -128,10 +136,13 @@ impl Request {
 
 /// `file` and the place to open it at.
 fn locate_one(session: &mut Session, file: String, plus: Option<Target>) -> Opening {
-    let split = if file == STDIN || Path::new(&file).exists() {
-        None
-    } else {
-        suffix(session, &file)
+    let split = match named_file(&file) {
+        _ if file == STDIN => None,
+        Some((_, "")) => None,
+        Some((path, position)) if path != STDIN => {
+            line_and_column(position).map(|target| (path.to_owned(), Some(target)))
+        }
+        _ => suffix(session, &file),
     };
     match split {
         Some((path, suffix)) => Opening {

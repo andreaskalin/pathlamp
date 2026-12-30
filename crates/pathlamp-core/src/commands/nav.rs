@@ -19,7 +19,9 @@ use super::doc::{
     Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
     long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
-use super::fs::{project_root, resolve_path, resolve_target, resolve_written, target_in};
+use super::fs::{
+    named_file, project_root, resolve_path, resolve_target, resolve_written, target_in,
+};
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
 use crate::reading;
@@ -712,6 +714,17 @@ fn several(
     })
 }
 
+/// `typed`, a path as the reader gave it, as a link target: the file of
+/// that name, whole or before its `:LINE`, else what stands before a `#`
+/// as a path and the rest as a fragment.
+fn list_target(typed: &str) -> String {
+    if let Some((file, position)) = named_file(typed) {
+        return format!("{}{position}", pathlamp_nav::encode_path(file));
+    }
+    let (path, fragment) = typed.split_at(typed.find('#').unwrap_or(typed.len()));
+    format!("{}{fragment}", pathlamp_nav::encode_path(path))
+}
+
 /// Makes the `results` document `id` current as a jump: one line per
 /// `(text, target)` entry, each a link to its target, a path as
 /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
@@ -724,7 +737,7 @@ pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)])
         .iter()
         .map(|(text, target)| Entry {
             text: text.clone(),
-            target: Some(pathlamp_nav::encode_path(target)),
+            target: Some(list_target(target)),
         })
         .collect();
     open.jump_named(results_document(id.to_owned(), &entries));

@@ -36,6 +36,7 @@ mod written;
 
 #[doc(hidden)]
 pub use aside::drop_aside;
+pub use commands::named_file;
 pub use commands::{
     ChangeSink, Edition, EditorEnv, FilledList, GitLimits, Handoff, Handover, KeyFeed, Opener,
     PairedSend, PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SearchTrail,

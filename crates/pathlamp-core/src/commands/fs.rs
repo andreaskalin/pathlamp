@@ -120,6 +120,21 @@ pub(super) fn resolve_written(sight: &Sight, target: &str, written: Written<'_>)
     }
 }
 
+/// The file that exists under `arg`, a name the reader gave, and the
+/// `:LINE[:COL]` written after it, empty where the whole of `arg` is the
+/// file. The shortest suffix is tried first: `app:8080:3` is line 3 of a
+/// file `app:8080`. `None` when no file is named so.
+pub fn named_file(arg: &str) -> Option<(&str, &str)> {
+    if Path::new(arg).exists() {
+        return Some((arg, ""));
+    }
+    let (path, position) = pathlamp_nav::split_position(arg);
+    position
+        .rmatch_indices(':')
+        .map(|(at, _)| arg.split_at(path.len() + at))
+        .find(|(file, _)| Path::new(file).exists())
+}
+
 /// The user's home directory, from the process environment (`HOME`;
 /// on Windows the profile); `None` when it has none.
 pub(crate) fn home_dir() -> Option<PathBuf> {
