@@ -286,3 +286,52 @@ fn another_document_and_back_keeps_the_line_of_the_cursor() {
         }
     }
 }
+
+/// What changes the selection or goes on from the cursor by a command does it
+/// from the cursor's place, and shows it.
+#[test]
+fn a_command_after_the_wheel_does_what_it_does_at_the_place_of_the_cursor() {
+    let links: String = (1..=120)
+        .map(|n| format!("- line {n:03} [to](#x{n})\n"))
+        .collect();
+    let steps: [(&str, Value); 6] = [
+        ("view.goto", json!({ "target": "link" })),
+        (
+            "sel.set",
+            json!({ "range": { "start": { "offset": 0 }, "end": { "offset": 10 } } }),
+        ),
+        ("sel.extend", json!({ "line": 9 })),
+        ("sel.clear", json!({})),
+        ("view.column", json!({ "enabled": false })),
+        ("sel.start", json!({ "mode": "char" })),
+    ];
+    let mut differ = Vec::new();
+    for (method, params) in steps {
+        let viewers = wheeled(&links, "a.md", |view| by_lines(view, 5, 6), (true, 40));
+        let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+        let answers = [&mut view, &mut twin].map(|v| dispatch(v, method, params.clone()).is_ok());
+        assert_eq!(answers[0], answers[1], "{method}");
+        if state(&mut view) != state(&mut twin) {
+            differ.push(method);
+        }
+    }
+    assert!(differ.is_empty(), "{differ:?}");
+}
+
+/// The mode ended by a command while a search is typed leaves the cursor on
+/// the screen, whatever the search finds.
+#[test]
+fn the_mode_ended_under_an_open_prompt_leaves_the_cursor_on_the_screen() {
+    let viewers = wheeled(&text(), "log.txt", |view| by_lines(view, 5, 6), (true, 40));
+    let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+    for viewer in [&mut view, &mut twin] {
+        key(viewer, "/");
+        ok(viewer, "view.column", json!({ "enabled": false }));
+        key(viewer, "q");
+    }
+    assert_eq!(state(&mut view), state(&mut twin));
+    for viewer in [&mut view, &mut twin] {
+        key(viewer, "esc");
+    }
+    assert_eq!(state(&mut view), state(&mut twin));
+}
