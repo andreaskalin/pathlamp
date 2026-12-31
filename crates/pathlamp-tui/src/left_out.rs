@@ -62,3 +62,43 @@ fn message(files: &[LeftOut]) -> Option<String> {
         count => format!("{count} files are left out, one is {name}: it {why} ({dir})"),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use pathlamp_platform::regular::Refusal;
+
+    use super::*;
+
+    fn file(path: &str, why: Refusal) -> LeftOut {
+        LeftOut {
+            path: PathBuf::from(path),
+            why,
+        }
+    }
+
+    #[test]
+    fn settings_files_left_out_are_counted_as_such() {
+        let files = [
+            file("/p/.gitignore", Refusal::NamedPipe),
+            file("/p/.editorconfig", Refusal::Device),
+        ];
+        assert_eq!(
+            message(&files).unwrap(),
+            "2 files are left out, one is .gitignore: it is a named pipe (/p)"
+        );
+    }
+
+    #[test]
+    fn a_state_file_among_several_is_the_one_named_and_none_is_called_left_out() {
+        let files = [
+            file("/p/.gitignore", Refusal::NamedPipe),
+            file("/s/a.json.damaged", Refusal::Unparsed),
+        ];
+        assert_eq!(
+            message(&files).unwrap(),
+            "a.json.damaged is kept aside: it could not be parsed; 1 more file to tell of (/s)"
+        );
+    }
+}

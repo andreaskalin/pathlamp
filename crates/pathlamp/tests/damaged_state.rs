@@ -8,7 +8,9 @@ mod common;
 use std::fs;
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
+
+use serde_json::{Value, json};
 
 /// A kind of state, and a command whose run writes it.
 struct Kind {
@@ -279,6 +281,99 @@ fn a_file_mended_while_the_session_runs_is_read_and_kept() {
     }
 }
 
+/// One session over `run --batch`, asked one line at a time.
+struct Session {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl Session {
+    fn start(mut command: Command) -> Session {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        Session {
+            child,
+            stdin,
+            stdout,
+        }
+    }
+
+    fn ask(&mut self, method: &str, params: Value) -> Value {
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        writeln!(self.stdin, "{request}").unwrap();
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response.get("error").is_none(), "{response}");
+        response["result"].clone()
+    }
+
+    fn search(&mut self, pattern: &str) {
+        self.ask("search.tree", json!({ "pattern": pattern }));
+    }
+
+    fn searches(&mut self) -> Vec<String> {
+        patterns(&self.ask("search.history", json!({})))
+    }
+
+    /// Ends the session; what it said on standard error.
+    fn end(self) -> String {
+        drop(self.stdin);
+        said(&self.child.wait_with_output().unwrap())
+    }
+}
+
+fn patterns(history: &Value) -> Vec<String> {
+    let entries = history["entries"].as_array().unwrap();
+    entries
+        .iter()
+        .map(|entry| entry["pattern"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The searches that a later process lists.
+fn kept_searches(sandbox: &Sandbox) -> Vec<String> {
+    let output = sandbox.command(HISTORY.read).output().unwrap();
+    patterns(&serde_json::from_slice(&output.stdout).unwrap())
+}
+
+#[test]
+fn a_search_over_a_damaged_history_is_listed_once() {
+    let sandbox = Sandbox::new();
+    let file = sandbox.file(&HISTORY);
+    fs::write(&file, "not json").unwrap();
+    let mut session = Session::start(sandbox.command(&["--batch"]));
+    session.search("one");
+    assert_eq!(session.searches(), ["one"]);
+    session.search("two");
+    assert_eq!(session.searches(), ["two", "one"]);
+    session.end();
+    assert_eq!(kept_searches(&sandbox), ["two", "one"]);
+}
+
+#[test]
+fn a_damaged_history_holds_no_more_than_the_limit() {
+    let sandbox = Sandbox::new();
+    let file = sandbox.file(&HISTORY);
+    fs::write(&file, "not json").unwrap();
+    let mut session = Session::start(sandbox.command(&["--batch"]));
+    session.ask(
+        "config.set",
+        json!({"name": "search.history_size", "value": 1}),
+    );
+    session.search("one");
+    assert_eq!(session.searches(), ["one"]);
+    session.end();
+    assert_eq!(kept_searches(&sandbox), ["one"]);
+}
+
 #[cfg(unix)]
 mod unix {
     use std::fs::Permissions;
@@ -312,6 +407,9 @@ mod unix {
         for args in [
             BOOKMARKS.write,
             &["bookmark.delete", "name=here"] as &[&str],
+            &["bookmark.delete", "name=absent"],
+            &["bookmark.jump", "name=here"],
+            &["bookmark.list"],
         ] {
             let output = sandbox.command(args).output().unwrap();
             let said = said(&output);
@@ -321,7 +419,6 @@ mod unix {
             assert_eq!(error["data"]["kind"], "fs.unreadable", "{said}");
             assert_eq!(error["data"]["path"], file.to_str().unwrap(), "{said}");
         }
-        assert_eq!(sandbox.run(BOOKMARKS.read), "");
         set_mode(&file, 0o600);
         assert_eq!(fs::read(&file).unwrap(), before);
         assert_eq!(others(&file), Vec::<PathBuf>::new());
@@ -396,6 +493,153 @@ mod unix {
             fs::remove_file(&file).unwrap();
         }
         assert_eq!(others(&file), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn what_was_searched_while_the_history_could_not_be_read_is_merged_once() {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(&HISTORY);
+        if !forbid(&file) {
+            return;
+        }
+        let mut session = Session::start(sandbox.command(&["--batch"]));
+        session.search("needle");
+        set_mode(&file, 0o600);
+        assert_eq!(session.searches(), ["needle"]);
+        session.search("two");
+        assert_eq!(session.searches(), ["two", "needle"]);
+        session.end();
+        assert_eq!(kept_searches(&sandbox), ["two", "needle"]);
+    }
+
+    #[test]
+    fn a_merged_history_holds_no_more_than_the_limit() {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(&HISTORY);
+        if !forbid(&file) {
+            return;
+        }
+        let mut session = Session::start(sandbox.command(&["--batch"]));
+        session.ask(
+            "config.set",
+            json!({"name": "search.history_size", "value": 2}),
+        );
+        session.search("a");
+        session.search("b");
+        set_mode(&file, 0o600);
+        assert_eq!(session.searches(), ["b", "a"]);
+        session.end();
+    }
+
+    /// `run ARGS` where no file can be written: the limit on the size of
+    /// one is nothing.
+    fn full(sandbox: &Sandbox, args: &[&str]) -> Command {
+        let run = sandbox.command(args);
+        let mut command = common::command("/bin/sh");
+        command
+            .args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$0\" \"$@\""])
+            .arg(run.get_program())
+            .args(run.get_args())
+            .current_dir(run.get_current_dir().unwrap());
+        for (name, value) in run.get_envs() {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        command
+    }
+
+    #[test]
+    fn a_write_that_fails_is_told_once_and_the_command_succeeds() {
+        for kind in KINDS {
+            for damaged in [false, true] {
+                let sandbox = Sandbox::new();
+                let file = sandbox.file(kind);
+                if damaged {
+                    fs::write(&file, "not json").unwrap();
+                }
+                let before = fs::read(&file).unwrap();
+                let output = full(&sandbox, kind.write).output().unwrap();
+                let said = said(&output);
+                let context = format!("{} {damaged}: {said:?}", kind.dir);
+                assert_eq!(output.status.code(), Some(0), "{context}");
+                assert_eq!(said.lines().count(), 1, "{context}");
+                let told = format!("{} is not written: ", file.display());
+                assert!(said.contains(&told), "{context}");
+                assert_eq!(fs::read(&file).unwrap(), before, "{context}");
+                assert_eq!(others(&file), Vec::<PathBuf>::new(), "{context}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_writes_that_fail_are_told_once_and_the_list_stays() {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(&BOOKMARKS);
+        let mut session = Session::start(full(&sandbox, &["--batch"]));
+        session.ask("bookmark.set", json!({"name": "b", "path": "b.md"}));
+        session.ask("bookmark.set", json!({"name": "c", "path": "b.md"}));
+        let list = session.ask("bookmark.list", json!({}));
+        assert_eq!(list["bookmarks"].as_array().unwrap().len(), 3);
+        let said = session.end();
+        assert_eq!(said.lines().count(), 1, "{said:?}");
+        assert!(said.contains(file.to_str().unwrap()), "{said:?}");
+    }
+
+    #[test]
+    fn another_reason_for_one_file_is_told_too() {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(&HISTORY);
+        if !forbid(&file) {
+            return;
+        }
+        let mut session = Session::start(full(&sandbox, &["--batch"]));
+        session.search("a");
+        set_mode(&file, 0o600);
+        session.search("b");
+        session.search("c");
+        let said = session.end();
+        assert_eq!(said.lines().count(), 2, "{said:?}");
+        assert!(said.contains("is not written over: "), "{said:?}");
+        assert!(said.contains("is not written: "), "{said:?}");
+    }
+
+    #[test]
+    fn a_session_with_no_state_directory_says_nothing() {
+        let sandbox = Sandbox::new();
+        for kind in KINDS {
+            let mut command = full(&sandbox, kind.write);
+            command.env_remove("HOME").env_remove("XDG_STATE_HOME");
+            let output = command.output().unwrap();
+            assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+            assert_eq!(said(&output), "", "{}", kind.dir);
+        }
+    }
+
+    #[test]
+    fn a_pipe_and_a_link_to_nothing_are_named_for_what_they_are() {
+        let sandbox = Sandbox::new();
+        let pipe = sandbox.root.join("pipe");
+        let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+        assert!(made.success());
+        for (target, what) in [
+            (pipe, "is a named pipe"),
+            (sandbox.root.join("gone"), "is a link to nothing"),
+        ] {
+            for kind in [&BOOKMARKS, &VISITED] {
+                let file = match fs::read_dir(sandbox.root.join("state/pathlamp").join(kind.dir)) {
+                    Ok(mut files) => files.next().unwrap().unwrap().path(),
+                    Err(_) => sandbox.file(kind),
+                };
+                fs::remove_file(&file).unwrap();
+                symlink(&target, &file).unwrap();
+                let said = said(&sandbox.command(kind.write).output().unwrap());
+                assert!(said.contains(what), "{}: {said:?}", kind.dir);
+                fs::remove_file(&file).unwrap();
+                fs::write(&file, if kind.dir == "visited" { "[]" } else { "{}" }).unwrap();
+            }
+        }
     }
 
     #[test]
