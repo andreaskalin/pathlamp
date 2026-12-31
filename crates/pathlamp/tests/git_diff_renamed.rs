@@ -18,6 +18,7 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use git_safe_support::*;
 use serde_json::{Value, json};
@@ -282,15 +283,83 @@ fn a_file_where_the_commit_has_a_directory_shows_that_file_only() {
     assert!(diff.lines().any(|l| l == "+mine"), "{diff}");
 }
 
-/// The answer for a file renamed and then removed has the old name only.
+/// The answer for a file renamed and then removed has the old name only:
+/// its removed lines are the file's.
 #[test]
-fn when_nothing_of_the_answer_is_the_file_s_it_is_as_unchanged() {
+fn a_file_renamed_and_then_removed_shows_the_removed_lines() {
     let sandbox = Sandbox::new();
     let session = Session::start(&sandbox);
     let root = renamed(&sandbox, "r");
     stage(&sandbox, &root, &[b"old/a"]);
     fs::remove_file(root.join("new")).unwrap();
+    let diff = diff(&session, &root.join("new"));
+    assert_one_file(&diff);
+    for line in ["deleted file mode 100644", "-one", "-eight"] {
+        assert!(diff.lines().any(|l| l == line), "no {line:?} in {diff}");
+    }
+}
+
+/// Another file at the old name is not shown as the asked one.
+#[test]
+fn when_nothing_of_the_answer_is_the_file_s_it_is_as_unchanged() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = renamed(&sandbox, "r");
+    fs::remove_file(root.join("new")).unwrap();
+    write(&root.join("old"), OTHER);
+    stage(&sandbox, &root, &[]);
+    // git pairs nothing with the new name, and the old one is there again.
+    write(&root.join("new"), COMMITTED);
+    sandbox.git(&root, &["add", "new"]);
+    fs::remove_file(root.join("new")).unwrap();
     assert_eq!(diff(&session, &root.join("new")), "no changes\n");
+}
+
+/// Both prefixes end in the old name, so that the asked file's line reads
+/// as that of a file below it.
+#[test]
+fn prefixes_that_end_in_the_old_name_do_not_lose_the_file_s_change() {
+    let sandbox = Sandbox::new();
+    let config = "[diff]\n\tsrcPrefix = old/\n\tdstPrefix = old/\n";
+    fs::write(sandbox.reader_config(), config).unwrap();
+    let session = Session::start(&sandbox);
+    let root = renamed(&sandbox, "r");
+    stage(&sandbox, &root, &[b"old/new"]);
+    write(&root.join("new"), "all\nother\n");
+    let diff = diff(&session, &root.join("new"));
+    assert_one_file(&diff);
+    assert!(diff.lines().any(|l| l == "+all"), "{diff}");
+}
+
+/// Long names with many blanks, which git writes as they are. The limit
+/// is far above what an answer takes whose cost grows with its size.
+#[test]
+fn long_names_with_blanks_do_not_hold_the_answer_up() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = renamed(&sandbox, "r");
+    let part = format!("a{}a", " ".repeat(240));
+    let deep = [part.as_str(); 8].join("/");
+    let files: Vec<String> = (0..20).map(|n| format!("old/{deep}/{n}")).collect();
+    let files: Vec<&[u8]> = files.iter().map(String::as_bytes).collect();
+    stage(&sandbox, &root, &files);
+    let path = format!("path={}", text(&root.join("new")));
+    let handle = session.ctl(&["git.diff", &path]).unwrap();
+    let job = format!("job={}", handle["job"].as_str().unwrap());
+    let started = Instant::now();
+    let result = loop {
+        let status = session.ctl(&["job.status", &job]).unwrap();
+        if status["state"] != "running" {
+            break status["result"].clone();
+        }
+        assert!(started.elapsed() < Duration::from_secs(60), "still running");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let shown = result["path"].as_str().unwrap();
+    let shown = session
+        .ctl(&["doc.text", &format!("path={shown}")])
+        .unwrap();
+    assert_renamed(shown["text"].as_str().unwrap(), "old", "new");
 }
 
 /// The repository's `.git` is below the top of its work tree: git's names
