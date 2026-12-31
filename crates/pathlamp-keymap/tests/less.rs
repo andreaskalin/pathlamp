@@ -72,7 +72,10 @@ fn the_table_resolves_in_the_document() {
         ("ctrl-z", "term.suspend"),
     ];
     for (keys, command) in table {
-        assert_eq!(resolve(Context::Document, keys), [command], "{keys}");
+        // A lone `esc` runs at once, before the sequence it begins.
+        let first = keys.starts_with("esc ").then_some("view.clear_link");
+        let wanted: Vec<&str> = first.into_iter().chain([command]).collect();
+        assert_eq!(resolve(Context::Document, keys), wanted, "{keys}");
     }
 }
 
@@ -186,11 +189,8 @@ fn marks_bind_a_typed_character() {
 
 #[test]
 fn unbound_keys_dispatch_nothing() {
-    // There is no bare `z` (ctrl-z suspends, P11); a lone `esc` is only
-    // a prefix.
-    for keys in ["z", "esc"] {
-        assert!(resolve(Context::Document, keys).is_empty(), "{keys}");
-    }
+    // There is no bare `z` (ctrl-z suspends, P11).
+    assert!(resolve(Context::Document, "z").is_empty());
 }
 
 #[test]
@@ -236,9 +236,9 @@ fn the_table_of_contents_folds_and_returns_to_the_document() {
 }
 
 #[test]
-fn esc_is_only_a_prefix() {
+fn esc_is_bound_and_a_prefix() {
     let bindings = less_layers().bindings(Context::Document);
-    assert_eq!(bindings.lookup(&ks("esc")), Lookup::Prefix);
+    assert_eq!(bindings.lookup(&ks("esc")), Lookup::Both("view.clear_link"));
 }
 
 #[test]

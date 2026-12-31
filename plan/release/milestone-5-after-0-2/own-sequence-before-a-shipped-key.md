@@ -16,14 +16,21 @@ so that a new shipped key takes nothing from me.
 
 ## Acceptance criteria
 
-- [ ] `"S a"` of the reader's own waits for its second key as long as in 0.2, in all three profiles, and `S` alone does nothing.
-- [ ] With `"S"` bound by the reader as well, both work as the key timeout says.
-- [ ] `S` without such a sequence sends as today.
-- [ ] A key of one's own on `search.filter_lines` has its label.
-- [ ] The changelog has the two sentences.
+- [x] `"S a"` of the reader's own waits for its second key as long as in 0.2, in all three profiles, and `S` alone does nothing.
+- [x] With `"S"` bound by the reader as well, both work as the key timeout says.
+- [x] `S` without such a sequence sends as today.
+- [x] A key of one's own on `search.filter_lines` has its label.
+- [x] The changelog has the two sentences.
 
 ## Execution notes
 
 * **Crates:** pathlamp-keymap, pathlamp-core
 * **Depends on:** nothing
 * **Points:** 2. **Model:** sonnet
+
+## Verification
+
+* 2026-12-31. Red: `9eb5b4b79`, `f8ff92593`, `66991ce2a`, `a33939380`, `e65f6148a`.
+* **Narrower than settled above:** only the keys that a profile lists (`give_way`) give way, those first bound after 0.2.2. By the rule as it was worded, `g` alone would have stopped working beside an own `g s`, where it works in 0.2.2. A test holds the lists against the keys of 0.2.2.
+* Reviewed: with an own `S a`, nothing was sent by `S` in any profile, with a count, in the cursor mode, through `keys.feed`, `keys.bind` or a change of profile.
+* Left, small, under "Bugs to triage" in `plan/backlog.md`: an own `S a` that was not loaded, since its command or the file has a fault.

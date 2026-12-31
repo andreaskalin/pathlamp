@@ -2,11 +2,14 @@
 //! binary and compares each script's stdout with `name.expected`.
 //!
 //! Every script gets a fresh, short runtime directory (a socket path has
-//! a length limit), its own process group so a timeout can kill the
+//! a length limit), an empty HOME with XDG directories of its own, so
+//! that nothing is read from the reader's or written there, both removed
+//! after it, its own process group so a timeout can kill the
 //! server too, and is failed if it leaves a socket behind.
 
 use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -76,8 +79,11 @@ fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Res
     let runtime = std::env::temp_dir().join(format!("cs-{}-{n}", std::process::id()));
     let _ = fs::remove_dir_all(&runtime);
     fs::create_dir_all(&runtime).map_err(|e| e.to_string())?;
+    let home = runtime.with_extension("home");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let out_path = runtime.with_extension("out");
-    let result = execute(script, bin_dir, timeout, &runtime, &out_path).and_then(|()| {
+    let result = execute(script, bin_dir, timeout, &runtime, &home, &out_path).and_then(|()| {
         let actual = fs::read_to_string(&out_path).map_err(|e| e.to_string())?;
         if actual == expected {
             Ok(())
@@ -90,10 +96,23 @@ fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Res
     });
     let left = leftover_sockets(&runtime);
     let _ = fs::remove_dir_all(&runtime);
+    remove_home(&home);
     let _ = fs::remove_file(&out_path);
     match (result, left) {
         (Ok(()), Some(left)) => Err(format!("left behind: {left}")),
         (result, _) => result,
+    }
+}
+
+/// Removes a script's home. One that cannot be removed is named on
+/// standard error, and the script's result stands; one that the script
+/// removed itself is no news.
+fn remove_home(home: &Path) {
+    match fs::remove_dir_all(home) {
+        Err(e) if e.kind() != ErrorKind::NotFound => {
+            eprintln!("xtask: scripts: cannot remove {}: {e}", home.display());
+        }
+        _ => {}
     }
 }
 
@@ -104,6 +123,7 @@ fn execute(
     bin_dir: &Path,
     timeout: Duration,
     runtime: &Path,
+    home: &Path,
     out_path: &Path,
 ) -> Result<(), String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -113,12 +133,20 @@ fn execute(
     let mut starter = session_starter(&path);
     let mut command = Command::new(starter.remove(0));
     crate::hostile_home::leave_the_pane(&mut command);
+    crate::hostile_home::keep_the_toolchain(&mut command);
     let mut child = command
         .args(starter)
         .arg(script)
         .env("PATH", path)
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_DATA_HOME", home.join("data"))
         .env("XDG_RUNTIME_DIR", runtime)
         .env_remove("PATHLAMP_SOCKET")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::inherit())

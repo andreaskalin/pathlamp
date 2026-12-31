@@ -771,6 +771,11 @@ fn the_job_ends_with_the_opener_and_not_with_the_application_it_left_behind() {
     let result = open_with(&mut session, json!({"path": file}));
     let left = !gone.exists();
     fs::remove_file(stay).unwrap();
+    // Its last file is written before the directory is removed.
+    let limit = std::time::Instant::now() + Duration::from_secs(60);
+    while !gone.exists() && std::time::Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert_eq!(
         result.unwrap(),
         json!({"exit": 4, "stdout": "", "stderr": "", "truncated": false})

@@ -127,7 +127,7 @@ too.
   `[\s\S]`, which is any character.
 * `^$` goes to the empty lines, and `^\s*$` to those that have only blanks
   as well. The row of an empty line has one marked cell; the space between
-  the blocks of rendered markdown has none. Every other pattern that can
+  the blocks of rendered markdown is not marked as found. Every other pattern that can
   match no character, such as `x*`, finds the empty lines too.
 * While what you have typed is not a valid pattern yet, as `foo(`, the last
   valid one stays shown. `enter` then says what is wrong and leaves the
@@ -206,6 +206,17 @@ program of your choice, as `docs/configuration.md` describes under
 that its text names (`\\server\share\x.md`); following a link to one does.
 The document's own server, the project root's, and a drive letter you have
 mapped count as yours.
+
+The link you choose with `tab` (or `F`) stays chosen until you go
+somewhere else. A key or a click that moves the cursor, the page or the
+document ends the choice, also when there was nowhere to move, and so
+does `esc`; `enter` then does what it does with nothing chosen, and in a
+list it opens the entry you are on. So do going to the help, also when you
+come back, and a search that has moved the view, also when you give it up.
+The wheel leaves the choice, as do scrolling sideways, copying and opening
+a prompt. A new width of the window, a change of wrapping and a reload of
+the file end it. While none of the chosen link is on the screen, `enter`
+does not follow it; wheel back to it and it does.
 
 A link can lead to a named pipe, a socket or a device. Reading one might
 never end, so it is not opened, and pathlamp says which it is. The same
@@ -767,7 +778,9 @@ with an empty line gives the whole file back, at the line you are on;
 `left` returns to the list. With a selection, as you make one with the
 mouse, `y` copies it and `esc` ends it; without one `y` is a line up.
 With a selection `esc` only ends it; `esc u`, `esc v` and the others work
-once there is none. `v` opens the file in your editor, as `E` does in every
+once there is none. With no selection a lone `esc` ends the choice of a
+link, and `esc u`, `esc v` and the others work as before; a key after
+`esc` that goes on with none of them is itself. `v` opens the file in your editor, as `E` does in every
 profile; in the cursor mode it starts a selection. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
 The full tables of the three profiles are in the [key sheet](keys.md).

@@ -280,7 +280,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              highlighting off until the next `search.start`, `search.update`, \
              `search.next` or `search.prev`; the cursor, the view, and a search in \
              progress are left as they are, and `search.next` and \
-             `search.prev` still use the last pattern. Unlike \
+             `search.prev` still use the last pattern. The viewer also \
+             ends the choice of a link (`view.goto target=link`). Unlike \
              `search.abort`, which also restores where the search \
              started. Nothing to clear is not an error.",
         ),

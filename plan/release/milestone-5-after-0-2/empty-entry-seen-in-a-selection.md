@@ -13,11 +13,17 @@ so that I see what `y` will copy.
 
 ## Acceptance criteria
 
-- [ ] A drag, and `V` with `j` and `k`, that begins, ends or passes over empty entries: each has its marked cell, in both directions, with the focus on it or elsewhere, in every built-in theme and with `NO_COLOR`.
-- [ ] The same in a file with empty lines (a guard, if it is right today).
-- [ ] The focus on an empty entry without a selection looks as before.
+- [x] A drag, and `V` with `j` and `k`, that begins, ends or passes over empty entries: each has its marked cell, in both directions, with the focus on it or elsewhere, in every built-in theme and with `NO_COLOR`.
+- [x] The same in a file with empty lines (a guard, if it is right today).
+- [x] The focus on an empty entry without a selection looks as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. After cursor-line-seen-on-an-empty-line, by the same implementer: it draws in the same cell. Test-first, and a fresh reviewer for both.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red `deaa6cb06`.
+* Reviewed by every start and end in six files: an empty line has its cell exactly when its line end is in the selection.
+* The same in rendered markdown, between blocks, is older and left: "Bugs to triage" in `plan/backlog.md`.

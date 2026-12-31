@@ -21,6 +21,9 @@ pub enum BindError {
 #[derive(Debug, Clone, Default)]
 pub struct Bindings {
     root: Node,
+    /// Whether a bound `esc` that begins sequences waits for them, as any
+    /// other key does.
+    pub(crate) esc_waits: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -43,11 +46,21 @@ pub enum Lookup<'a> {
 pub trait KeyLookup {
     /// Classifies `keys`.
     fn lookup(&self, keys: &[Key]) -> Lookup<'_>;
+
+    /// Whether a bound `esc` that begins sequences waits for them, as any
+    /// other key does ([`Resolver::feed`]).
+    fn esc_waits(&self) -> bool {
+        false
+    }
 }
 
 impl KeyLookup for Bindings {
     fn lookup(&self, keys: &[Key]) -> Lookup<'_> {
         Bindings::lookup(self, keys)
+    }
+
+    fn esc_waits(&self) -> bool {
+        self.esc_waits
     }
 }
 
@@ -96,6 +109,16 @@ impl Bindings {
 
 const ANY_CHAR: Key = Key {
     code: KeyCode::AnyChar,
+    mods: Modifiers {
+        ctrl: false,
+        alt: false,
+        shift: false,
+    },
+};
+
+/// `esc` without a modifier.
+pub(crate) const ESC: Key = Key {
+    code: KeyCode::Esc,
     mods: Modifiers {
         ctrl: false,
         alt: false,
@@ -221,8 +244,13 @@ impl Resolver {
     /// the second is the result of processing `key` from the empty state
     /// (vi behaviour), so no keystroke is lost inside the timeout window.
     /// `esc` after such a pending sequence cancels without resolving.
+    ///
+    /// A plain `esc` that is both, typed with nothing pending, does not
+    /// wait, unless the bindings say so ([`KeyLookup::esc_waits`]): the outcomes are [`Outcome::Resolved`] for its own binding and
+    /// [`Outcome::Pending`] without a timeout, and `esc` stays the start of
+    /// the sequences.
     pub fn feed(&mut self, bindings: &impl KeyLookup, key: Key) -> Vec<Outcome> {
-        let esc = key.code == KeyCode::Esc && key.mods == Modifiers::default();
+        let esc = key == ESC;
         if let Some(command) = self.fallback.take()
             && !esc
         {
@@ -234,6 +262,25 @@ impl Resolver {
                 out.extend(self.feed(bindings, key));
                 return out;
             }
+        }
+        // A bound `esc` that also begins sequences does not wait for
+        // them: it runs at once and stays their start.
+        if esc
+            && self.is_empty()
+            && !bindings.esc_waits()
+            && let Lookup::Both(command) = bindings.lookup(&[key])
+        {
+            let command = command.to_string();
+            self.keys.push(key);
+            let resolved = Resolution {
+                command,
+                count: None,
+                keys: vec![key],
+            };
+            return vec![
+                Outcome::Resolved(resolved),
+                Outcome::Pending { timeout: None },
+            ];
         }
         vec![self.feed_one(bindings, key, esc)]
     }
@@ -312,6 +359,20 @@ impl Resolver {
     /// The sequence keys typed so far, without the count.
     pub fn pending_keys(&self) -> &[Key] {
         &self.keys
+    }
+
+    /// Whether `key` leaves a lone pending `esc` behind.
+    ///
+    /// True when a lone `esc` is all that is pending and `key` is not
+    /// `esc` and begins no sequence with it. The caller then
+    /// [`reset`](Resolver::reset)s and reads the bindings anew before it
+    /// feeds `key`, which so acts as itself.
+    pub fn esc_lets_go(&self, bindings: &impl KeyLookup, key: Key) -> bool {
+        self.count.is_none()
+            && self.fallback.is_none()
+            && self.keys == [ESC]
+            && key != ESC
+            && bindings.lookup(&[ESC, key]) == Lookup::Unbound
     }
 
     /// True when no count or key is pending.
@@ -646,6 +707,52 @@ mod tests {
         assert_eq!(b.lookup(&ks("a a")), Lookup::Unbound);
     }
 
+    #[test]
+    fn an_esc_that_is_bound_and_a_prefix_runs_at_once_and_stays_pending() {
+        let b = bindings(&[("esc", "view.clear_link"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        assert_eq!(
+            r.feed(&b, k("esc")),
+            [
+                resolved("view.clear_link", None, "esc"),
+                Outcome::Pending { timeout: None }
+            ]
+        );
+        assert_eq!(r.pending(), "esc");
+        assert_eq!(
+            feed1(&mut r, &b, k("u")),
+            resolved("search.clear", None, "esc u")
+        );
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn a_lone_esc_lets_go_of_a_key_that_begins_no_sequence_with_it() {
+        let b = bindings(&[("esc", "view.clear_link"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        r.feed(&b, k("esc"));
+        for key in ["tab", "5", "j"] {
+            assert!(r.esc_lets_go(&b, k(key)), "{key}");
+        }
+        for key in ["u", "esc"] {
+            assert!(!r.esc_lets_go(&b, k(key)), "{key}");
+        }
+    }
+
+    #[test]
+    fn nothing_but_a_lone_esc_lets_a_key_go() {
+        let b = bindings(&[("g g", "view.top"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        assert!(!r.esc_lets_go(&b, k("j")), "nothing pending");
+        r.feed(&b, k("g"));
+        assert!(!r.esc_lets_go(&b, k("j")), "g pending");
+        r.reset();
+        r.feed(&b, k("5"));
+        assert!(!r.esc_lets_go(&b, k("j")), "a count pending");
+        r.feed(&b, k("esc"));
+        assert!(!r.esc_lets_go(&b, k("j")), "esc took the count back");
+    }
+
     fn arb_key() -> impl Strategy<Value = Key> {
         prop::sample::select(vec!["a", "b", "g", "0", "1", "5", "esc", "ctrl-x"]).prop_map(k)
     }
@@ -675,8 +782,11 @@ mod tests {
                     seq.push(key);
                     key != k("esc") && b.lookup(&seq) == Lookup::Unbound
                 });
+                let runs_at_once = key == k("esc")
+                    && r.is_empty()
+                    && matches!(b.lookup(&[key]), Lookup::Both(_));
                 let out = r.feed(&b, key);
-                if expect_replay {
+                if expect_replay || runs_at_once {
                     prop_assert!(out.len() == 2);
                     prop_assert!(matches!(out[0], Outcome::Resolved(_)));
                 } else {

@@ -399,8 +399,18 @@ impl Jobs {
     /// Applies every outcome, and every collected progress, workers
     /// have reported.
     pub(crate) fn collect(&mut self) {
+        self.collect_until(None);
+    }
+
+    /// [`collect`](Jobs::collect), but takes nothing more once `deadline`
+    /// has passed and one report is applied: progress may come faster
+    /// than it is applied.
+    fn collect_until(&mut self, deadline: Option<Instant>) {
         while let Ok(report) = self.completions.try_recv() {
             self.apply(report);
+            if deadline.is_some_and(passed) {
+                return;
+            }
         }
     }
 
@@ -499,7 +509,7 @@ impl Jobs {
             Err(error) => return Some(Err(error)),
         };
         loop {
-            self.collect();
+            self.collect_until(deadline);
             if self.ready.iter().any(|(ready, ..)| *ready == number) || self.may_go_on(number) {
                 return None;
             }
@@ -508,6 +518,9 @@ impl Jobs {
             };
             if let Some(outcome) = outcome(&status) {
                 return Some(outcome);
+            }
+            if deadline.is_some_and(passed) {
+                return Some(Err(timed_out(job)));
             }
             let report = match deadline {
                 None => self.completions.recv().map_err(|_| timed_out(job)),
@@ -526,6 +539,10 @@ impl Jobs {
             }
         }
     }
+}
+
+fn passed(deadline: Instant) -> bool {
+    Instant::now() >= deadline
 }
 
 /// The namespace a job of `command` publishes its `progressed` and
@@ -766,6 +783,45 @@ mod tests {
             names(&events),
             ["test.progressed", "job.finished", "test.finished"]
         );
+    }
+
+    #[test]
+    fn a_job_that_has_ended_is_told_as_ended_also_when_the_deadline_has_passed() {
+        let (mut jobs, wakes, _events) = jobs();
+        let handle = jobs.spawn("test.ended", Box::new(|_| Ok(json!({"done": true}))));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        assert_eq!(
+            jobs.wait(&handle.job, Some(Instant::now())),
+            Some(Ok(json!({"done": true})))
+        );
+    }
+
+    /// Progress comes faster than it is applied: the limit holds, and the
+    /// job goes on. Every report is applied for at least a millisecond, so
+    /// that applying all of them takes far longer than the limit.
+    #[test]
+    fn waiting_keeps_its_limit_while_progress_comes_faster_than_it_is_applied() {
+        let (mut jobs, _wakes, _events) = jobs();
+        let handle = jobs.spawn_collecting(
+            "test.collected",
+            Box::new(|worker: &Worker| {
+                for n in 0..2000 {
+                    worker.progress(json!({"n": n}));
+                }
+                Ok(json!({"done": true}))
+            }),
+        );
+        let number = number(&handle.job).unwrap();
+        jobs.on_progress(
+            number,
+            Box::new(|_| thread::sleep(Duration::from_millis(1))),
+        );
+        let deadline = Instant::now() + Duration::from_millis(100);
+        let waited = jobs.wait(&handle.job, Some(deadline));
+        assert_eq!(waited, Some(Err(timed_out(&handle.job))));
+        assert_eq!(jobs.table.state(number), Some(State::Running));
     }
 
     #[test]

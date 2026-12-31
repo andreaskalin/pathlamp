@@ -158,7 +158,7 @@ proptest! {
             if !on {
                 prop_assert!(got.get("col").is_none_or(Value::is_null), "{} after {:?}", got, op);
                 prop_assert!(got.get("offset").is_none_or(Value::is_null));
-                prop_assert_eq!(lit, vec![], "nothing is drawn with the column off after {:?}", op);
+                prop_assert!(only_the_cursor_line(&mut view, width, height), "after {:?}", op);
                 continue;
             }
             let line = field(&got, "line");

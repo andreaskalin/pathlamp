@@ -134,6 +134,7 @@ fn shift_tab_selects_backwards() {
     }
 }
 
+/// Scrolled by the wheel, which leaves the choice.
 #[test]
 fn a_link_still_on_the_screen_after_a_scroll_is_followed() {
     let (mut view, _tmp) = less(THREE);
@@ -141,7 +142,7 @@ fn a_link_still_on_the_screen_after_a_scroll_is_followed() {
         key(&mut view, "tab tab"),
         ["view.goto direction=next target=link"; 2]
     );
-    scroll_to_top(&mut view, 1);
+    wheel_to_top(&mut view, 1);
     assert!(
         body(&mut view).contains('b'),
         "premise: still on the screen"
@@ -150,14 +151,25 @@ fn a_link_still_on_the_screen_after_a_scroll_is_followed() {
 }
 
 #[test]
-fn with_the_link_scrolled_off_enter_is_a_line_down_until_it_is_back() {
-    let (mut view, _tmp) = less(AT_THE_TOP);
-    key(&mut view, "tab space");
-    assert!(!body(&mut view).contains('a'), "premise: off the screen");
-    let before = row(&mut view);
+fn a_scroll_by_a_key_ends_the_choice_of_a_link_still_on_the_screen() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab tab j");
+    assert!(
+        body(&mut view).contains('b'),
+        "premise: still on the screen"
+    );
     goes_down(&mut view, "enter");
-    assert_eq!(row(&mut view), before + 1);
-    key(&mut view, "home");
+}
+
+/// Off the screen there is nothing to follow; the wheel brings it back.
+#[test]
+fn with_the_link_scrolled_off_by_the_wheel_it_is_followed_when_back() {
+    let (mut view, _tmp) = less(AT_THE_TOP);
+    key(&mut view, "tab");
+    wheel_to_top(&mut view, 6);
+    assert!(!body(&mut view).contains('a'), "premise: off the screen");
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["context"], "document");
+    wheel_to_top(&mut view, 0);
     assert!(body(&mut view).contains('a'), "premise: back");
     follows(&mut view, "enter", "a.md");
 }
@@ -165,7 +177,7 @@ fn with_the_link_scrolled_off_enter_is_a_line_down_until_it_is_back() {
 /// The same with all the keys of one request, between which nothing but
 /// the view moves.
 #[test]
-fn the_keys_of_one_request_see_the_link_leave_and_return() {
+fn the_keys_of_one_request_see_the_choice_end() {
     let (mut view, _tmp) = less(AT_THE_TOP);
     assert_eq!(
         key(&mut view, "tab space enter home enter"),
@@ -174,10 +186,10 @@ fn the_keys_of_one_request_see_the_link_leave_and_return() {
             "view.scroll unit=page",
             LINE_DOWN,
             "view.goto target=top",
-            FOLLOW,
+            LINE_DOWN,
         ]
     );
-    assert_eq!(current(&mut view), "a.md");
+    assert_eq!(current(&mut view), "start.md");
 }
 
 /// The link's row is the one just above the screen.
@@ -185,11 +197,9 @@ fn the_keys_of_one_request_see_the_link_leave_and_return() {
 fn a_link_one_row_above_the_screen_is_not_followed() {
     let (mut view, _tmp) = less(AT_THE_TOP);
     key(&mut view, "tab");
-    scroll_to_top(&mut view, 1);
-    let before = row(&mut view);
-    goes_down(&mut view, "enter");
-    assert_eq!(row(&mut view), before + 1);
-    key(&mut view, "home");
+    wheel_to_top(&mut view, 1);
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["context"], "document");
+    wheel_to_top(&mut view, 0);
     follows(&mut view, "enter", "a.md");
 }
 
@@ -199,16 +209,13 @@ fn a_link_one_row_below_the_screen_is_not_followed_until_it_is_back() {
     let (mut view, _tmp) = less("p1\n\np2\n\np3\n\np4\n\n[a](a.md)\n\np5\n\np6\n");
     scroll_to_top(&mut view, 3);
     key(&mut view, "tab");
-    for _ in 0..40 {
-        if top(&mut view) == 2 {
-            break;
-        }
-        key(&mut view, "y");
-    }
-    assert_eq!(top(&mut view), 2, "premise: the link's row is 8");
-    assert!(!body(&mut view).contains('a'), "premise: below");
-    goes_down(&mut view, "enter");
-    scroll_to_top(&mut view, 3);
+    wheel_to_top(&mut view, 2);
+    assert!(
+        !body(&mut view).contains('a'),
+        "premise: below, its row is 8"
+    );
+    assert_eq!(ok(&mut view, "pane.list", json!({}))["context"], "document");
+    wheel_to_top(&mut view, 3);
     assert!(body(&mut view).contains('a'), "premise: back");
     follows(&mut view, "enter", "a.md");
 }
@@ -221,7 +228,7 @@ const WRAPPED: &str = "[first one two three four five six seven eight nine ten \
 fn a_wrapped_link_of_which_the_last_rows_are_on_the_screen_is_followed() {
     let (mut view, _tmp) = less(&format!("{WRAPPED}\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n"));
     key(&mut view, "tab");
-    scroll_to_top(&mut view, 1);
+    wheel_to_top(&mut view, 1);
     let shown = body(&mut view);
     assert!(
         !shown.contains("first") && shown.contains("last"),
@@ -286,7 +293,9 @@ fn a_terminals_tab_and_enter_select_and_follow() {
 #[test]
 fn the_cursor_mode_keeps_enter_and_the_link_is_followed_after_it() {
     let (mut view, _tmp) = less(THREE);
-    key(&mut view, "tab esc v");
+    // Entered by the command: `esc v` would end the choice.
+    key(&mut view, "tab");
+    ok(&mut view, "view.column", json!({"enabled": true}));
     let ran = key(&mut view, "enter");
     assert!(ran[0].starts_with("sel.yank target=selection"), "{ran:?}");
     assert_eq!(current(&mut view), "start.md");
@@ -295,13 +304,23 @@ fn the_cursor_mode_keeps_enter_and_the_link_is_followed_after_it() {
 }
 
 #[test]
-fn with_a_selection_enter_is_a_line_down_and_the_link_is_followed_after_it() {
+fn a_selection_made_and_ended_by_command_leaves_the_choice() {
+    let (mut view, _tmp) = less(THREE);
+    key(&mut view, "tab");
+    select_text(&mut view, 7);
+    ok(&mut view, "sel.clear", json!({}));
+    follows(&mut view, "enter", "a.md");
+}
+
+/// The line down moves on.
+#[test]
+fn the_line_down_of_enter_with_a_selection_ends_the_choice() {
     let (mut view, _tmp) = less(THREE);
     key(&mut view, "tab");
     select_text(&mut view, 7);
     goes_down(&mut view, "enter");
     ok(&mut view, "sel.clear", json!({}));
-    follows(&mut view, "enter", "a.md");
+    goes_down(&mut view, "enter");
 }
 
 #[test]

@@ -173,7 +173,8 @@ fn a_click_leads_there_in_any_container() {
     }
 }
 
-/// The status line and the focus are then as where the image is text.
+/// The status line is then as where the image is text, and as there no link
+/// is chosen: the click moved the cursor.
 #[test]
 fn a_click_on_an_image_without_a_link_does_what_one_on_its_text_does() {
     let text = "![a](green.png)\n";
@@ -186,11 +187,12 @@ fn a_click_on_an_image_without_a_link_does_what_one_on_its_text_does() {
         let after = status(&mut v.view);
         // Before it is the directory, which no other viewer has, cut to fit.
         let from_the_name = after[after.find("doc.md").unwrap()..].to_owned();
-        // The click gives it the focus.
-        (from_the_name, follow(&mut v.view))
+        let refused = dispatch(&mut v.view, "view.follow", json!({}));
+        (from_the_name, refused.expect_err("no link is chosen"))
     };
     let right = said(&mut plain, (col, row));
-    assert_eq!(right.1["kind"], "image", "the premise: {right:?}");
+    assert!(right.0.contains("image"), "the premise: {right:?}");
+    assert_eq!(right.1["data"]["kind"], "view.no_link", "{right:?}");
     assert_eq!(said(&mut v, cell), right);
 }
 

@@ -1320,4 +1320,24 @@ mod tests {
         let stderr = String::from_utf8_lossy(&child.stderr);
         assert!(stderr.contains("panics beside the lock"), "{child:?}");
     }
+
+    /// The end of the process lets a terminal that is being given back once
+    /// more be written whole, but does not wait for ever for one that takes
+    /// nothing.
+    #[test]
+    fn the_end_waits_a_while_and_not_for_ever_for_a_giving_back_under_way() {
+        let held = forced();
+        let (says, said) = mpsc::channel();
+        thread::spawn(move || {
+            let start = Instant::now();
+            let got = no_more_restoring().is_some();
+            let _ = says.send((got, start.elapsed()));
+        });
+        let (got, waited) = said
+            .recv_timeout(Duration::from_secs(20))
+            .expect("it waits for ever");
+        drop(held);
+        assert!(!got);
+        assert!(waited >= FORCED_PATIENCE, "only {waited:?}");
+    }
 }

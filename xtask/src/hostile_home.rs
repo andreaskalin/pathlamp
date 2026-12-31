@@ -116,11 +116,9 @@ pub fn leave_the_pane(command: &mut Command) {
     }
 }
 
-/// Runs `command` in the hostile home, and in no pane. The
-/// scratch directories are made fresh for each call.
-pub fn apply(command: &mut Command) {
-    leave_the_pane(command);
-    // Cargo and rustup find their directories from HOME: keep the real ones.
+/// Keeps cargo's and rustup's directories for a `command` that gets
+/// another HOME: both find them from it.
+pub fn keep_the_toolchain(command: &mut Command) {
     for (name, dir) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         if std::env::var_os(name).is_none()
             && let Some(real) = std::env::var_os("HOME")
@@ -128,6 +126,13 @@ pub fn apply(command: &mut Command) {
             command.env(name, Path::new(&real).join(dir));
         }
     }
+}
+
+/// Runs `command` in the hostile home, and in no pane. The
+/// scratch directories are made fresh for each call.
+pub fn apply(command: &mut Command) {
+    leave_the_pane(command);
+    keep_the_toolchain(command);
     // Container tools keep their storage under XDG_DATA_HOME: the real one.
     if std::env::var_os("XDG_DATA_HOME").is_none()
         && let Some(real) = std::env::var_os("HOME")

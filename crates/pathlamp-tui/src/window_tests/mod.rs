@@ -67,6 +67,7 @@ mod column;
 mod drawings;
 mod first_frame;
 mod jumps;
+mod link_choice;
 mod links;
 mod long_blocks;
 mod long_lines;

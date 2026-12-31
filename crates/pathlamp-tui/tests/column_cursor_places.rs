@@ -108,7 +108,8 @@ fn a_column_that_went_off_leaves_the_document_rows_and_the_cursor_as_they_were()
     };
     let (mut plain, _tmp) = selecting(DOC, "doc.md", 40, 24);
     let baseline = look(&mut plain);
-    assert_eq!(baseline.2, vec![], "no cell is reversed");
+    // The moves end on an empty line, whose cursor line is one reversed cell.
+    assert_eq!(baseline.2, vec![(1, 10)]);
 
     let (mut used, _tmp) = selecting(DOC, "doc.md", 40, 24);
     place(&mut used, 3, 2);

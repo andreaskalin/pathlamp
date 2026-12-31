@@ -1817,6 +1817,10 @@ impl ViewState {
         &self.dir
     }
 
+    pub(crate) fn dir_mut(&mut self) -> &mut DocView {
+        &mut self.dir
+    }
+
     /// Whether the document area shows the help document: its keys
     /// resolve in the `help` context while it has focus (P43), which
     /// `Panes::context` decides.
@@ -3520,6 +3524,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         crate::hints::draw(&mut screen.buffer, row, &hints, hint_style);
     }
     let buffer = &mut screen.buffer;
+    crate::cursor::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::column::paint(view, buffer, left, size.height.saturating_sub(1));

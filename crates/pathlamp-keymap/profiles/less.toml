@@ -13,8 +13,9 @@
 # `esc f` opens the file finder, `esc t` the heading finder, `esc /`
 # searches the project and `esc n` and `esc p` step to its next and
 # previous result (less's own `ESC-n` searches across files); they are
-# the only esc-prefixed sequences, and a lone `esc` does nothing in the
-# document. With a selection (`select`, below) `y` copies it and `esc`
+# the only esc-prefixed sequences. A lone `esc` ends the choice of a
+# link, at once, and a key after it that goes on with none of them is
+# itself. With a selection (`select`, below) `y` copies it and `esc`
 # ends it, and that is all: the key after it is itself, and the
 # sequences are reached once there is no selection (`esc esc u`).
 # `&` asks for a pattern and shows only the lines that match it.
@@ -24,6 +25,10 @@
 # `S`, which less does not have, sends the selection to another pane.
 # `ctrl-z` has no bare key: the command prompt (`:`) is its unmodified
 # path. Quit (`q`) and `f1` for help come from the base layer.
+
+# New since 0.2.2 (base.toml says what the list does): the send key, the
+# editor and the link keys, and copying a selection.
+give_way = { document = ["S", "v", "tab", "shift-tab"], select = ["y"] }
 
 document = [
     ["enter", "view.scroll unit=line"],
@@ -60,6 +65,7 @@ document = [
     ["S", "view.send"],
     ["m <char>", "mark.set name={char}"],
     ["' <char>", "mark.jump name={char}"],
+    ["esc", "view.clear_link"],
     ["esc u", "search.clear"],
     ["esc v", "view.column enabled=true"],
     ["esc /", "prompt.open kind=project"],

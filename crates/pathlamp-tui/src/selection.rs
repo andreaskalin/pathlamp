@@ -65,7 +65,9 @@
 //! * **Blank rows are marked.** A blank row ([`DocView::empty_row`])
 //!   from the first to the last row of a selection, the rows of its
 //!   ends and of the cursor included for one made in the mode, shows
-//!   one marked cell, where the cursor's would be ([`paint`]).
+//!   one marked cell, where the cursor's would be ([`paint`]). So does
+//!   the row of an empty line that the range takes
+//!   ([`DocView::empty_line`]).
 //! * **`sel.set`** takes a range directly and snaps it outward to
 //!   cluster boundaries; `sel.get` returns the snapped range.
 //! * **It ends** with `sel.clear`, and when the area shows another
@@ -1476,7 +1478,7 @@ pub(crate) const LINK: &str = "link";
 /// ([`crate::link::follows_on_screen`]), but in the help.
 fn wanted(view: &ViewState) -> &'static [&'static str] {
     let record = view.area().record && !view.help_focused();
-    let select = view.area().selection.is_some() && !view.help_focused();
+    let select = view.area().selection.is_some();
     if view.panes.focused_context().is_some() {
         &[]
     } else if view.area().in_cursor_mode() {
@@ -1612,11 +1614,13 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let selection = area.selection.as_ref().expect("selected found a selection");
     let rows_of = area.selected_rows(selection, &range);
     // A blank row inside the selection shows one marked cell, where the
-    // cursor's is on an empty line.
+    // cursor's is on an empty line, and so does an empty line it takes: at
+    // an end of it, no character puts the line's row inside.
     let lines = area.top..area.layout.lines.len();
     for index in lines.take(usize::from(rows)) {
         let inside = rows_of.is_some_and(|(low, high)| (low..=high).contains(&index));
-        if inside
+        let taken = || area.empty_line(index).is_some_and(|at| range.contains(&at));
+        if (inside || taken())
             && area.empty_row(index)
             && let Some(cell) = area.empty_cell(buffer, left, rows, index)
         {

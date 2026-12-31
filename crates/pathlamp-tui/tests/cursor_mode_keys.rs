@@ -150,10 +150,13 @@ fn v_turns_the_column_on_in_vi_and_emacs_and_esc_v_in_less() {
 
         let fed = ok(&mut view, "keys.feed", json!({ "keys": entry }));
 
-        let dispatched = &fed["dispatched"];
-        assert_eq!(dispatched.as_array().unwrap().len(), 1, "{name}: {fed}");
-        assert_eq!(dispatched[0]["command"], "view.column enabled=true");
-        assert_eq!(dispatched[0]["result"]["enabled"], true, "{name}");
+        // In less the lone `esc` has run too, before the sequence.
+        let dispatched = fed["dispatched"].as_array().unwrap();
+        let before = usize::from(name == "less");
+        assert_eq!(dispatched.len(), before + 1, "{name}: {fed}");
+        let entered = &dispatched[before];
+        assert_eq!(entered["command"], "view.column enabled=true");
+        assert_eq!(entered["result"]["enabled"], true, "{name}");
         assert_eq!(here(&mut view), (1, 1), "{name}");
     }
 }

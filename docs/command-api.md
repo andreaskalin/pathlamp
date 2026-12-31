@@ -63,7 +63,9 @@ them.
   each sees what the one before it left, the view's part included.
   One thing differs in a batch array: nothing is waited for between its
   commands, so `doc.open` of a large file that a job parses is answered at
-  once, with `complete` false and `job`.
+  once, with `complete` false and `job`. A `job.wait` for a running job is
+  1004 in an array on a socket; in `pathlamp run --batch`, which serves
+  nobody else, it waits, in an array too.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
 - **A request line is at most 1 MiB** (1 048 576 bytes, the line

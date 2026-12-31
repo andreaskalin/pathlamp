@@ -11,6 +11,21 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **A key sequence of the reader's own does nothing in a prompt or among the hints.** With `"g b"` under `[keys.prompt]`,
+  `: g b` types `b`: the contexts of the prompt, the hints and a question are taken off and put back after every key, and
+  the keys typed so far go with them (`crates/pathlamp-tui/src/front_end.rs`). Single keys work. By reading and in test
+  programs; older. Found 2026-12-31 by moving-on-ends-the-choice-of-a-link.
+* **`S` sends though the key file has a sequence `S a`, when that was not loaded.** A row with an unknown command is
+  skipped, and a file that does not parse gives no keys at all; pathlamp says so, but `S` is then the shipped key and
+  sends the selection to the paired pane. To see it: `"S a" = "no.such"`, a selection, a paired pane, `S`. Suggested: a
+  skipped row still holds its first key, and a reload that does not parse keeps the keys from before. Found 2026-12-31 by
+  the review of own-sequence-before-a-shipped-key.
+* **In rendered markdown an empty line at an end of a mouse selection is copied but not marked.** `# T`, an empty line,
+  `para one`: a drag from the empty row to the paragraph copies `"\npara one"`. The cursor mode marks it. Older; found
+  2026-12-31 by the review of empty-entry-seen-in-a-selection (`empty_line` in `crates/pathlamp-tui/src/column.rs`).
+* **A reload that puts markup where the cursor's character was leaves the cursor and the session a character apart.** In
+  `a.md` with `p0\n\nsee xx here\n`, turn the cursor mode on, go to the first `x`, and write `see **xx** here` in the
+  file: the cursor shows the space before, the session the first `*`. Found 2026-12-31 by heading-letter-over-reload.
 * **`t` in a directory outside a repository makes an index of another directory:** of the one pathlamp was started in, not
   of the one shown. Seen in a test program, not tried in the viewer. Found 2026-12-31 by the review of the chosen link.
 * **A blank line has two line numbers in a markdown file that draws nothing.** In `doc.md` with `\n\n[l]: x.md\n\n` (a link
