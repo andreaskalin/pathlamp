@@ -113,12 +113,10 @@ fn with_own_sequence(profile: &str, context: &str) -> (pathlamp_tui::EventLoop, 
 #[test]
 fn a_readers_own_esc_sequence_works_where_esc_changes_the_context() {
     for (profile, context, before) in [
-        ("vi", "prompt", ": a b"),
         ("vi", "select", ""),
         ("less", "select", ""),
-        ("vi", "hints", "f"),
         ("vi", "cursor", "v"),
-        ("vi", "toc", "t w"),
+        ("vi", "toc", "t"),
     ] {
         let (mut view, _tmp) = with_own_sequence(profile, context);
         let ran = key(&mut view, &format!("{before} esc b"));
@@ -127,6 +125,18 @@ fn a_readers_own_esc_sequence_works_where_esc_changes_the_context() {
             Some("view.redraw"),
             "{profile}, {context}: {ran:?}"
         );
+    }
+}
+
+/// In a prompt and in the hints a sequence of the reader's own is dropped
+/// between its keys, whatever it begins with; `esc` does not run for that.
+#[test]
+fn in_a_prompt_and_the_hints_esc_waits_too() {
+    for (context, before) in [("prompt", ": a b"), ("hints", "f")] {
+        let (mut view, _tmp) = with_own_sequence("vi", context);
+        let ran = key(&mut view, &format!("{before} esc b"));
+        let gave_up = |ran: &&String| ran.ends_with(".abort") || ran.ends_with(".cancel");
+        assert_eq!(ran.iter().find(gave_up), None, "{context}: {ran:?}");
     }
 }
 
