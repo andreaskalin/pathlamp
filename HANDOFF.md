@@ -46,7 +46,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session is told before a full `ci` or a stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 5
-  (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
+  (after 0.2.0; new findings go to 0.7, P138) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
   * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `main` with the two before; `macos-arm64` had no machine. Next: look at the first run of 12928ff45.
@@ -55,12 +55,10 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
 * **In work:** send-takes-whole-lines (P130; `rel5-whole-lines`, in `../pathlamp-wt/hash-paths`): built, with my two changes (the record view takes values, a triple click is a line). Reviewed; **next:** the five mends at the end of the story (agent, test-first), `git merge main`, the contract texts for `sel.get` (`taken?`), `sel.yank`, `user.send` and `sel.start` into `docs/command-signatures.md` (in the story), the red checks (4 now), `ci --affected`, merge, a demo, a release build. Then click-ends-a-selection (split roles; what zellij and tmux send is in the story).
   The 0.4 session runs its stress on 12-31 from 12:00 UTC: no `ci` or `red` here then, and one builder on cores 1-7 and 10-15.
-* **Twelve stories of release 5 outside the viewer are the 0.4 session's** (12-31, Andreas wants 0.3 first): ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them, opened-files-more-forms, batch-waits-for-a-job, git-in-a-name-not-utf8, diff-of-a-renamed-file-only, search-matches-limit, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, scripts-keep-to-themselves, document-in-a-directory-made-again.
-* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection, moving-on-ends-the-choice-of-a-link (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
-  back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
-  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
-  page-down-in-a-large-markdown, exchange-in-scrolled-markdown.
+* **Ten stories of release 5 outside the viewer are the 0.4 session's** (12-31, Andreas wants 0.3 first): ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them, batch-waits-for-a-job, git-in-a-name-not-utf8, diff-of-a-renamed-file-only, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, scripts-keep-to-themselves, document-in-a-directory-made-again.
+* **Ready to do, release 5:** moving-on-ends-the-choice-of-a-link (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, highlights-stay-when-a-stream-grows, heading-letter-over-reload, requests-never-hold-the-viewer, rows-share-their-prefixes; term 6: no-contact-through-links, lifecycle-half-entered.
 * **Moved to 0.7** (P136, 12-31; not to be started): release 4 whole, record-view-scroll, prompt-over-a-record, switch-keeps-the-screen, filter-key-in-vi, code-spans-after-an-open-one (waits for comrak 1.5.0), windows-file-links, putty-recognised. What is open when 0.3 is published goes there too, not to 0.4.
+  17 more on 12-31 (P138): they are in release 6 and term 7. **A new finding goes there too**, unless it is a security fault, loses data, crashes, freezes the viewer in normal use, or breaks what worked in 0.2.2.
 * **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
@@ -114,5 +112,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P138). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P139). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

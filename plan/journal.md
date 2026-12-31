@@ -12,6 +12,8 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-31, afternoon. 0.3 stops growing (P138).** Asked for the date of 0.3, the count showed that more was found than done in three days. 17 open stories (44 points) moved to 0.7, and new findings go there but for grave ones. No code.
+
 **2026-12-31. A version 0.7 for what 0.3 need not wait for (P136).** Andreas asked what was left for 0.3. Installing without cargo, PuTTY and six other stories moved to 0.7, and three from the backlog came with them; 0.4 keeps its scope. Plugins and web are phase 10 now. No code.
 
 **2026-12-30, morning. A large file no longer holds the viewer.** The four open points of the large file's review are settled, and large-file-parsed-beside-the-loop and large-file-answers-a-script are merged. The memory of ten files at once was mostly the documents themselves; the
