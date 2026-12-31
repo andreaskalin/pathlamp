@@ -202,7 +202,13 @@ pub fn run(
     debug_picture(&mut event_loop);
     #[cfg(debug_assertions)]
     debug_failing_enter();
-    lifecycle::enter()?;
+    if let Err(error) = lifecycle::enter() {
+        // What was taken before it failed. The loop first, as above.
+        let _ = lifecycle::leave();
+        drop(event_loop);
+        drop(bound);
+        return Err(error);
+    }
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
     query::settle();
