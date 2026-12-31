@@ -38,3 +38,11 @@ so that a change to the terminal's handling cannot break it unseen.
 * Equivalent: `clipboard.rs` 104 (the shifted bytes never share a bit); `pictures.rs` 311, `frames` (it only orders what is held, and after `recover` nothing is).
 * Caught by a test that was there: `clipboard.rs` 163, three changes (`pathlamp --test clip`), and 137 (`truncating_never_cuts_a_character_in_two` hangs); `hyperlink.rs` 212 and 216 (`hyperlink_target`, `hyperlink_windows` hang); `pictures.rs` 30, three changes, and 312 (`the_bytes_are_those_of_the_plain_engine`), 310 (`after_a_write_that_failed_the_next_turn_sends_the_picture_anew`); `frame.rs` 253 (six tests of `picture_output::ends`).
 * Tested now: `caps.rs` 634 (`a_value_that_is_no_number_is_ignored`, with a "0"), 721 to 723 (`the_console_class_and_dumb_say_no_to_the_xterm_trio_from_the_environment`); `pictures.rs` 118 (`a_picture_is_shown_for_debugging_by_its_size_and_not_its_bytes`), 189 twice (`pictures_that_just_fill_the_store_are_both_kept`), 335 (`a_command_longer_than_a_turn_is_written_in_one`); `panics.rs` 40 (`a_backtrace_is_in_the_message_only_when_it_is_asked_for`).
+
+**`input/mod.rs`** (20 of the first run; 2026-12-31; no fault of pathlamp):
+
+* Equivalent: 176, the guard with false, on Unix (the signal is never unsupported there; on Windows the tests of `console_input` should catch it, not run); 351, the guard with false (a read that follows a wait which said that there is something is not interrupted).
+* Caught by a test that was there: 290, twice (`pause_waits_for_a_running_reader_to_acknowledge_and_not_for_one_that_is_not_running`); 297, 298 and 401 (the change itself hangs `pause`, and the three unit tests of it).
+* Tested now: 123 and 361 (`keys_are_dropped_while_that_is_asked_for_and_not_after`); 176, the guard with true and `!=` (`a_reader_that_cannot_listen_for_resizes_is_an_error`, Linux only); 251 (`a_reader_waits_without_limit_for_a_key_and_a_while_for_the_rest_of_one`); 337, three changes (`a_wait_that_a_signal_breaks_off_is_begun_again`, `a_wait_that_fails_is_told_and_not_tried_for_ever`, Linux only); 379 twice, 384 and 386 (`quiesce_waits_until_the_terminal_has_been_quiet_for_a_moment`); 417 (`what_was_typed_and_not_read_is_thrown_away`).
+
+With this the 51 of the first six parts are settled. Left: the 8 parts, and the run over what changed since.
