@@ -140,3 +140,47 @@ fn guard_without_a_selection_the_copy_key_is_the_helps_own() {
     assert_eq!(top(&mut view), before - 1);
     assert!(copied().is_empty());
 }
+
+/// `select` over the help falls through to the help: else `q` would close
+/// the viewer, and `h` and `g ?` would open the help once more.
+#[test]
+fn with_a_selection_q_h_and_g_question_mark_are_the_helps_still() {
+    for profile in PROFILES {
+        for leave in ["q", "h", "g ?"] {
+            let (mut plain, _tmp) = helped(profile);
+            let without = ran(&mut plain, leave);
+            let stays = in_help(&mut plain);
+
+            let (mut view, _tmp) = helped(profile);
+            let word = drag_word(&mut view);
+            key(&mut view, "y");
+            assert_eq!(copied(), [word], "{profile}: the selection's keys");
+            let (mut view, _tmp) = helped(profile);
+            drag_word(&mut view);
+            let with = ran(&mut view, leave);
+
+            assert_eq!(with, without, "{profile} {leave}");
+            assert!(!with.contains(&"session.close".to_owned()), "{profile}");
+            assert_eq!(in_help(&mut view), stays, "{profile} {leave}");
+        }
+    }
+}
+
+/// The wheel leaves the selection where it is, as in a document.
+#[test]
+fn a_selection_in_the_help_is_copied_after_the_wheel_scrolled_from_it() {
+    for (profile, copy) in COPY_KEYS {
+        let (mut view, _tmp) = helped(profile);
+        let word = drag_word(&mut view);
+        for _ in 0..3 {
+            wheel(&mut view, true, 1, 3);
+        }
+        assert_eq!(selected(&mut view).as_deref(), Some(word.as_str()));
+
+        key(&mut view, copy);
+
+        assert_eq!(copied(), [word], "{profile} {copy}");
+        assert!(in_help(&mut view), "{profile} {copy}");
+        assert_eq!(selected(&mut view), None, "{profile} {copy}");
+    }
+}

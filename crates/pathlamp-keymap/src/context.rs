@@ -353,6 +353,21 @@ mod tests {
     }
 
     #[test]
+    fn select_right_above_help_falls_through_to_help_then_document() {
+        let mut stack = ContextStack::new();
+        stack.push(Context::Help);
+        stack.push(Context::Select);
+        assert_eq!(
+            stack.chain(),
+            [Context::Select, Context::Help, Context::Document]
+        );
+        let mut stack = ContextStack::new();
+        stack.push(Context::Help);
+        stack.push(Context::Cursor);
+        assert_eq!(stack.chain(), [Context::Cursor, Context::Document]);
+    }
+
+    #[test]
     fn cursor_falls_through_to_document() {
         let cursor: Context = "cursor".parse().expect("`cursor` is a key context");
         assert_eq!(cursor.name(), "cursor");
