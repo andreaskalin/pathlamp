@@ -99,7 +99,7 @@ All tracks are fully broken out to story files.
   project search with scopes, fuzzy finding. 3 milestones, 63 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
   clipboard, hyperlinks, mouse, old terminals, other platforms, and the
-  pseudo-terminal test harness. 7 milestones, 200 pts.
+  pseudo-terminal test harness. 7 milestones, 208 pts.
 * [**Keys**](keys/README.md) — key model, contexts, stacked profiles
   (vi, emacs, less), user key maps, and the lint that keeps defaults
   safe inside a multiplexer. 5 milestones, 103 pts.
