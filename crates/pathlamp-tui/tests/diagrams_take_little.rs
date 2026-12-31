@@ -1,5 +1,7 @@
-//! The viewer's keys and its socket with diagrams drawn (release 5,
-//! diagrams-take-little-memory). These guards pass before the story.
+//! A small file of diagrams does not take gigabytes in the viewer (release 5,
+//! diagrams-take-little-memory). The memory is counted in the bytes allocated
+//! and not freed, on all threads; the process has what its allocator keeps
+//! besides.
 
 mod draw_common;
 
@@ -7,11 +9,15 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use draw_common::*;
+use pathlamp_core::Session;
 use pathlamp_tui::{Event, EventLoop};
 use serde_json::{Value, json};
 
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
 /// All that was ever allocated.
 static TAKEN: AtomicUsize = AtomicUsize::new(0);
 
@@ -21,12 +27,15 @@ struct Counting;
 // counting beside it touches no allocated memory.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let now = LIVE.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
+        PEAK.fetch_max(now, Ordering::Relaxed);
         TAKEN.fetch_add(layout.size(), Ordering::Relaxed);
         // SAFETY: as the caller of this function promises.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
         // SAFETY: as the caller of this function promises.
         unsafe { System.dealloc(ptr, layout) }
     }
@@ -41,6 +50,13 @@ fn counting() -> MutexGuard<'static, ()> {
     COUNTING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What a viewer of such a file may hold at once.
+const BOUND: usize = 300_000_000;
+
+/// Past this no more is drawn, so that a viewer with no bound does not take
+/// the machine's memory in a test.
+const STOP: usize = 700_000_000;
+
 /// The diagram of the finding, 11 kB: 50 participants, 900 messages. Another
 /// `n` is another diagram.
 fn large(n: usize) -> String {
@@ -54,6 +70,72 @@ fn large(n: usize) -> String {
 
 fn file_of(count: usize) -> String {
     (0..count).map(|n| fenced(&large(n)) + "\n").collect()
+}
+
+/// Turns until no drawing is under way, however long that takes a loaded
+/// machine within a quarter of an hour.
+fn drawn_all(view: &mut EventLoop) {
+    let started = Instant::now();
+    let (mut quiet, mut before) = (0, 0);
+    while quiet < 2 {
+        let late = started.elapsed() > Duration::from_secs(900);
+        assert!(!late, "a drawing never ended");
+        let jobs = ok(view, "job.list", json!({}));
+        let jobs = jobs["jobs"].as_array().unwrap();
+        let last = jobs.last().and_then(|job| job["job"].as_str());
+        let last: usize = last.map_or(0, |job| job[1..].parse().unwrap());
+        let new = std::mem::replace(&mut before, last) != last;
+        if new || jobs.iter().any(|job| job["state"] == "running") {
+            quiet = 0;
+            std::thread::yield_now();
+        } else {
+            quiet += 1;
+        }
+    }
+}
+
+/// Opens `count` large diagrams and has all drawn that the viewer draws: the
+/// most bytes held at once over what was held before.
+fn peak_of_viewing(count: usize) -> usize {
+    let text = file_of(count);
+    let before = LIVE.load(Ordering::Relaxed);
+    PEAK.store(before, Ordering::Relaxed);
+    let mut v = viewer(
+        &text,
+        Setup {
+            prepare: Some(Box::new(|_, session: &mut Session| {
+                session.hold_drawing(|| {
+                    let held = LIVE.load(Ordering::Relaxed);
+                    assert!(held < STOP, "{held} bytes held");
+                });
+            })),
+            ..Setup::default()
+        },
+    );
+    drawn_all(&mut v.view);
+    let peak = PEAK.load(Ordering::Relaxed) - before;
+    println!("{count} large diagrams: {peak} bytes at the most");
+    // The first one, on the screen, is drawn and not shown as its source.
+    let shown = body(&mut v.view).join("\n");
+    assert!(shown.contains('┌'), "{shown}");
+    assert!(!shown.contains("participant a0"), "{shown}");
+    peak
+}
+
+#[test]
+fn eight_large_diagrams_are_viewed_within_the_bound() {
+    let _counting = counting();
+    let peak = peak_of_viewing(8);
+    assert!(peak <= BOUND, "{peak} bytes at the most");
+}
+
+/// 95 diagrams, 1 MB.
+#[test]
+fn a_file_of_one_megabyte_of_diagrams_is_viewed_within_the_bound() {
+    let _counting = counting();
+    assert!(file_of(95).len() > 1_000_000, "the premise");
+    let peak = peak_of_viewing(95);
+    assert!(peak <= BOUND, "{peak} bytes at the most");
 }
 
 /// Once all is drawn that is drawn, a key draws nothing anew: it starts no
