@@ -62,6 +62,29 @@ fn my_sequence_waits_for_its_second_key_and_the_first_alone_does_nothing() {
 }
 
 #[test]
+fn a_key_that_0_2_2_bound_runs_by_the_timeout_beside_my_sequence() {
+    let less = "[keys.document]\n\"g s\" = \"config.list\"\n\"& &\" = \"config.list\"\n";
+    let (_dir, mut session, _) = session("less", less);
+    assert_eq!(
+        fed(&mut session, "g", true),
+        ["view.goto target=line value=1"]
+    );
+    assert_eq!(fed(&mut session, "&", true), ["prompt.open kind=lines"]);
+    call(&mut session, "keys.feed", json!({"keys": "esc"}));
+    assert_eq!(fed(&mut session, "g s", false), ["config.list"]);
+    for profile in PROFILES {
+        let (_dir, mut session, _) =
+            self::session(profile, "[keys.document]\n\"j k\" = \"config.list\"\n");
+        assert_eq!(
+            fed(&mut session, "j", true),
+            ["view.scroll unit=line"],
+            "{profile}"
+        );
+        assert_eq!(fed(&mut session, "j k", false), ["config.list"]);
+    }
+}
+
+#[test]
 fn a_sequence_that_config_reload_brings_or_takes_counts_at_once() {
     let (_dir, mut session, file) = session("vi", "");
     fs::write(&file, S_A).unwrap();

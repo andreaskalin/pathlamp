@@ -1,8 +1,10 @@
 //! A key sequence of the reader's own whose first key a shipped profile
-//! binds: the shipped binding of that key alone gives way (release 5,
-//! own-sequence-before-a-shipped-key).
+//! binds: where the profile's `give_way` list names the key, its binding
+//! alone gives way, and else it runs by the key timeout as ever (release
+//! 5, own-sequence-before-a-shipped-key). The lists name the keys that
+//! 0.2.2 did not bind.
 
-use pathlamp_keymap::{Context, Key, Layers, Lookup, base, parse, profile};
+use pathlamp_keymap::{Context, Key, Layers, Lookup, base, lint_text, load, parse, profile};
 
 const PROFILES: [&str; 3] = ["vi", "emacs", "less"];
 
@@ -50,10 +52,26 @@ fn a_sequence_of_my_own_makes_the_shipped_key_alone_give_way() {
 }
 
 #[test]
-fn a_key_of_the_base_layer_gives_way_too() {
+fn a_key_that_0_2_2_bound_runs_by_the_timeout_as_it_did() {
+    let less = layers(
+        "less",
+        &[(Context::Document, "g s"), (Context::Document, "& &")],
+    );
+    assert_eq!(
+        is(&less, Context::Document, "g"),
+        "both view.goto target=line value=1"
+    );
+    assert_eq!(
+        is(&less, Context::Document, "&"),
+        "both prompt.open kind=lines"
+    );
     for name in PROFILES {
-        let layers = layers(name, &[(Context::Document, "W w")]);
-        assert_eq!(is(&layers, Context::Document, "W"), "prefix", "{name}");
+        let layers = layers(name, &[(Context::Document, "j k")]);
+        assert_eq!(
+            is(&layers, Context::Document, "j"),
+            "both view.scroll unit=line",
+            "{name}"
+        );
     }
 }
 
@@ -70,16 +88,6 @@ fn a_longer_sequence_makes_its_first_key_give_way() {
 fn a_sequence_on_v_in_less_waits_too() {
     let layers = layers("less", &[(Context::Document, "v x")]);
     assert_eq!(is(&layers, Context::Document, "v"), "prefix");
-}
-
-#[test]
-fn a_sequence_in_an_inner_context_makes_its_own_shipped_key_give_way() {
-    let layers = layers("less", &[(Context::Select, "y y")]);
-    assert_eq!(is(&layers, Context::Select, "y"), "prefix");
-    assert_eq!(
-        is(&layers, Context::Document, "y"),
-        "view.scroll unit=line count=-1"
-    );
 }
 
 #[test]
@@ -148,4 +156,70 @@ fn guard_esc_keeps_its_binding_beside_a_sequence_of_mine() {
             "{name}"
         );
     }
+}
+
+/// What the files of 0.2.2 bound alone, by file and context.
+const KEYS_OF_0_2_2: &str = include_str!("keys_of_0_2_2.toml");
+
+/// A key is in the way of a sequence that worked in 0.2.2 when 0.2.2
+/// bound it neither in that context nor in one it falls through to. So a
+/// key that is bound from now on and is in no `give_way` list fails here.
+/// `esc` gives way nowhere: it runs at once and stays the start.
+#[test]
+fn a_shipped_key_gives_way_just_when_0_2_2_did_not_bind_it() {
+    let old: toml::Table = KEYS_OF_0_2_2.parse().unwrap();
+    let mut wrong = Vec::new();
+    for name in PROFILES {
+        let shipped = layers(name, &[]);
+        for context in Context::ALL {
+            let bound = |context: Context, key: &str| {
+                ["base", name].iter().any(|file| {
+                    old[*file]
+                        .get(context.name())
+                        .and_then(toml::Value::as_str)
+                        .is_some_and(|keys| keys.split(' ').any(|k| k == key))
+                })
+            };
+            for e in shipped.effective(context) {
+                let key = e.notation();
+                if e.context != context || e.keys.len() != 1 || key == "<char>" {
+                    continue;
+                }
+                let was = bound(context, &key)
+                    || context.fallback().is_some_and(|next| bound(next, &key));
+                let own = format!("{key} x");
+                let given = layers(name, &[(context, &own)]);
+                let gives_way = is(&given, context, &key) == "prefix";
+                if gives_way != (!was && key != "esc") {
+                    wrong.push(format!("{name} {context} `{key}`: gives way {gives_way}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What the lint says of the `give_way` list of the profile `text`.
+fn listed_faults(text: &str) -> Vec<String> {
+    lint_text("vi", text)
+        .expect("a profile with a `give_way` list loads")
+        .errors
+        .into_iter()
+        .map(|p| p.problem)
+        .filter(|p| p.contains("give_way"))
+        .collect()
+}
+
+#[test]
+fn a_name_on_a_give_way_list_that_is_not_bound_is_a_lint_error() {
+    assert_eq!(
+        listed_faults("give_way = { document = [\"Z\", \"q\"] }\n"),
+        ["`Z` is in `give_way` but is not bound in `document`"]
+    );
+}
+
+#[test]
+fn a_give_way_list_holds_single_keys() {
+    let error = load("vi", "give_way = { document = [\"g g\"] }\n").unwrap_err();
+    assert!(error.to_string().contains("single keys"), "{error}");
 }
