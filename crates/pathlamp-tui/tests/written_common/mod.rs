@@ -290,12 +290,17 @@ impl Viewer {
     /// last one left.
     pub fn settle(&mut self) {
         let started = Instant::now();
-        let mut quiet = 0;
+        let (mut quiet, mut before) = (0, Vec::new());
         while quiet < 2 {
             assert!(started.elapsed() < GIVE_UP, "a job never ended");
             let jobs = self.ok("job.list", json!({}))["jobs"].clone();
             let running = |job: &Value| job["state"] == "running";
-            if jobs.as_array().unwrap().iter().any(running) {
+            // A job may begin and end within the turns of one look, and what
+            // it leaves is taken later: a look that has a new job is not quiet.
+            let jobs = jobs.as_array().unwrap();
+            let ids: Vec<Value> = jobs.iter().map(|job| job["job"].clone()).collect();
+            let is_new = std::mem::replace(&mut before, ids) != before;
+            if is_new || jobs.iter().any(running) {
                 quiet = 0;
                 std::thread::yield_now();
             } else {
