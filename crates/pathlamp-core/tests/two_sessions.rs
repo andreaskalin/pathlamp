@@ -137,9 +137,7 @@ fn visited(session: &mut Session) -> Vec<String> {
 
 fn search(session: &mut Session, pattern: &str) {
     let handle = call(session, "search.tree", json!({ "pattern": pattern }));
-    let job = handle_job(&handle)
-        .expect("a handle")
-        .to_owned();
+    let job = handle_job(&handle).expect("a handle").to_owned();
     session
         .wait_job(&job, Some(std::time::Duration::from_secs(60)))
         .unwrap();

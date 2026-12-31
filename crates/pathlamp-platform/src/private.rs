@@ -324,5 +324,4 @@ mod tests {
         assert!(made.success());
         assert!(lock(&root.join("pipe.lock"), Duration::ZERO).is_none());
     }
-
 }
