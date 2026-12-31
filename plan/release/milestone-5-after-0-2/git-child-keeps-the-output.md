@@ -30,3 +30,5 @@ so that something it started cannot hold my question.
 **Verified 2026-12-27:** 1 red commit proven (3 tests), and an opus review: 240 git jobs in one viewer, 50 MB of output, ends and stops within the two seconds. git's exit status is asked for last, so the number
 of its group is no other's as long as something may be signalled. When pathlamp ends within the two seconds, a program that ignores the request stays; Windows ends none. On macOS `waitid` with `WNOWAIT` is
 new and has only been compiled: the job `macos` tells. Full `ci` of the five joined (dff70d5a): passed, 13,034 tests.
+
+**On a Mac, 2026-12-31:** the job `macos` passed whole in run 52744429193 (12-30).

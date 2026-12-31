@@ -43,6 +43,8 @@ so that a red job means a new fault.
   * The race of failed-formatting-started-again, in linux-musl and in linux-glibc of the daily run; mended in 5e62344a.
   * `a_slow_terminal_takes_everything_at_its_pace` (`crates/pathlamp-ptytest/tests/harness.rs`, arm64 Mac): nearly all had been read when its 10 s were over; a pause of 5 ms takes longer there. **To do:** a limit of 60 s for this one.
   * `an_answer_that_comes_after_the_index_shows_its_own_list` (`crates/pathlamp-core/tests/sym_calls.rs`, linux-no-tree-sitter): codegraph is held by the test until the index is made, and has 5 s (`TIMEOUT` in `commands/providers/codegraph.rs`); the runner took longer. **To do:** the test sets the limit, by a hook as the jobs have, and so do the others that hold codegraph.
+* **Run 52557251391** (5e62344a, 2026-12-29) and the daily run 52744429193 of the same commit (12-30): every job that got a machine passes in one of the two; `macos-arm64` got none. The first failed in one time limit on the Intel Mac (`document_held_once.rs`), the second once more in
+  `an_answer_that_comes_after_the_index_shows_its_own_list` (linux-no-tree-sitter). Both are mended in what was pushed on 12-30 (12928ff4), whose first run is the daily one of 12-31.
 
 ## Acceptance criteria
 

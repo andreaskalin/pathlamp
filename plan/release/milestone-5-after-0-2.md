@@ -17,14 +17,14 @@ published moves on in the same way.
 
 * [x] [A red check builds the test programs it runs, and no others](milestone-5-after-0-2/red-builds-what-it-runs.md) — 2 pts (2026-12-27, the orchestrators; early: it saves some 50 GB for each check; split roles)
 * [ ] [A record taller than the screen can be scrolled](milestone-5-after-0-2/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
-* [ ] [The hostile tags test holds on a slow CI runner](milestone-5-after-0-2/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
-* [ ] [The long line budgets hold on a slow CI runner](milestone-5-after-0-2/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
+* [x] [The hostile tags test holds on a slow CI runner](milestone-5-after-0-2/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
+* [x] [The long line budgets hold on a slow CI runner](milestone-5-after-0-2/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
 * [ ] [A cursor on the first letter of a heading stays there over a reload](milestone-5-after-0-2/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
 * [ ] [A reload of a very long line that changed does not hold the viewer](milestone-5-after-0-2/long-line-reload-cost.md) — 5 pts (found 2026-12-24 by the second review of typed-place-after-resize; partly older; split roles)
 * [ ] [Escape after several reloads gives the place the view would have](milestone-5-after-0-2/prompt-over-several-reloads.md) — 2 pts (found 2026-12-24 by the second review of typed-place-after-resize; split roles)
 * [ ] [Back goes to the row left also when the file changed above it](milestone-5-after-0-2/back-to-the-row-in-a-changed-file.md) — 3 pts (found 2026-12-24 by the review of resize-keeps-match; partly older; split roles)
 * [ ] [A lower screen scrolls instead of moving the cursor](milestone-5-after-0-2/lower-screen-keeps-cursor.md) — 2 pts (found 2026-12-24 by resize-keeps-match; as vim; split roles)
-* [ ] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
+* [x] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
 * [x] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-5-after-0-2/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles); first criterion done 2026-12-26
 * [ ] [A request that searches does not hold the viewer](milestone-5-after-0-2/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
@@ -125,8 +125,8 @@ published moves on in the same way.
 * [x] [A pipe in a project does not make git wait for ever](milestone-5-after-0-2/git-waits-on-a-pipe.md) — 3 pts (found 2026-12-27 by git-runs-nothing-of-a-project; older; after it; security; split roles)
 * [x] [A program that git leaves behind does not hold the job](milestone-5-after-0-2/git-child-keeps-the-output.md) — 1 pts (found 2026-12-27 by the tests of git-waits-on-a-pipe; older; split roles)
 * [x] [The viewer says why a git command gave nothing](milestone-5-after-0-2/failed-git-job-says-so.md) — 2 pts (found 2026-12-27 by the review of git-waits-on-a-pipe; older; split roles)
-* [ ] [The advice for a dropped copy is right on a Mac over ssh](milestone-5-after-0-2/copy-advice-over-ssh.md) — 1 pts (CI of 12-27: three tests red on a Mac, and wrong advice there)
-* [ ] [The whole suite fits on the disk of a hosted runner](milestone-5-after-0-2/suite-fits-the-runners-disk.md) — 1 pts (CI of 12-27: the Linux jobs ran out of disk; waits for pushing)
+* [x] [The advice for a dropped copy is right on a Mac over ssh](milestone-5-after-0-2/copy-advice-over-ssh.md) — 1 pts (CI of 12-27: three tests red on a Mac, and wrong advice there)
+* [x] [The whole suite fits on the disk of a hosted runner](milestone-5-after-0-2/suite-fits-the-runners-disk.md) — 1 pts (CI of 12-27: the Linux jobs ran out of disk; waits for pushing)
 * [ ] [Git is asked in the directory itself, also when its name is not UTF-8](milestone-5-after-0-2/git-in-a-name-not-utf8.md) — 1 pts (found 2026-12-27 by the same work; older; split roles)
 * [ ] [The diff of a renamed file shows that file only](milestone-5-after-0-2/diff-of-a-renamed-file-only.md) — 2 pts (found 2026-12-27 by the same work; older; split roles)
 * [x] [No markdown text can end pathlamp](milestone-5-after-0-2/parser-panic-ends-nothing.md) — 3 pts (found 2026-12-27 by the random texts of formulas-in-the-model; security; split roles)

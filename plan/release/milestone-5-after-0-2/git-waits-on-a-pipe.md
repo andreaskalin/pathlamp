@@ -68,3 +68,5 @@ so that a file of the project's cannot hold my question, or leave a git behind.
 * **Points:** 3. **Model:** opus.
 
 **Verified 2026-12-27:** 13 red commits proven. The review: some 6,650 random ends, and 1,050 more after the mends: no git was left, and every run that got one signal ended by it. What a user of a Mac gets is linted and tested by CI only, not run yet. Full `ci` of the five joined (10daff0e): passed, 12,811 tests.
+
+**On a Mac, 2026-12-31:** the job `macos` passed whole in run 52744429193 (12-30).

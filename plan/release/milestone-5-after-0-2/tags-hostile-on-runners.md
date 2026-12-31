@@ -24,7 +24,7 @@ so that a slow machine is not a red job.
 
 - [x] What the lookup spends its time on is recorded here, and either the
       lookup is cheaper or the bound says why it is what it is.
-- [ ] The test passes five CI runs in a row in every job.
+- [x] The test passes five CI runs in a row in every job.
 
 ## Execution notes
 
@@ -64,3 +64,5 @@ makes it faster, not different; `xtask red --allow-none`). The existing
 tests, including the property tests of the bounded match, pass.
 
 The criterion "five CI runs in a row" waits for CI.
+
+**Ticked 2026-12-31:** the test passed in every job that ran it, in all runs on GitHub from run 51637303209 (12-24) to 52744429193 (12-30), arm64 Macs among them.

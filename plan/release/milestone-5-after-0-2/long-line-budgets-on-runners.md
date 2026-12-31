@@ -25,7 +25,7 @@ so that a slow machine is not a red job.
 
 - [x] What the two turns spend their time on is recorded here, and
       either the turn is cheaper or the bound says why it is what it is.
-- [ ] Both tests pass five CI runs in a row in every job.
+- [x] Both tests pass five CI runs in a row in every job.
 
 ## Execution notes
 
@@ -174,3 +174,5 @@ took 99 to 239 ms there, 31 ms here.
 | `view.format` | 5.3 | 1.5 and 2.0 | 7, now 10 |
 
 The debug bound of `format_budget.rs` went from 7 to 10 for the third row; the fault is 19.
+
+**Ticked 2026-12-31:** both tests passed in every job that ran them, in all runs on GitHub from 12-25 to 12-30 (run 51777784112 to 52744429193), arm64 Macs among them.
