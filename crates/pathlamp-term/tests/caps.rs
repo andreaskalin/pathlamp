@@ -202,6 +202,16 @@ fn the_console_class_and_dumb_say_no_to_osc_52_and_osc_8_from_the_environment() 
 }
 
 #[test]
+fn the_console_class_and_dumb_say_no_to_the_xterm_trio_from_the_environment() {
+    for term in ["linux", "ansi", "vt100", "vt220", "dumb"] {
+        let r = report(&[("TERM", term)]);
+        assert_eq!(r.sources.mouse, Source::Env, "{term}");
+        assert_eq!(r.sources.alternate_screen, Source::Env, "{term}");
+        assert_eq!(r.sources.bracketed_paste, Source::Env, "{term}");
+    }
+}
+
+#[test]
 fn nothing_is_assumed_without_term() {
     let r = report(&[]);
     let c = r.caps;
