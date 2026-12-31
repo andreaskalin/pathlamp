@@ -49,7 +49,7 @@ so that a red job means a new fault.
 ## Acceptance criteria
 
 - [ ] Each failure above has its cause written here, and a mend or a reason.
-- [ ] A run on GitHub of `main` with every job green.
+- [ ] A run on GitHub of `main` in which every job that a publish needs is green. An arm64 Mac is not waited for (P112).
 
 ## Execution notes
 
