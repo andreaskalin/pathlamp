@@ -464,3 +464,20 @@ proptest! {
         }
     }
 }
+
+/// A drag scrolls nothing, past the edge of the document as anywhere, and
+/// stretches what it selects, also after the wheel.
+#[test]
+fn a_drag_past_the_edge_stretches_the_selection() {
+    let (mut view, _dir) = viewer();
+    by_drag(&mut view);
+    ticks(&mut view, true, 40);
+    let from = cell_of(&mut view, "043", 0);
+
+    drag(&mut view, from, (20, HEIGHT));
+
+    let text = selected(&mut view).unwrap();
+    assert!(text.starts_with("043 alpha\n"), "{text:?}");
+    let last = document_rows(&mut view)[9].clone();
+    assert!(text.ends_with(last.trim_end()), "{text:?} {last:?}");
+}
