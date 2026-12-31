@@ -326,7 +326,7 @@ impl Session {
 
     /// Whether a job that walks a project is running.
     fn is_walking(&self) -> bool {
-        let walks = ["search.files", "search.tree", "sym.index"];
+        let walks = ["fs.list", "search.files", "search.tree", "sym.index"];
         self.jobs_as_known().iter().any(|(_, command, state)| {
             *state == State::Running && walks.contains(&command.as_str())
         })
