@@ -35,14 +35,21 @@ so that the next `S` sends what I marked.
 
 ## Acceptance criteria
 
-- [ ] A release alone, as from zellij: nothing changes, with a selection and without.
-- [ ] With focus events: focus out, focus in, click: the selection, the cursor line and the view are as before; the next click ends the selection.
-- [ ] Without any: a click with a selection leaves it as it is.
-- [ ] Without a selection a click does what it does today, but for the one that brings the focus back.
-- [ ] Mode 1004 is off after each way out, on a pseudo-terminal.
-- [ ] Tried in zellij and in tmux, with their versions noted here.
+- [x] A release alone, as from zellij: nothing changes, with a selection and without.
+- [x] With focus events: focus out, focus in, click: the selection, the cursor line and the view are as before; the next click ends the selection.
+- [x] Without any: a click with a selection leaves it as it is.
+- [x] Without a selection a click does what it does today, but for the one that brings the focus back.
+- [x] Mode 1004 is off after each way out, on a pseudo-terminal.
+- [x] Tried in zellij and in tmux, with their versions noted here.
 
 ## Execution notes
 
 * **Crates:** pathlamp-term, pathlamp-tui, pathlamp-core (the loop's events). Split roles (it touches the lifecycle and the main loop's input).
 * **Points:** 3. **Model:** sonnet for the tests, opus for the implementation (the main loop).
+
+**Verified 2026-12-31.** The rule function is `effect` in `crates/pathlamp-tui/src/ends.rs`; whoever adds the wheel or the chosen link gives `Did` a value.
+
+* **Tried with the viewer itself**, in zellij 0.45.1 and in tmux 3.6 with `focus-events` on and off. zellij: `V` on line 3, a click in the other pane, a click back on line 2: line 3 is still selected; one more click ends the selection and puts the cursor on line 2. A press let go in the other pane, and the click back, change nothing. tmux: no click changes the selection, `esc` ends it, and without a selection a click moves the cursor, also after a press that was let go in the other pane.
+* **After the review**, mended here: the 100 ms run by when the bytes were read, not by when a busy loop handles them (this replaces "by the loop's clock" in rule 2; a test may still set the loop's clock); a press whose release never comes no longer swallows the next click; a focus report after an unfinished `ESC O`, `ESC [ [` or `ESC [ M` is not typed.
+* **Decided on the way:** a drag that is let go on the cell it began on ends its own selection, inside tmux too, as `docs/configuration.md` already said.
+* **Left, by choice:** a wheel step in the middle of a drag that is taken back leaves the selection in tmux; a report inside a bracketed paste is text of the paste, without its `ESC`; an `ESC` cut from its `[I` by more than 100 ms on a slow line is typed as keys, as before; `esc` that drops what waits behind a key can drop a press too, and if a release was lost just before, one click is swallowed.

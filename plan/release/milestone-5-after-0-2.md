@@ -64,7 +64,7 @@ published moves on in the same way, to
 * [ ] [The record view marks a changed field](milestone-5-after-0-2/marks-in-the-record-view.md) — 2 pts (found by the test writer of record-of-empty-cells 2026-12-30)
 * [x] [A hit opens its file, whatever the file is called](milestone-5-after-0-2/hit-in-a-path-with-a-hash-sign.md) — 3 pts (found by the review of 2026-12-30 of merges that had none; older)
 * [x] [What `V` marks is sent and copied as whole lines](milestone-5-after-0-2/send-takes-whole-lines.md) — 3 pts (Andreas, in the demos 2026-12-30; P130)
-* [ ] [A click ends a selection, and one that only comes back to the pane does nothing](milestone-5-after-0-2/click-ends-a-selection.md) — 3 pts (Andreas, in the demos 2026-12-30; P132; split roles)
+* [x] [A click ends a selection, and one that only comes back to the pane does nothing](milestone-5-after-0-2/click-ends-a-selection.md) — 3 pts (Andreas, in the demos 2026-12-30; P132; split roles)
 * [ ] [The wheel scrolls the text and leaves the selection](milestone-5-after-0-2/wheel-leaves-a-selection.md) — 2 pts (Andreas, in the demos 2026-12-30; P133)
 * [ ] [Moving on ends the choice of a link](milestone-5-after-0-2/moving-on-ends-the-choice-of-a-link.md) — 3 pts (Andreas, in the demos 2026-12-30; P134)
 * [x] [In the less profile `y` copies what the mouse has selected](milestone-5-after-0-2/less-profile-copies-a-mouse-selection.md) — 1 pts (found by Andreas in the demos 2026-12-30)
