@@ -161,10 +161,11 @@ fn guard_esc_keeps_its_binding_beside_a_sequence_of_mine() {
 /// What the files of 0.2.2 bound alone, by file and context.
 const KEYS_OF_0_2_2: &str = include_str!("keys_of_0_2_2.toml");
 
-/// A key is in the way of a sequence that worked in 0.2.2 when 0.2.2
-/// bound it neither in that context nor in one it falls through to. So a
-/// key that is bound from now on and is in no `give_way` list fails here.
-/// `esc` gives way nowhere: it runs at once and stays the start.
+/// A key is in the way of a sequence that worked in 0.2.2 when 0.2.2 did
+/// not bind it in that context: one it fell through to did not count, since
+/// the sequence hid the key there. So a key that is bound from now on and is
+/// in no `give_way` list fails here. `esc` gives way nowhere: it runs at once
+/// and stays the start. Nobody had keys in `link`, which is new.
 #[test]
 fn a_shipped_key_gives_way_just_when_0_2_2_did_not_bind_it() {
     let old: toml::Table = KEYS_OF_0_2_2.parse().unwrap();
@@ -185,8 +186,7 @@ fn a_shipped_key_gives_way_just_when_0_2_2_did_not_bind_it() {
                 if e.context != context || e.keys.len() != 1 || key == "<char>" {
                     continue;
                 }
-                let was = bound(context, &key)
-                    || context.fallback().is_some_and(|next| bound(next, &key));
+                let was = bound(context, &key) || context == Context::Link;
                 let own = format!("{key} x");
                 let given = layers(name, &[(context, &own)]);
                 let gives_way = is(&given, context, &key) == "prefix";
