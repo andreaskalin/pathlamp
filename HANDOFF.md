@@ -22,7 +22,9 @@ unmerged (windows-file-links waits for Andreas, P115).
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
 `main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message, and wrote the plan of 0.6 (own keys and behaviour, P135). Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
 The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
-Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
+**From 12-31 "pathlamp 0.5" works too**: three stories of code 4 (language servers: lsp-transport, lsp-lifecycle, server-table) on the branch `code4-language-servers`,
+in `/ext/andreas/devel-tmp/pathlamp-wt/lsp`. Nothing of it is merged before 0.3 is tagged; one builder, `-j 6`; it asks for its turn as the others do, and 0.3 goes first.
+Agreed: over all pathlamp sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
 is pushed from here; who edits `plan/README.md` says so.
 
