@@ -13,9 +13,9 @@ so that my settings and marks are as I left them.
 
 ## Acceptance criteria
 
-- [ ] With what 0.2.2 wrote, 0.3 starts without an error, and the settings, marks and places are as they were; a test holds the files as fixtures.
-- [ ] What has changed for a user's own configuration stands in `CHANGELOG.md`.
-- [ ] The table of start-up times and memory is written here.
+- [x] With what 0.2.2 wrote, 0.3 starts without an error, and the settings, marks and places are as they were; a test holds the files as fixtures.
+- [x] What has changed for a user's own configuration stands in `CHANGELOG.md`.
+- [x] The table of start-up times and memory is written here.
 
 ## As measured
 
@@ -44,3 +44,6 @@ the binary is larger (43.8 MB against 33.3 MB).
 
 * **Crates:** pathlamp (tests), others only for a fault that is found.
 * **Points:** 2. **Model:** sonnet.
+
+**Verified 2026-12-31:** `crates/pathlamp/tests/upgrade_from_0_2_2.rs`, 5 tests; no fault of the upgrade was found, so there is no red commit. The rest of 0.2.2's files were tried by hand, but for sending to a pane and starting the editor. Going back to 0.2.2: bookmarks, visited files and
+history that 0.3 wrote are read; settings that are new in 0.3 are told of line by line and the rest applies. A damaged state file is written over, by 0.2.2 too: damaged-state-is-kept.
