@@ -222,3 +222,27 @@ fn a_motion_with_nowhere_to_go_brings_the_view_back() {
     }
     assert!(stayed.is_empty(), "{stayed:?}");
 }
+
+/// The record shown is the one of the row that the cursor is on.
+#[test]
+fn the_record_view_after_the_wheel_shows_the_records_of_the_cursor() {
+    let mut table = String::from("name,age\n");
+    table.extend((0..100).map(|row| format!("n{row:02},{row}\n")));
+    let viewers = wheeled(&table, "t.csv", |view| by_lines(view, 5, 6), (true, 40));
+    let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+    for viewer in [&mut view, &mut twin] {
+        ok(viewer, "view.record", json!({ "enabled": true }));
+    }
+    assert_eq!(document_rows(&mut view), document_rows(&mut twin));
+    for chord in ["ctrl-f", "ctrl-d", "ctrl-b", "j"] {
+        let before = document_rows(&mut view);
+        key(&mut view, chord);
+        key(&mut twin, chord);
+        assert_ne!(document_rows(&mut view), before, "{chord}");
+        assert_eq!(
+            document_rows(&mut view),
+            document_rows(&mut twin),
+            "{chord}"
+        );
+    }
+}
