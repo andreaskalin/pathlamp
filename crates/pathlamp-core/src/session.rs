@@ -569,7 +569,7 @@ impl Session {
     /// Whether a job draws for `document`, or is to be started for it: more
     /// drawings may come than a client was given last. Not while `view.draw` is
     /// false, for a document that is not open in this revision, nor for what is
-    /// left out for the limit of pictures. Not part of the command API.
+    /// left out for the limit of drawings or pictures. Not part of the command API.
     #[doc(hidden)]
     pub fn drawings_under_way(&self, document: &Document) -> bool {
         let wanted = Drawings::are_wanted(&self.registry);
@@ -1126,8 +1126,10 @@ impl Session {
     /// their texts take. For a test. Not part of the command API.
     #[doc(hidden)]
     pub fn limit_diagrams(&mut self, one: usize, all: usize) {
-        // Nothing limits them yet.
-        let _ = (one, all);
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .limit_diagrams(one, all);
     }
 
     /// The bitmap of what `document` has drawn at `id`, of the size that
