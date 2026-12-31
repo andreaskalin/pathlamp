@@ -171,7 +171,7 @@ fn mark(rest: &str) -> Option<usize> {
     }
     if let Some(label) = rest.strip_prefix("[^") {
         let (label, _) = label.split_once("]:")?;
-        let is_label = !label.is_empty() && !label.contains([']', ' ', '\t', '\0']);
+        let is_label = !label.is_empty() && !label.contains([']', ' ', '\t']);
         return is_label.then_some(label.chars().count() + 4);
     }
     let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());

@@ -65,7 +65,9 @@
 //! * **Blank rows are marked.** A blank row ([`DocView::empty_row`])
 //!   from the first to the last row of a selection, the rows of its
 //!   ends and of the cursor included for one made in the mode, shows
-//!   one marked cell, where the cursor's would be ([`paint`]).
+//!   one marked cell, where the cursor's would be ([`paint`]). So does
+//!   the row of an empty line that the range takes
+//!   ([`DocView::empty_line`]).
 //! * **`sel.set`** takes a range directly and snaps it outward to
 //!   cluster boundaries; `sel.get` returns the snapped range.
 //! * **It ends** with `sel.clear`, and when the area shows another
@@ -702,8 +704,38 @@ impl DocView {
     /// where the cursor is ([`DocView::end`]) once a motion moved it.
     fn free(&self, selection: &Selection) -> (usize, bool) {
         match self.end() {
-            Some(end) if end != selection.parked => end,
+            Some(end) if end != selection.parked && !self.free_is_remembered() => end,
             _ => (selection.free, selection.free_spacer),
+        }
+    }
+
+    /// Has the selection's free end stay where it is now, whatever becomes of
+    /// the cursor until the next [`DocView::park`].
+    pub(crate) fn freeze_free_end(&mut self) {
+        let free = self
+            .selection
+            .as_ref()
+            .map(|selection| self.free(selection));
+        let Some((selection, free)) = self.selection.as_mut().zip(free) else {
+            return;
+        };
+        if free != (selection.free, selection.free_spacer) {
+            (selection.free, selection.free_spacer) = free;
+            (selection.kept, selection.as_given) = (None, false);
+        }
+    }
+
+    /// The offset the selection's free end was put at.
+    pub(crate) fn free_put(&self) -> Option<usize> {
+        self.selection.as_ref().map(|selection| selection.free)
+    }
+
+    /// Has the selection's free end stay where it was put until a motion
+    /// moves the cursor from where it is now.
+    pub(crate) fn park(&mut self) {
+        let end = self.end();
+        if let Some((selection, end)) = self.selection.as_mut().zip(end) {
+            selection.parked = end;
         }
     }
 
@@ -717,7 +749,7 @@ impl DocView {
             rows: by_rows.map(|text| self.between_ends(text, selection, self.free(selection))),
             free: self.free(selection),
             cursor: self.end(),
-            line: self.cursor_source_line(),
+            line: self.row_source_line(),
         })
     }
 
@@ -739,7 +771,7 @@ impl DocView {
         let there = if self.column.is_some() {
             was.cursor == Some(end)
         } else {
-            was.line == self.cursor_source_line()
+            was.line == self.row_source_line()
         };
         if let Some(selection) = &mut self.selection {
             let moved = jumped && !there;
@@ -761,7 +793,7 @@ impl DocView {
     /// it: the window's first line or its last stands for it, which is
     /// off the screen as the other is. One in a table record without text
     /// is on no row, there as in the window.
-    fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
+    pub(crate) fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
         let window = self.window_offsets();
         if !window.contains(&offset) && !spacer && self.table_at(offset).is_some() {
             let drawn = |layout: &Layout, _| {
@@ -834,11 +866,11 @@ impl DocView {
             within().or(above.then_some(0))
         };
         let mut rows: Vec<usize> = first.into_iter().chain(last).collect();
-        if self.column.is_some() {
+        if self.in_cursor_mode() {
             let (free, free_spacer) = self.free(selection);
             rows.extend(self.row_of(selection.anchor, selection.anchor_spacer));
             rows.extend(self.row_of(free, free_spacer));
-            rows.push(self.cursor);
+            rows.extend(self.column.map(|_| self.cursor));
         }
         Some((rows.iter().copied().min()?, rows.iter().copied().max()?))
     }
@@ -1237,6 +1269,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Char => Mode::Char,
                 ModeParam::Line => Mode::Line,
             };
+            view.go_back();
             let rows = view.doc_rows().unwrap_or(0);
             let area = shown(view)?;
             let made_in = area.selection.as_ref().map_or_else(
@@ -1291,6 +1324,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |view: &mut ViewState, p: ExtendParams| {
             let rows = view.doc_rows()?;
+            view.go_back();
             let area = shown(view)?;
             let selection = area.selection.clone().ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
@@ -1337,6 +1371,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              position outside the text (sel.bad_position) or an empty range (sel.empty_range).",
         ),
         |view: &mut ViewState, p: SetParams| {
+            view.go_back();
             let area = shown(view)?;
             let source = area.text.as_ref().expect("shown checked");
             let (a, b) = (
@@ -1424,6 +1459,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Ends the selection. Clearing none is not an error.",
         ),
         |view: &mut ViewState, _: NoParams| {
+            view.go_back();
             view.area_mut().selection = None;
             Ok::<_, Error>(Empty {})
         },
@@ -1442,10 +1478,10 @@ pub(crate) const LINK: &str = "link";
 /// ([`crate::link::follows_on_screen`]), but in the help.
 fn wanted(view: &ViewState) -> &'static [&'static str] {
     let record = view.area().record && !view.help_focused();
-    let select = view.area().selection.is_some() && !view.help_focused();
+    let select = view.area().selection.is_some();
     if view.panes.focused_context().is_some() {
         &[]
-    } else if view.area().column.is_some() {
+    } else if view.area().in_cursor_mode() {
         &["cursor"]
     } else if select && record {
         &["record", "select"]
@@ -1578,11 +1614,13 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let selection = area.selection.as_ref().expect("selected found a selection");
     let rows_of = area.selected_rows(selection, &range);
     // A blank row inside the selection shows one marked cell, where the
-    // cursor's is on an empty line.
+    // cursor's is on an empty line, and so does an empty line it takes: at
+    // an end of it, no character puts the line's row inside.
     let lines = area.top..area.layout.lines.len();
     for index in lines.take(usize::from(rows)) {
         let inside = rows_of.is_some_and(|(low, high)| (low..=high).contains(&index));
-        if inside
+        let taken = || area.empty_line(index).is_some_and(|at| range.contains(&at));
+        if (inside || taken())
             && area.empty_row(index)
             && let Some(cell) = area.empty_cell(buffer, left, rows, index)
         {

@@ -80,3 +80,21 @@ fn the_prompt_opened_after_a_clear_leaves_the_cursor_on_its_row_of_the_drawing()
         }
     }
 }
+
+/// `search.clear` draws the block a search opened again, and ends the choice
+/// of a link as it does without one.
+#[test]
+fn a_clear_with_a_block_open_ends_the_choice_of_a_link() {
+    let text = format!("[a](a.md)\n\n{}", fenced(AB));
+    let mut v = sized(&text, 60, 30);
+    let view = &mut v.view;
+    found(view, "Alpha");
+    ok(
+        view,
+        "view.goto",
+        json!({"target": "link", "direction": "next"}),
+    );
+    run(view, "search.clear");
+    let error = dispatch(view, "view.follow", json!({})).expect_err("no link is chosen");
+    assert_eq!(error["data"]["kind"], "view.no_link", "{error}");
+}

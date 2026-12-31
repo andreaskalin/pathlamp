@@ -13,10 +13,15 @@ so that it does not tell of a walk that has long ended.
 
 ## Acceptance criteria
 
-- [ ] With a walk that has not ended, `prompt.abort` and `prompt.accept` leave no "walking:" on the status line; a refusal's message stays. Shown without depending on how fast the walk is.
-- [ ] The test above compares the screen at once, without waiting; 3,000 runs of it, 60 at a time, pass.
+- [x] With a walk that has not ended, `prompt.abort` and `prompt.accept` leave no "walking:" on the status line; a refusal's message stays. Shown without depending on how fast the walk is.
+- [x] The test above compares the screen at once, without waiting; 3,000 runs of it, 60 at a time, pass.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui (`prompt.rs`, `prompt/finder.rs`). One implementer, test-first; the orchestrator reads the diff.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31: red `afe8f9a45`, fix `0eb44f585`. The words go in `mirror`, when no prompt is left to draw, and in `leave`, so also for a command line run over a finder. The test that failed passed 3,000 of 3,000 runs, 60 at a time, without its waiting loop (before: 6 of 3,000 failed on `main`).
+* Left as it is: a script that opens another prompt over a finder that walks leaves the words until that prompt closes.

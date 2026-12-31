@@ -107,7 +107,8 @@ fn esc_clears_the_marks_and_n_brings_them_back() {
     assert_eq!(marks(&view), all);
 
     key(&mut view, "esc");
-    assert_eq!(marks(&view), []);
+    // What is left is the cell of the cursor line, on an empty line.
+    assert_eq!(marks(&view), marks_of(&mut view, &[2]));
     key(&mut view, "n");
 
     assert_on(&mut view, 4);
@@ -225,5 +226,6 @@ fn every_blank_line_between_blocks_is_counted_and_stepped_to() {
         assert_eq!(line(&mut view), wanted);
     }
     key(&mut view, "esc");
-    assert_eq!(marks(&view), []);
+    // What is left is the cell of the cursor line, on line 4.
+    assert_eq!(marks(&view), [(1, 5)]);
 }

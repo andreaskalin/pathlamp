@@ -1,0 +1,47 @@
+# The keys that the files of v0.2.2 bound alone, by file and context.
+# What an older version shipped: do not bring it up to date.
+
+[base]
+document = 'up down pgup pgdn home end left right shift-left shift-right , . x W = E f1 q'
+help = 'f1 q'
+ask = 'y <char> esc enter tab space up down left right home end pgup pgdn f1'
+record = 'up down'
+
+[vi]
+document = 'j k d u ctrl-d ctrl-u space b ctrl-f ctrl-b } { % G tab F shift-tab / ? n N esc # f enter H L ctrl-o t T - w v V Y : ctrl-z r ctrl-l M'
+toc = 'left right enter esc j k h l f /'
+dir = 'f / enter l right backspace ctrl-h h left esc'
+results = 'up down j k home end enter esc f /'
+select = 'esc y'
+cursor = 'h l j k down up w b e 0 $ v space V y enter esc q'
+hints = '<char> esc'
+prompt = '<char> space enter esc ctrl-c tab left ctrl-b right ctrl-f shift-left alt-b shift-right alt-f home ctrl-a end ctrl-e backspace ctrl-h delete ctrl-d shift-backspace ctrl-w alt-backspace shift-delete ctrl-k shift-home ctrl-u shift-insert ctrl-y f2 ctrl-t up ctrl-p down ctrl-n'
+help = ''
+pick = 'up ctrl-p down ctrl-n'
+ask = 'backspace ctrl-h'
+record = 'j k'
+
+[emacs]
+document = 'j k ctrl-n ctrl-p d u ctrl-d ctrl-u space ctrl-v backspace ctrl-h alt-v } { alt-} alt-{ ] [ alt-n alt-p % < > alt-< alt-> G tab F shift-tab / ? n N esc # o enter D alt-. R alt-, l L t T - w H v V Y c : alt-x ctrl-z r ctrl-l M'
+toc = 'left right enter esc j k tab shift-tab f /'
+dir = 'f / enter l right backspace ctrl-h h left esc'
+results = 'up down j k home end enter esc f /'
+select = 'esc y alt-w'
+cursor = 'h l j k down up ctrl-n ctrl-p w b e 0 $ v space V y enter esc q ctrl-f ctrl-b alt-f alt-b ctrl-a ctrl-e ctrl-space alt-w'
+hints = '<char> esc'
+prompt = '<char> space enter esc tab left ctrl-b right ctrl-f shift-left alt-b shift-right alt-f home ctrl-a end ctrl-e backspace ctrl-h delete ctrl-d shift-backspace ctrl-w alt-backspace shift-delete ctrl-k shift-home ctrl-u shift-insert ctrl-y f2 ctrl-t up ctrl-p down ctrl-n'
+pick = 'up ctrl-p down ctrl-n'
+ask = 'backspace ctrl-h'
+record = 'j k ctrl-n ctrl-p'
+
+[less]
+document = 'enter j e ctrl-e y k ctrl-y space f ctrl-f b ctrl-b d u ctrl-d ctrl-u g G % p / ? n N & t T : h H r ctrl-l M ctrl-z'
+toc = 'left right enter'
+dir = 'enter l right backspace ctrl-h h left esc'
+cursor = 'h l j k down up ctrl-e ctrl-y w b e 0 $ v space V y enter esc q'
+hints = '<char> esc'
+prompt = '<char> space enter esc ctrl-c tab left ctrl-b right ctrl-f shift-left alt-b shift-right alt-f home ctrl-a end ctrl-e backspace ctrl-h delete ctrl-d shift-backspace ctrl-w alt-backspace shift-delete ctrl-k shift-home ctrl-u shift-insert ctrl-y f2 ctrl-t up ctrl-p down ctrl-n'
+help = 'h H'
+pick = 'up ctrl-p down ctrl-n'
+ask = 'backspace ctrl-h'
+record = 'enter j e ctrl-e y k ctrl-y'

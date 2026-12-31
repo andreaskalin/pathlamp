@@ -44,13 +44,13 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 222 | 616 |
-| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 54 | 187 |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 209 | 584 |
+| 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; line numbers in markdown; tests that find faults, and the first steps to one owner of the reader's place (P139, P143, P144) | 51 | 183 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
-| 8 | Own keys and behaviour | Version 0.6: own key profile files, options for single rules, several commands on a key; last, and cut if too hard, all behaviour as configuration (P135) | 9 | 42 |
-| 9 | Installing and leftovers | Version 0.7: packages and static binaries; PuTTY; what 0.3 did not wait for; open for more from the backlog (P136) | 16 | 46 |
+| 8 | Own keys and behaviour | Version 0.6: a study first (P145); own key profile files, options for single rules, several commands on a key; last, and cut if too hard, all behaviour as configuration (P135) | 10 | 46 |
+| 9 | Installing and leftovers | Version 0.7: packages and static binaries; PuTTY; what 0.3 did not wait for; small things for daily reading; the rest of one owner for each thing (P144); open for more from the backlog (P136, P138) | 60 | 174 |
 | 10 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **861** | **2625** |
+| | **Total** | | **890** | **2721** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -71,10 +71,10 @@ Milestones per phase:
 | 3 | core 3, core 4, core 5, markdown 3, markdown 4, search 1, term 2, term 3, term 4, keys 3, tui 4, tui 5, tui 6, tui 8, tui 9, tui 11 |
 | 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, tui 12, ext 1, ext 2, code 1, release 1, release 2, release 3 |
 | 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2, code 6, release 5, term 6 |
-| 6 | markdown 6, tui 10, tui 13, core 6 |
+| 6 | markdown 6, core 7, tui 13 |
 | 7 | code 4 |
 | 8 | keys 4, keys 5 |
-| 9 | release 4, release 6, term 7 |
+| 9 | release 4, release 6, term 7, tui 10, core 6, core 8 |
 | 10 | ext 5, web 1, web 2 |
 
 ## Tracks
@@ -88,10 +88,10 @@ All tracks are fully broken out to story files.
 * [**Core**](core/README.md) — workspace and quality gates, text
   handling, the document model, the command dispatcher, the command
   line, sessions, the control socket, events, jobs, configuration.
-  7 milestones (0–6), 127 pts.
+  9 milestones (0–8), 197 pts.
 * [**Markdown**](markdown/README.md) — markdown to model, the layout
   engine, tables that reflow, highlighting, themes, live documents,
-  diagrams, mathematics and images. 6 milestones, 297 pts.
+  diagrams, mathematics and images. 6 milestones, 299 pts.
 * [**Navigation**](nav/README.md) — history with positions, marks,
   links, directories with cursor memory, file names in prose,
   file-manager conveniences. 5 milestones, 98 pts.
@@ -99,13 +99,13 @@ All tracks are fully broken out to story files.
   project search with scopes, fuzzy finding. 3 milestones, 63 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
   clipboard, hyperlinks, mouse, old terminals, other platforms, and the
-  pseudo-terminal test harness. 7 milestones, 197 pts.
+  pseudo-terminal test harness. 7 milestones, 200 pts.
 * [**Keys**](keys/README.md) — key model, contexts, stacked profiles
   (vi, emacs, less), user key maps, and the lint that keeps defaults
-  safe inside a multiplexer. 5 milestones, 99 pts.
+  safe inside a multiplexer. 5 milestones, 103 pts.
 * [**Terminal UI**](tui/README.md) — the document view, motions, link
   hints, panes, prompt with completion, selection, mouse, wide content,
-  pickers. 13 milestones, 261 pts.
+  pickers. 13 milestones, 259 pts.
 * [**Extension**](ext/README.md) — user commands as external programs,
   hooks, editor handoff, send to a terminal running an agent, follow an
   agent's changes, plugins. 5 milestones, 133 pts.
@@ -118,7 +118,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 6 milestones, 1040 pts.
+  documentation. 6 milestones, 1059 pts.
 
 ## Wishes
 

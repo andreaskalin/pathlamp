@@ -326,8 +326,6 @@ impl Project {
 
     /// The results of `requests`, one after the other from one session; of
     /// one that starts a job, that of the job.
-    /// `job.wait` is an error in a batch while the job is running, so its
-    /// state is asked for until it is another.
     #[track_caller]
     pub fn batch_with_jobs(&self, requests: &[(&str, Value)]) -> (Vec<Value>, Ended) {
         let args = ["run", "--batch"];
@@ -364,9 +362,6 @@ impl Project {
             let mut result = ask(method, params);
             if result["state"] == "running" {
                 let job = json!({ "job": result["job"] });
-                while ask("job.status", &job)["state"] == "running" {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
                 result = ask("job.wait", &job);
             }
             results.push(result);

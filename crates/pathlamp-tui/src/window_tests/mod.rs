@@ -49,6 +49,8 @@
 //!   the cursor are where a fresh layout puts them.
 //! * `tables` (large-tables-open): tables of many times the rows of a
 //!   screen, in a view with a window and in one of the whole document.
+//! * `wheel`: the wheel over a selection, against a twin whose wheel was
+//!   never turned.
 //!
 //! **The bound** on the window is [`WINDOW_PER_ROW`] blocks per row of
 //! the screen. The window covers at least two screens above the top line
@@ -65,6 +67,7 @@ mod column;
 mod drawings;
 mod first_frame;
 mod jumps;
+mod link_choice;
 mod links;
 mod long_blocks;
 mod long_lines;
@@ -81,6 +84,7 @@ mod reweave;
 mod scrolling;
 mod selection;
 mod tables;
+mod wheel;
 #[path = "../../../../test-support/whole_file.rs"]
 mod whole_file;
 mod wrap_cost;

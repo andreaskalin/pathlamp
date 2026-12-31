@@ -619,6 +619,23 @@ fn an_async_rule_returns_a_running_handle_at_once_and_is_done_after_the_stub_end
     assert_eq!(status["state"], "done", "{status}");
 }
 
+/// What a rule asks for needs the pipe that the others do without.
+#[test]
+fn guard_a_rule_that_uses_the_output_or_is_a_filter_has_it_in_its_result() {
+    let config = Config::new("kept");
+    let stub = config.stub("viewer", 2, "echo out; echo err >&2");
+    for fields in [
+        "stdout = \"status\"",
+        "mode = \"filter\"\ntimeout = \"20s\"",
+    ] {
+        let mut session = config.session(&format!("[open_with.pdf]\nrun = \"{stub}\"\n{fields}\n"));
+        let file = config.file("a.pdf");
+        let result = open_with(&mut session, json!({"path": file})).unwrap();
+        assert_eq!(result["stdout"], "out\n", "{fields}: {result}");
+        assert_eq!(result["stderr"], "err\n", "{fields}: {result}");
+    }
+}
+
 // The command itself.
 
 #[test]
@@ -729,6 +746,41 @@ fn a_file_with_no_rule_goes_to_the_opener_in_the_slot_with_the_path_as_its_last_
     let result = open_with(&mut session, json!({"path": file})).unwrap();
     assert_eq!(result["exit"], 0, "{result}");
     assert_eq!(config.captured("opener").unwrap(), [file]);
+}
+
+/// An opener that starts the application and ends leaves it the output it
+/// has itself.
+#[test]
+fn the_job_ends_with_the_opener_and_not_with_the_application_it_left_behind() {
+    let config = Config::new("forks");
+    let mut session = config.session("");
+    let (stay, gone) = (config.path("stay"), config.path("gone"));
+    fs::write(&stay, "").unwrap();
+    config.stub(
+        "opener",
+        4,
+        &format!(
+            "(n=0; while [ -e '{}' ] && [ $n -lt 1200 ]; do n=$((n + 1)); sleep 0.05; done\n\
+             : > '{}') &\n\
+             echo out; echo err >&2",
+            stay.display(),
+            gone.display()
+        ),
+    );
+    let file = config.file("a.pdf");
+    let result = open_with(&mut session, json!({"path": file}));
+    let left = !gone.exists();
+    fs::remove_file(stay).unwrap();
+    // Its last file is written before the directory is removed.
+    let limit = std::time::Instant::now() + Duration::from_secs(60);
+    while !gone.exists() && std::time::Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        result.unwrap(),
+        json!({"exit": 4, "stdout": "", "stderr": "", "truncated": false})
+    );
+    assert!(left, "the job waited for the application");
 }
 
 #[test]

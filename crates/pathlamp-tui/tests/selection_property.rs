@@ -155,8 +155,7 @@ proptest! {
         let start = usize::try_from(got["range"]["start"]["offset"].as_u64().unwrap()).unwrap();
         let end = usize::try_from(got["range"]["end"]["offset"].as_u64().unwrap()).unwrap();
         // The model: the cells of the selected characters, and one cell
-        // on each blank row between the first and the last row that has
-        // a selected character (P53).
+        // on the row of each empty line whose line end is selected (P53).
         let mut offset = 0;
         let mut model: Vec<Vec<char>> = Vec::new();
         for line in &lines {
@@ -170,16 +169,11 @@ proptest! {
                 col += width;
                 offset += c.len_utf8();
             }
+            if line.is_empty() && (start..end).contains(&offset) {
+                expected[0] = 'S';
+            }
             offset += 1;
             model.push(expected);
-        }
-        let marked: Vec<usize> = (0..lines.len()).filter(|&y| model[y].contains(&'S')).collect();
-        if let (Some(&first), Some(&last)) = (marked.first(), marked.last()) {
-            for y in first..last {
-                if lines[y].is_empty() {
-                    model[y][0] = 'S';
-                }
-            }
         }
         for (y, expected) in model.into_iter().enumerate() {
             let shown: Vec<char> = (0..40u16)

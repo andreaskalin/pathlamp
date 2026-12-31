@@ -216,6 +216,10 @@ impl ViewState {
     /// shows another or is laid out anew: the numbers the session has are of
     /// this layout, not of one made since.
     pub(crate) fn note_screen(&mut self) {
+        if self.active().told().is_some() {
+            // The screen the place was left on was noted when it was.
+            return;
+        }
         if std::mem::replace(&mut self.screens.noted, true) {
             return;
         }
@@ -255,7 +259,7 @@ impl DocView {
         let end = self.offset_in(line, Some(end))?;
         Some(LeftOn {
             end,
-            rows: self.position()?.rows,
+            rows: self.own_position()?.rows,
             shape: self.shape(),
             height: rows,
             line,

@@ -14,11 +14,16 @@ so that I can type the pane's name.
 
 ## Acceptance criteria
 
-- [ ] Typing a part of the title leaves that pane's row; the same for id, command, directory and `paired`.
-- [ ] A pane with the title `claude` and one that runs `claude`: typing `claude` puts the second first.
-- [ ] A title with control or bidi characters is matched as it is shown.
+- [x] Typing a part of the title leaves that pane's row; the same for id, command, directory and `paired`.
+- [x] A pane with the title `claude` and one that runs `claude`: typing `claude` puts the second first.
+- [x] A title with control or bidi characters is matched as it is shown.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. With pane-list-names-its-columns, by the same implementer. Test-first; a fresh reviewer for both.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red `fc72bb29c`, and after the first review `2b62d7e6f`.
+* With two words typed, a shell titled `claude` came before the pane that runs `claude`, and enter pasted into it. A row with a word that only its title has now comes after every row with fewer such words. The second review tried 40 cases; enter took the marked row in each.

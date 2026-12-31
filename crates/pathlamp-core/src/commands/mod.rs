@@ -76,7 +76,10 @@ pub(crate) use fs::{fallback_root, hold_list, home_dir};
 pub use git::GitLimits;
 pub(crate) use git::set_limits as set_git_limits;
 pub(crate) use git_marks::{hold as hold_git_marks, marked_kind, sync as sync_marks};
-pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
+pub(crate) use hooks::{
+    act, apply as apply_hooks, asked_for_too, caused_by, causes, is_no_reload, rest,
+    run as run_hooks,
+};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
     apply_user_file as apply_user_keys, awaits_prompt, contexts_mut, contexts_mut_keeping_typed,

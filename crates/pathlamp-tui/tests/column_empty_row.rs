@@ -45,7 +45,8 @@ fn turned_on_and_placed_on_an_empty_line_the_cursor_shows_too() {
     assert_eq!(here(&mut view), (2, 1));
     assert_eq!(lit(&view), vec![(1, 3)]);
     column_off(&mut view);
-    assert_eq!(lit(&view), vec![]);
+    // The cursor line, on a row that draws nothing, has the same cell.
+    assert_eq!(lit(&view), vec![(1, 3)]);
     place(&mut view, 2, 4);
     assert_eq!(lit(&view), vec![(1, 3)]);
 }

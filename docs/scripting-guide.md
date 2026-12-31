@@ -196,6 +196,9 @@ A paragraph that runs over two lines.
   cannot connect. An error that ends pathlamp itself is said on
   standard error, as one line `pathlamp: <error>`, before exit status
   `1`; a closed pipe is silent.
+  Status `2` also when an argument that starts with a `-`, or both the
+  word `run` or `ctl` and the command, are names of files in the working
+  directory: start the script in a directory of its own (`cd /`).
 
 This script reads a field with plain shell tools, prints a string with
 `--raw`, and checks an error's status:
@@ -268,7 +271,23 @@ REQUESTS
 ```
 
 `pathlamp run --batch` does the same in a fresh core that lives for
-the whole batch. The error codes are in `command-api.md`.
+the whole batch. A job ends with that core, so ask for its result with
+`job.wait` before the input ends. The job that the first line starts
+is `j1`, so a batch written beforehand can wait for it:
+
+```console
+$ pathlamp run --batch <<'REQUESTS'
+{"jsonrpc":"2.0","id":1,"method":"search.tree","params":{"pattern":"fn main"}}
+{"jsonrpc":"2.0","id":2,"method":"job.wait","params":{"job":"j1"}}
+REQUESTS
+```
+
+Do not count further than that: the session starts jobs of its own,
+such as the one for the change marks of an opened file, and they take
+numbers too. For a later job, read the `job` of the answer that started
+it, as a script that sends its requests one at a time can.
+
+The error codes are in `command-api.md`.
 
 ## Events: `--stream`
 
@@ -344,9 +363,13 @@ The first call prints the handle. Three ways to follow it:
 * **`job.status job=j1`** reports the job: its command, its state
   (`running`, `done`, `error` or `cancelled`) and its result once it
   has finished.
-* **`job.wait job=j1 timeout_ms=5000`** waits on a socket and returns
-  the result. Running out of time is error 1005; the
-  session goes on serving others meanwhile.
+* **`job.wait job=j1 timeout_ms=5000`** waits and returns the result.
+  Running out of time is error 1005, and the job goes on; without
+  `timeout_ms` there is no limit. Over a socket (`ctl`) the session
+  goes on serving others meanwhile, but a `job.wait` in an array of
+  requests for a running job is error 1004. In `run --batch` the
+  process itself waits, also in an array, and answers the requests
+  after it when the wait is over.
 * **`job.cancel job=j1`** stops a job. `job.list` lists the running
   jobs and the finished ones still kept.
 

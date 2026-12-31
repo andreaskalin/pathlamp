@@ -46,10 +46,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-dmg-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("ds-", "/run/pathlamp/ds1.sock");
         for sub in ["project/.git", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -677,7 +674,8 @@ mod unix {
         let line = format!(
             "cd '{root}/project' && exec env -i PATH=/usr/bin:/bin TERM=xterm-256color \
              HOME='{root}/home' XDG_STATE_HOME='{root}/state' XDG_CACHE_HOME='{root}/cache' \
-             XDG_RUNTIME_DIR='{root}/run' '{}' --no-query a.md",
+             XDG_RUNTIME_DIR='{root}/run' '{}' --session ds1 --no-query \
+             a.md",
             env!("CARGO_BIN_EXE_pathlamp"),
         );
         let size = Size {

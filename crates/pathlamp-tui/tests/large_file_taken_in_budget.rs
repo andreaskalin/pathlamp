@@ -36,7 +36,15 @@ const MOST: u32 = if cfg!(debug_assertions) { 40 } else { 12 };
 
 /// The slowest turn from the opening of the gate until the document is
 /// there.
+///
+/// A turn waits for the job too, which is no cost of the loop. Where the
+/// system does not say what a thread had of the CPU (macOS, Windows), the
+/// two cannot be told apart, and nothing is measured.
 fn slowest_turn(name: &str, text: &str) {
+    if !std::path::Path::new("/proc/thread-self/schedstat").exists() {
+        println!("{name}: not measured, no clock of a thread's CPU time here");
+        return;
+    }
     let (_tmp, path) = project(name, text);
     let round = || {
         let (store, reading) = thread_time(|| {

@@ -28,6 +28,8 @@
 //! above it. A terminal paste into an open prompt is an insert too
 //! ([`paste`]).
 
+use std::sync::Arc;
+
 use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
@@ -147,6 +149,9 @@ pub struct PromptState {
     /// The job that line has started, which the command does not answer
     /// ([`crate::failed_jobs`]).
     started: Option<String>,
+    /// The line last run at the `:` prompt and what it answered, for the
+    /// message line, which says of it what it says after a key.
+    typed: Option<(String, Value)>,
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -185,6 +190,9 @@ pub(crate) struct PromptLine {
     /// The finder's list, and the row selected in it, if one is.
     list: Vec<finder::Candidate>,
     selected: Option<usize>,
+    /// What the list of panes is drawn from, in place of `list`, whose
+    /// length it has.
+    panes: Option<Arc<panes::Table>>,
     /// What is said in place of the list.
     note: Option<panes::Note>,
 }
@@ -256,6 +264,7 @@ impl PromptState {
                 .as_ref()
                 .is_none_or(panes::Picker::selects)
                 .then_some(self.finder.selected),
+            panes: self.finder.panes.as_ref().map(panes::Picker::table),
             note: self.finder.panes.as_ref().and_then(panes::Picker::note),
         })
     }
@@ -505,8 +514,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              keeps that text until the prompt closes, and lists the panes \
              of the multiplexer the viewer runs in as `user.send_panes` \
              does, in a job, without a document. What is typed is matched \
-             against the command, the directory and the id, each word \
-             within one of them, never against the title. `prompt.accept` \
+             against all that a row shows, its id, `(paired)`, command, \
+             directory and title, each word within one of them; a row \
+             comes after every row with fewer words that only its title \
+             has, then the rows with a word in the command come first. \
+             `prompt.accept` \
              pairs with the selected pane as `user.send_pane` does and \
              pastes the text there. Refused, with nothing opened: 1002 \
              `sel.none`, `sel.no_document` and `send.empty`; 1003 \
@@ -628,6 +640,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let line = ctx.state_mut().open_line()?;
             ctx.state_mut().asked = None;
             ctx.state_mut().started = None;
+            ctx.state_mut().typed = None;
             if ctx.state_mut().kind == PromptKind::Panes {
                 return panes::accept(ctx);
             }
@@ -657,6 +670,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.asked = asked;
                     prompt.started = started(&method, &answer);
+                    prompt.typed = Some((line.clone(), answer));
                     // The command may have opened another prompt.
                     prompt.remember(PromptKind::Command, &line);
                     mirror(ctx);
@@ -910,10 +924,14 @@ fn refused(ctx: &mut Context<'_, PromptState>, error: Error) -> Error {
     error
 }
 
-/// Hands the view what it draws of the prompt.
+/// Hands the view what it draws of the prompt; with none open, the
+/// words of a finder's walk go.
 fn mirror(ctx: &mut Context<'_, PromptState>) {
     let line = ctx.state_mut().line_view();
     if let Some(view) = ctx.other_state::<ViewState>() {
+        if line.is_none() {
+            finder::tell(view, None);
+        }
         view.prompt = line;
     }
 }
@@ -1073,6 +1091,7 @@ pub(crate) fn leave(session: &mut Session) {
         session.leave_search();
     }
     if let Some(view) = session.state_mut::<ViewState>() {
+        finder::tell(view, None);
         view.prompt = None;
     }
 }
@@ -1101,6 +1120,11 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
 /// not complete.
 pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {
     session.state_mut::<PromptState>()?.asked.take()
+}
+
+/// The command line that `prompt.accept` last ran, and its answer.
+pub(crate) fn take_typed(session: &mut Session) -> Option<(String, Value)> {
+    session.state_mut::<PromptState>()?.typed.take()
 }
 
 /// The job that the line `prompt.accept` last ran has started.
@@ -1183,6 +1207,18 @@ fn cursor_style(row: ratatui::style::Style) -> ratatui::style::Style {
 /// The most rows the candidates take above the prompt.
 const CANDIDATE_ROWS: usize = 4;
 
+/// Gives row `y` of `buffer` to the prompt: blank cells in `style`, with
+/// nothing of what was drawn there, a selection's or a match's attributes
+/// included, which setting a style would leave.
+fn blank(buffer: &mut Buffer, y: u16, style: ratatui::style::Style) {
+    for x in 0..buffer.area.width {
+        if let Some(cell) = buffer.cell_mut((x, y)) {
+            cell.reset();
+            cell.set_style(style);
+        }
+    }
+}
+
 /// Draws the open prompt of `view` on row `y` of `buffer`: its kind's
 /// character and the line on the row with the cursor cell set apart, the
 /// message on the row above it and the candidates above that.
@@ -1191,7 +1227,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let width = usize::from(buffer.area.width);
     let style = |class: &str| cell_style(&view.theme.resolve(class));
     let base = style("status");
-    buffer.set_string(0, y, " ".repeat(width), base);
+    blank(buffer, y, base);
     let lead = &prompt.lead;
     let graphemes: Vec<String> = clean(&prompt.text)
         .graphemes(true)
@@ -1217,7 +1253,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         };
         above = row;
         let style = style("status.message");
-        buffer.set_string(0, row, " ".repeat(width), style);
+        blank(buffer, row, style);
         buffer.set_stringn(1, row, text, width.saturating_sub(2), style);
     };
     if let Some(message) = view.message_shown() {
@@ -1252,69 +1288,95 @@ pub(crate) fn drawn(session: &mut Session, height: u16, width: u16) {
 /// Draws the finder's list in the rows above `below`, best first from
 /// the top, as many as fit: the selected row in the status line's style,
 /// the matched characters of each set apart by turning the reverse
-/// attribute the other way round from the row's.
+/// attribute the other way round from the row's. A heading has a row of
+/// its own above them, dim; a list too low for it and two rows goes
+/// without.
 fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     let Some(prompt) = &view.prompt else { return };
-    let width = usize::from(buffer.area.width);
     // The screen's rows, as the question's `limit` counts them: the
     // buffer is one row shorter.
     let height = view.size().map_or(buffer.area.height, |size| size.height);
-    let shown = prompt
-        .list
+    let rows = finder::rows(height);
+    let list = &prompt.list;
+    let width = usize::from(buffer.area.width);
+    // There is a heading only with rows to name.
+    let heading = prompt
+        .panes
+        .as_ref()
+        .filter(|_| !list.is_empty() && rows >= 2 && below >= 3)
+        .map(|panes| panes.heading(width, view.glyphs));
+    let shown = list
         .len()
-        .min(finder::rows(height))
-        .min(usize::from(below));
+        .min(rows)
+        .min(usize::from(below) - usize::from(heading.is_some()));
     // A list longer than its rows is scrolled to keep the selected row
     // in the middle, as the contents pane is.
     let first = prompt
         .selected
         .unwrap_or(0)
         .saturating_sub(shown / 2)
-        .min(prompt.list.len() - shown);
+        .min(list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
     let plain = ratatui::style::Style::default();
-    for (n, candidate) in prompt.list.iter().skip(first).take(shown).enumerate() {
-        let Some(y) = below.checked_sub(u16::try_from(shown - n).unwrap_or(u16::MAX)) else {
-            continue;
-        };
-        let row = if Some(first + n) == prompt.selected {
+    let top = below.saturating_sub(u16::try_from(shown).unwrap_or(u16::MAX));
+    if let (Some(heading), Some(above)) = (heading, top.checked_sub(1)) {
+        let dim = cell_style(&view.theme.resolve("dir.hidden"));
+        draw_row(view, buffer, above, &heading, &[], dim);
+    }
+    let listed = list.iter().enumerate().skip(first).take(shown);
+    for (y, (n, candidate)) in (top..).zip(listed) {
+        let row = if Some(n) == prompt.selected {
             selected
         } else {
             plain
         };
-        buffer.set_string(0, y, " ".repeat(width), row);
-        let mark = if row
-            .add_modifier
-            .contains(ratatui::style::Modifier::REVERSED)
-        {
-            row.remove_modifier(ratatui::style::Modifier::REVERSED)
-        } else {
-            row.add_modifier(ratatui::style::Modifier::REVERSED)
-        };
-        let mut room = width.saturating_sub(2);
-        let cut = text_width(&clean(&candidate.text)) > room;
-        if cut {
-            room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
+        let laid = prompt.panes.as_ref().map(|p| p.row(n, width, view.glyphs));
+        let candidate = laid.as_ref().unwrap_or(candidate);
+        draw_row(view, buffer, y, &candidate.text, &candidate.positions, row);
+    }
+}
+
+/// Draws `text` on row `y` in the style `row`, the characters at
+/// `positions` set apart; a text too wide for the row is cut at its end.
+fn draw_row(
+    view: &ViewState,
+    buffer: &mut Buffer,
+    y: u16,
+    text: &str,
+    positions: &[usize],
+    row: ratatui::style::Style,
+) {
+    let width = usize::from(buffer.area.width);
+    blank(buffer, y, row);
+    let mark = if row
+        .add_modifier
+        .contains(ratatui::style::Modifier::REVERSED)
+    {
+        row.remove_modifier(ratatui::style::Modifier::REVERSED)
+    } else {
+        row.add_modifier(ratatui::style::Modifier::REVERSED)
+    };
+    let text = clean(text);
+    let mut room = width.saturating_sub(2);
+    // As wide as it is drawn, one character after the other.
+    let cut = panes::cells(&text) > room;
+    if cut {
+        room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
+    }
+    let mut x = 1;
+    for (at, c) in text.chars().enumerate() {
+        let w = text_width(&c.to_string());
+        if x - 1 + w > room {
+            break;
         }
-        let mut x = 1;
-        for (at, c) in clean(&candidate.text).chars().enumerate() {
-            let w = text_width(&c.to_string());
-            if x - 1 + w > room {
-                break;
-            }
-            let style = if candidate.positions.contains(&at) {
-                mark
-            } else {
-                row
-            };
-            if let Ok(column) = u16::try_from(x) {
-                buffer.set_string(column, y, c.to_string(), style);
-            }
-            x += w;
+        let style = if positions.contains(&at) { mark } else { row };
+        if let Ok(column) = u16::try_from(x) {
+            buffer.set_string(column, y, c.to_string(), style);
         }
-        if cut && let Ok(column) = u16::try_from(x) {
-            buffer.set_string(column, y, ellipsis(view.glyphs), row);
-        }
+        x += w;
+    }
+    if cut && let Ok(column) = u16::try_from(x) {
+        buffer.set_string(column, y, ellipsis(view.glyphs), row);
     }
 }
 
@@ -1347,7 +1409,10 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PromptKind, PromptState, candidate_rows};
+    use pathlamp_core::Session;
+
+    use super::{PromptKind, PromptState, candidate_rows, leave};
+    use crate::view::ViewState;
 
     /// `:keys.feed` can open a prompt and recall a line in it before the
     /// line that ran it is recorded.
@@ -1365,6 +1430,18 @@ mod tests {
         prompt.recall(true);
         assert_eq!(prompt.text(), "one", "the recall goes on");
         assert_eq!(prompt.commands, ["keys.feed"]);
+    }
+
+    /// The client closes a prompt that a finder was opened under without
+    /// `close`: see `leave`.
+    #[test]
+    fn leaving_a_prompt_takes_the_words_of_a_walk_back() {
+        let mut session = Session::with_extensions(&[crate::register]);
+        let view = session.state_mut::<ViewState>().unwrap();
+        view.set_message(Some("walking: 3 files".to_owned()));
+        leave(&mut session);
+        let view = session.state_mut::<ViewState>().unwrap();
+        assert_eq!(view.message, None);
     }
 
     fn names(count: usize) -> Vec<String> {

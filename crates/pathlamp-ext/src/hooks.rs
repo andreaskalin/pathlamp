@@ -47,8 +47,57 @@ pub const PUBLISHED: [&str; 13] = [
 /// The window the rate limit counts in.
 const WINDOW: Duration = Duration::from_secs(1);
 
-/// The hooks a chain of events was caused by, by event name.
-pub type Causes = BTreeSet<String>;
+/// The hooks that an event was caused by, by event name.
+///
+/// An event may have been asked for by several at once, each with causes of
+/// its own: a reload that a hook's line and a reader wait for. A hook then
+/// caused it only if it is among the causes of each who asked, and whatever
+/// comes of the event is caused by all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Causes {
+    /// Those among the causes of each who asked.
+    of_each: BTreeSet<String>,
+    /// Those among the causes of anyone who asked.
+    of_any: BTreeSet<String>,
+}
+
+impl FromIterator<String> for Causes {
+    fn from_iter<I: IntoIterator<Item = String>>(hooks: I) -> Causes {
+        let of_each: BTreeSet<String> = hooks.into_iter().collect();
+        Causes {
+            of_any: of_each.clone(),
+            of_each,
+        }
+    }
+}
+
+impl Causes {
+    /// None: a reader, a script or the program itself did it.
+    pub fn new() -> Causes {
+        Causes::default()
+    }
+
+    /// The causes of what has these and `other`, both.
+    pub fn and(mut self, other: &Causes) -> Causes {
+        self.of_each.extend(other.of_each.iter().cloned());
+        self.of_any.extend(other.of_any.iter().cloned());
+        self
+    }
+
+    /// The causes of what was asked for twice, with these and with `other`.
+    pub fn or(mut self, other: &Causes) -> Causes {
+        self.of_each.retain(|hook| other.of_each.contains(hook));
+        self.of_any.extend(other.of_any.iter().cloned());
+        self
+    }
+
+    /// The causes of what the hook on `hook` does when it runs for an event
+    /// with these.
+    pub fn of_a_run(&self, hook: &str) -> Causes {
+        let hooks = self.of_any.iter().cloned();
+        hooks.chain([hook.to_owned()]).collect()
+    }
+}
 
 /// The hooks declared in the TOML `text` of one configuration file, each
 /// named by its event. Text that is not TOML declares nothing and is not
@@ -120,11 +169,11 @@ pub fn job_command(event: &str) -> String {
 }
 
 /// Whether the hook on event `hook` may run for an event caused by
-/// `causes`: not when it is itself among them, so a hook is never
+/// `causes`: not when it is itself among those of each who asked for it, so a hook is never
 /// re-entered by an event its own action raised, directly or through
 /// other hooks.
 pub fn may_run(hook: &str, causes: &Causes) -> bool {
-    !causes.contains(hook)
+    !causes.of_each.contains(hook)
 }
 
 /// How often each hook ran in its current window. A window starts at the

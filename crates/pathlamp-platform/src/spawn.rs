@@ -433,6 +433,9 @@ pub enum Output {
     Capture,
     /// pathlamp's own stream.
     Inherit,
+    /// Nowhere: no pipe is kept, so that the program can write also
+    /// after pathlamp has ended.
+    Nowhere,
 }
 
 /// A program to [`run`].
@@ -440,8 +443,9 @@ pub enum Output {
 pub struct RunSpec {
     /// The program, found already ([`resolve`]).
     pub program: PathBuf,
-    /// Its arguments, one element each.
-    pub args: Vec<String>,
+    /// Its arguments, one element each, as the system's own strings:
+    /// an argument that is a path is given with its own bytes.
+    pub args: Vec<OsString>,
     /// Variables to set (`Some`) or remove (`None`) in the environment
     /// it inherits from pathlamp.
     pub env: Vec<(OsString, Option<OsString>)>,
@@ -784,6 +788,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
     let stdio = |output: Output| match output {
         Output::Capture => Stdio::piped(),
         Output::Inherit => Stdio::inherit(),
+        Output::Nowhere => Stdio::null(),
     };
     command
         .stdout(stdio(spec.stdout))

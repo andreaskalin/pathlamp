@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, begin, close, mirror, refused};
 use crate::pane::target;
+use crate::results::FILTERED;
 use crate::view::ViewState;
 
 /// The longest line of a search prompt, in bytes, that is a pattern. A
@@ -235,13 +236,12 @@ fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value,
     ctx.dispatch("search.filter_lines", params)
 }
 
-/// What the id of a list made by `search.filter_lines` begins with.
-const FILTERED: &str = "results:filter_lines:";
-
 /// Enter on an empty line of the prompt for the lines that match: on a
 /// list that it made, goes to what was filtered, at the line of the
 /// cursor's entry, however many filters lie on top of each other. Any
-/// other document stays as it is.
+/// other document stays as it is. A filtered list of results keeps the
+/// links its lines had, so there the line is found by its text, not by
+/// its link ([`line_in`]).
 fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
     let beside_dir = view.is_some_and(|view| {
@@ -257,6 +257,10 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
         return Ok(());
     }
     let file = path.trim_start_matches(FILTERED).to_owned();
+    if file.starts_with(RESULTS) {
+        let line = line_in(ctx, &file)?;
+        return go_to_filtered(ctx, &file, line);
+    }
     // Nobody typed the path now: a pipe in the file's place is not read.
     check_untyped(ctx.registry_mut(), &file)?;
     // An entry is a line of the list, and each has its link: asked for by
@@ -280,6 +284,51 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
         }
     }
     go_to_filtered(ctx, &file, link["target"].as_str().and_then(line_of))
+}
+
+/// What the id of a list of results begins with: no path of a file does,
+/// since those are absolute.
+const RESULTS: &str = "results:";
+
+/// The line of the open list `list` that the cursor's line of the current
+/// one, a filtered list of it, is: the first with its text and, when it is
+/// a link, its link's target, which is what makes two entries one when a
+/// list is made again. `None` when the current list, or `list`, has no
+/// such line.
+fn line_in(ctx: &mut Context<'_, PromptState>, list: &str) -> Result<Option<u64>, Error> {
+    let line = ctx.dispatch("view.cursor", json!({}))?["line"].take();
+    let shown = ctx.dispatch("doc.text", json!({}))?["text"].take();
+    let whole = ctx.dispatch("doc.text", json!({ "path": list }))?["text"].take();
+    let at = line.as_u64().and_then(|line| usize::try_from(line).ok());
+    let text = at.and_then(|at| shown.as_str()?.lines().nth(at.checked_sub(1)?));
+    let (Some(text), Some(whole)) = (text, whole.as_str()) else {
+        return Ok(None);
+    };
+    let alike: Vec<u64> = whole
+        .lines()
+        .zip(1u64..)
+        .filter_map(|(other, number)| (other == text).then_some(number))
+        .collect();
+    let (Some(&first), Some(&last)) = (alike.first(), alike.last()) else {
+        return Ok(None);
+    };
+    let at = json!({ "line": line });
+    let params = json!({ "range": { "start": at, "end": at } });
+    let entry = ctx.dispatch("doc.links", params)?["links"][0]["target"].take();
+    if entry.is_null() {
+        return Ok(Some(first));
+    }
+    // Past the first character of the last, so that its link is in it.
+    let end = json!({ "line": last, "col": 2 });
+    let range = json!({ "start": { "line": first }, "end": end });
+    let params = json!({ "path": list, "range": range });
+    let links = ctx.dispatch("doc.links", params)?;
+    let mut links = links["links"].as_array().into_iter().flatten();
+    Ok(links.find_map(|link| {
+        let number = link["source"]["start"]["line"].as_u64()?;
+        let same = link["target"] == entry && alike.binary_search(&number).is_ok();
+        same.then_some(number)
+    }))
 }
 
 /// The line a link's `target` names.

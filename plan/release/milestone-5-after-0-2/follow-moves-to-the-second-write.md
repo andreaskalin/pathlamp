@@ -14,10 +14,18 @@ so that I do not look at the first of two while the second is further down.
 
 ## Acceptance criteria
 
-- [ ] Two writes to different places, told as one change or with the second told late: following ends at the line of the last text, and `user.changes` has that line.
-- [ ] A change is still told once, and no reload is added for a file that changed once.
+- [x] Two writes to different places, told as one change or with the second told late: following ends at the line of the last text, and `user.changes` has that line.
+- [x] A change is still told once, and no reload is added for a file that changed once.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core.
 * **Points:** 2. **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* The fault was real, and worse than it was read: following stayed at the first of two quick writes, or went to line 1 a second later.
+* Each reload that the change feed notes has the stamp of the file (time of change and length) from before its read. A change told afterwards is in the text when the file still has that stamp, and is told at once; else it waits for a later reload. A reload that finds no changed line keeps the line of the one before, when that was not told or the stamp is the same. Where the time is of whole seconds (FAT, some network mounts), or no stamp is taken, the older rule holds.
+* `red` proven for 493dcff9b, 9f5e5e569 and 5d8cbe87c.
+* **Verified:** a fresh review in the real viewer with the system's watchers, 20 rounds each: appending, a formatter, and a `chmod` soon after a write no longer end at line 1 (on `main` 2, 1 and 15 of 20); no change lost, doubled or out of order in 465 random walks. Its two small findings and a third, older one are mended.
+* **Known limits:** a `touch`, or the same bytes written again, still gives line 1, and so can a file that is removed and written anew; both are under "Bugs to triage".

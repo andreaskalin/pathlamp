@@ -224,6 +224,14 @@ fn a_panic_beside_a_frame_that_ends_gives_the_terminal_back_after_it() {
     assert!(!output.contains("late frame"), "{output:?}");
 }
 
+/// How long the fixture says the panic waited.
+#[track_caller]
+fn waited_ms(output: &str) -> u32 {
+    let (_, waited) = output.split_once("waited ").unwrap();
+    let (waited, _) = waited.split_once(" ms").unwrap();
+    waited.parse().unwrap()
+}
+
 /// The wait is one second; that it is not much shorter is all that a
 /// loaded machine lets a test say.
 #[test]
@@ -235,10 +243,18 @@ fn a_panic_beside_a_frame_that_never_ends_waits_and_gives_the_terminal_back() {
     session(&output);
     let (_, after) = output.split_once("https://example.org/half").unwrap();
     assert!(after.starts_with("\x1b\\"), "{after:?}");
-    let (_, waited) = output.split_once("waited ").unwrap();
-    let (waited, _) = waited.split_once(" ms").unwrap();
-    let waited: u32 = waited.parse().unwrap();
+    let waited = waited_ms(&output);
     assert!(waited >= 500, "only {waited} ms");
+}
+
+/// Longer than the usual second, so that the wait tells which limit it had.
+#[test]
+fn a_panic_waits_as_long_as_it_was_told_for_a_frame_that_never_ends() {
+    let steps = ["panic-limit=3000", "enter", "panic-beside-a-stuck-frame"];
+    let harness = panicked_with(&steps, BESIDE);
+    let output = output(&harness);
+    let waited = waited_ms(&output);
+    assert!(waited >= 3000, "only {waited} ms");
 }
 
 #[test]

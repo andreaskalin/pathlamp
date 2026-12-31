@@ -48,14 +48,24 @@ pathlamp <(git show HEAD:a.md)  # what a command prints
 With several files, the list of them is the document behind the first
 one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 `+G` opens a file at its last line. A file name that starts with a plus
-is written `./+name`. A document that comes from standard input cannot
-be reloaded.
+is written `./+name`.
+
+pathlamp does not start when an option you give, such as `-N`, or both
+words of a command, such as `ctl` and `doc.text`, are also names of
+files in the working directory: for all files of a folder that others
+made, write `pathlamp ./*`, and before names that another program lists,
+put `--`. When pathlamp is the pager of another program (`core.pager`,
+`MANPAGER`), put its flags in
+[`$PATHLAMP`](configuration.md#the-environment) and not in that setting,
+so that a file with such a name does not stop it.
 
 In `bash` and `zsh`, `pathlamp <(command)` shows what the command prints,
 and `pathlamp <(command) <(other)` opens the output of two commands in one
 viewer. A named pipe can be opened by its name too. The text
-is shown as it arrives, and keys work meanwhile. A pipe is read once, so
-like standard input it cannot be reloaded, and it takes no bookmark.
+is shown as it arrives, and keys work meanwhile. Standard input and a pipe
+are read once: what they gave cannot be read again. `:doc.reload` there only
+shows what has arrived since, and changes nothing when nothing has. Neither
+takes a bookmark.
 
 When the output is not a terminal, for example in a pipe, pathlamp
 prints the file as text and exits, like `cat`: `pathlamp README.md | head`
@@ -117,7 +127,7 @@ too.
   `[\s\S]`, which is any character.
 * `^$` goes to the empty lines, and `^\s*$` to those that have only blanks
   as well. The row of an empty line has one marked cell; the space between
-  the blocks of rendered markdown has none. Every other pattern that can
+  the blocks of rendered markdown is not marked as found. Every other pattern that can
   match no character, such as `x*`, finds the empty lines too.
 * While what you have typed is not a valid pattern yet, as `foo(`, the last
   valid one stays shown. `enter` then says what is wrong and leaves the
@@ -196,6 +206,17 @@ program of your choice, as `docs/configuration.md` describes under
 that its text names (`\\server\share\x.md`); following a link to one does.
 The document's own server, the project root's, and a drive letter you have
 mapped count as yours.
+
+The link you choose with `tab` (or `F`) stays chosen until you go
+somewhere else. A key or a click that moves the cursor, the page or the
+document ends the choice, also when there was nowhere to move, and so
+does `esc`; `enter` then does what it does with nothing chosen, and in a
+list it opens the entry you are on. So do going to the help, also when you
+come back, and a search that has moved the view, also when you give it up.
+The wheel leaves the choice, as do scrolling sideways, copying and opening
+a prompt. A new width of the window, a change of wrapping and a reload of
+the file end it. While none of the chosen link is on the screen, `enter`
+does not follow it; wheel back to it and it does.
 
 A link can lead to a named pipe, a socket or a device. Reading one might
 never end, so it is not opened, and pathlamp says which it is. The same
@@ -372,7 +393,8 @@ once the changes have settled (a tenth of a second). You stay at the
 same place: the position, the history and the marks are found again by
 their text, so you do not lose your place if lines are added above.
 The status line says `reloaded`. A file that is deleted stays on the
-screen as it was. A document from standard input cannot be reloaded.
+screen as it was. Standard input and a pipe are no files to read again;
+more of their text is shown as it arrives.
 
 When another program, such as a file server, holds a lease on a file,
 pathlamp waits at most two seconds for it to be given back. If it is not,
@@ -555,6 +577,35 @@ Known limits:
 - XML entities are not resolved and no DTD is read: `&amp;` is shown
   as written.
 
+## Diagrams in markdown
+
+A fenced block in the language `mermaid` is drawn as its diagram: a
+flowchart, or a sequence, class, state, entity relationship or gantt
+diagram. The drawing is text, so it is there in every terminal, also over
+ssh and inside tmux and zellij, and `pathlamp render` prints it too.
+
+You see the source, as it is written:
+
+- for a moment, until the drawing is ready;
+- of a diagram of another kind, such as a pie chart or a mind map, of one
+  with an error in it, and of a very large one; there is no message;
+- while a search has led into it, until you clear the search with `esc`;
+- of all of them with the key `=`, which shows the file
+  [as it is written](#markdown-as-it-is-written), and after you turn
+  drawings off: `view.draw = false` in the settings, or
+  `config.toggle name=view.draw` in a running viewer. That turns off the
+  formulas and the images too.
+
+A diagram is drawn for the width of the window, and again when that
+changes. One that needs more room is wider than the window: `.` and `,`, or
+`shift-right` and `shift-left`, scroll sideways, as in a wide table.
+
+A search finds the text of the source, not the drawn lines: see [Moving and
+searching](#moving-and-searching). A drawing is selected and copied as a
+whole, and you get its source with the fences: see [Copying](#copying). The
+[configuration guide](configuration.md#diagrams) has its colours and
+characters.
+
 ## Formulas in markdown
 
 A formula in TeX is known as one in a markdown file, wherever text can be:
@@ -727,7 +778,9 @@ with an empty line gives the whole file back, at the line you are on;
 `left` returns to the list. With a selection, as you make one with the
 mouse, `y` copies it and `esc` ends it; without one `y` is a line up.
 With a selection `esc` only ends it; `esc u`, `esc v` and the others work
-once there is none. `v` opens the file in your editor, as `E` does in every
+once there is none. With no selection a lone `esc` ends the choice of a
+link, and `esc u`, `esc v` and the others work as before; a key after
+`esc` that goes on with none of them is itself. `v` opens the file in your editor, as `E` does in every
 profile; in the cursor mode it starts a selection. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
 The full tables of the three profiles are in the [key sheet](keys.md).

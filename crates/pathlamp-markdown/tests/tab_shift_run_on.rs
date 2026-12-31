@@ -76,7 +76,7 @@ fn emphasis_after_an_angle_bracket_that_is_text() {
     check("- > a\n\t\t> *b* c");
 }
 
-// A NUL is a space to comrak, also in the indent of a line.
+// A NUL is no blank to comrak, also in the indent of a line.
 #[test]
 fn emphasis_after_a_nul_in_the_indent_of_a_line() {
     check("- - - a\n\t\0*b* c");

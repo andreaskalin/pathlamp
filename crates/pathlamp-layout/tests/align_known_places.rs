@@ -302,7 +302,7 @@ impl Written {
         }
         for line in &code.lines {
             if line.nul {
-                self.shown("\0", " ", 0);
+                self.shown("\0", "\0", 0);
             }
             self.shown(line.ending, " ", 0);
             if line.mark {
@@ -385,13 +385,16 @@ fn expected(w: &Written) -> Vec<Grapheme> {
         let text: String = span.iter().map(|&(c, _)| c).collect();
         let mut chars = span.iter();
         for g in graphemes(&text) {
-            out.push(Grapheme {
-                text: g.to_string(),
-                characters: g
-                    .chars()
-                    .map(|_| chars.next().expect("a character").1.clone())
-                    .collect(),
-            });
+            let characters: Vec<Range<usize>> = g
+                .chars()
+                .map(|_| chars.next().expect("a character").1.clone())
+                .collect();
+            // A NUL is shown as `^@`, two cells of its one byte.
+            let shown = if g == "\0" { vec!["^", "@"] } else { vec![g] };
+            out.extend(shown.into_iter().map(|text| Grapheme {
+                text: text.to_string(),
+                characters: characters.clone(),
+            }));
         }
     }
     out

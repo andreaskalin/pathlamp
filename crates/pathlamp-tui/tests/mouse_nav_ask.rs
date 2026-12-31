@@ -104,7 +104,10 @@ fn asked(path: &Path) -> EventLoop {
 fn a_click_on_an_external_link_asks_as_enter_does() {
     let (_tmp, path) = doc();
     let mut twin = asked(&path);
-    let expected = state(&mut twin);
+    let mut expected = state(&mut twin);
+    // The click moved the cursor, so no link is chosen; `enter` kept it.
+    assert_eq!(expected["panes"]["context"], "link", "premise");
+    expected["panes"]["context"] = json!("document");
 
     let mut view = asking(&path);
     let (col, row) = cell_of(&mut view, "web", 1);

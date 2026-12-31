@@ -69,7 +69,9 @@ use std::time::{Duration, Instant};
 
 use pathlamp_command::{Context, Error, RegisterError, Registry};
 use pathlamp_fs::project_root_of;
-use pathlamp_git::call::{GitCall, parse_repository, repository_call, settings_call};
+use pathlamp_git::call::{
+    GitCall, parse_prefix, parse_repository, prefix_call, repository_call, settings_call,
+};
 use pathlamp_git::settings::{overrides, parse_settings};
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::os::current_os;
@@ -335,13 +337,7 @@ impl<'a> Runner<'a> {
     /// stdout when it succeeded, else the error that ends the job. It
     /// runs no program that the project names (see the module).
     pub(super) fn run(&self, call: &GitCall) -> Result<Captured, Error> {
-        let repository = match self.repository.get() {
-            Some(repository) => repository,
-            None => {
-                let found = self.find_repository()?;
-                self.repository.get_or_init(|| found)
-            }
-        };
+        let repository = self.repository()?;
         let mut variables = self.settings_put(repository)?;
         let mut call = call.clone();
         // Git reads every file of this list, also those before an empty
@@ -354,6 +350,24 @@ impl<'a> Runner<'a> {
         }
         variables.extend_from_slice(&repository.variables);
         self.succeed(&call, variables, Purpose::Answer)
+    }
+
+    /// The path of the directory from the top of the work tree, ending in
+    /// `/`, as git's names are; empty at the top, `None` outside it. It
+    /// runs no program that the project names.
+    pub(super) fn prefix(&self) -> Result<Option<String>, Error> {
+        let variables = self.repository()?.variables.clone();
+        let said = self.succeed(&prefix_call(), variables, Purpose::Question)?;
+        Ok(parse_prefix(&said.bytes).map(|prefix| String::from_utf8_lossy(prefix).into_owned()))
+    }
+
+    /// The repository, found at the first call.
+    fn repository(&self) -> Result<&Repository, Error> {
+        if let Some(repository) = self.repository.get() {
+            return Ok(repository);
+        }
+        let found = self.find_repository()?;
+        Ok(self.repository.get_or_init(|| found))
     }
 
     /// Runs `call` in the directory, with `variables`; an error when git
@@ -681,20 +695,25 @@ fn program() -> Result<PathBuf, Stopped> {
 
 /// The settings that every call of the git `program` gets on its command
 /// line, where they go before any other.
-fn fixed_settings(program: &Path) -> [String; 5] {
+fn fixed_settings(program: &Path) -> [OsString; 6] {
     // Below a file there is nothing, on every system: no hook is found.
     let no_hooks = std::path::absolute(program)
         .unwrap_or_else(|_| program.to_path_buf())
         .join("none");
+    let mut hooks_path = OsString::from("core.hooksPath=");
+    hooks_path.push(no_hooks);
     [
-        "core.quotePath=false".to_owned(),
-        "core.fsmonitor=false".to_owned(),
-        format!("core.hooksPath={}", no_hooks.display()),
+        "core.quotePath=false".into(),
+        "core.fsmonitor=false".into(),
+        hooks_path,
         // Git from 2.38 on takes no directory for a bare repository that
         // nobody named.
-        "safe.bareRepository=explicit".to_owned(),
+        "safe.bareRepository=explicit".into(),
         // Another value has git start itself in the submodule.
-        "diff.submodule=short".to_owned(),
+        "diff.submodule=short".into(),
+        // git's names are those from the top of the work tree, and no
+        // file above the directory asked in is left out.
+        "diff.relative=false".into(),
     ]
 }
 
@@ -710,12 +729,12 @@ fn run(
     cancelled: impl Fn() -> bool,
 ) -> Result<Finished, Stopped> {
     let program = program()?;
-    let mut args = vec!["--no-pager".to_owned()];
+    let mut args: Vec<OsString> = vec!["--no-pager".into()];
     for setting in fixed_settings(&program) {
-        args.extend(["-c".to_owned(), setting]);
+        args.extend(["-c".into(), setting]);
     }
-    args.extend(["-C".to_owned(), dir.display().to_string()]);
-    args.extend(call.args.iter().cloned());
+    args.extend(["-C".into(), dir.into()]);
+    args.extend(call.args.iter().map(OsString::from));
     let env = VARIABLES
         .iter()
         .map(|(name, value)| (name.into(), value.map(OsString::from)))

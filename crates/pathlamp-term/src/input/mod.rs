@@ -450,8 +450,9 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyModifiers};
 
-    /// The pause state is the process's: the tests that pause take turns.
-    #[cfg(unix)]
+    /// The pause state and when the last input came are the process's: the
+    /// tests that start a device thread, which changes them, or that set
+    /// them, take turns.
     static PAUSING: Mutex<()> = Mutex::new(());
 
     #[test]
@@ -708,5 +709,63 @@ mod tests {
         let rest = "ell\x1b[201~";
         let whole = Input::Event(Event::Paste("for the shell".into()));
         assert_eq!(reads(&[(cut, false), (rest, false)]), [whole]);
+    }
+
+    /// Whether the next bytes the device thread sends came to be dropped.
+    #[cfg(unix)]
+    fn next_is_dropped(chunks: &Receiver<Chunk>) -> bool {
+        match chunks.recv_timeout(Duration::from_secs(10)) {
+            Ok(Chunk::Bytes { dropped, .. }) => dropped,
+            _ => panic!("no bytes"),
+        }
+    }
+
+    /// As a suspend does: it waits for the answers, and takes keys again
+    /// once it is over.
+    #[cfg(unix)]
+    #[test]
+    fn keys_are_dropped_while_that_is_asked_for_and_not_after() {
+        use std::io::Write;
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let (sender, chunks) = mpsc::channel();
+        start_reading(from_pipe(reader), sender).unwrap();
+        let keys = drop_keys();
+        writer.write_all(b"a").unwrap();
+        let during = next_is_dropped(&chunks);
+        drop(keys);
+        writer.write_all(b"b").unwrap();
+        let after = next_is_dropped(&chunks);
+        // The reader ends with the pipe, before another test pauses.
+        drop(writer);
+        while chunks.recv_timeout(Duration::from_secs(10)).is_ok() {}
+        assert_eq!((during, after), (true, false));
+    }
+
+    /// Not at all would be a loop that spins, and would give up on a
+    /// sequence of which the rest is still on its way.
+    #[test]
+    fn a_reader_waits_without_limit_for_a_key_and_a_while_for_the_rest_of_one() {
+        let (_sender, chunks) = mpsc::channel();
+        let mut reader = Reader {
+            chunks,
+            decoder: Decoder::default(),
+            cut: None,
+            dropping: false,
+            came: Instant::now(),
+        };
+        assert_eq!(reader.patience(), None);
+        reader.decoder.feed(b"\x1b");
+        assert_eq!(reader.decoder.next(), None);
+        assert!(reader.patience() >= Some(ESCAPE_TIMEOUT));
+    }
+
+    #[test]
+    fn quiesce_waits_until_the_terminal_has_been_quiet_for_a_moment() {
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
+        let last = Instant::now();
+        *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(last);
+        quiesce();
+        assert!(last.elapsed() >= QUIET, "{:?}", last.elapsed());
     }
 }

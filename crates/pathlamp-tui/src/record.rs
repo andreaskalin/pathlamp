@@ -56,6 +56,7 @@ use pathlamp_layout::{Layout, LineUnit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ends::Moved;
 use crate::view::{DocView, RecordKey, RecordRow, ViewState, run_width};
 
 #[derive(Deserialize, JsonSchema)]
@@ -739,6 +740,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |view: &mut ViewState, p: RecordParams| {
             view.client_size()?;
             let rows = view.active_rows()?;
+            view.go_back_to_move();
             let shown = view.active_mut();
             let (top, was) = (shown.global_top(), shown.record);
             let row = shown.set_record(p.enabled)?;
@@ -772,19 +774,23 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let rows = view.active_rows()?;
             let margin = view.effective_margin(rows);
             let count = p.count.unwrap_or(1);
+            view.moved_on(Moved::ByCommand);
             // A step of no rows is none: a scroll of no lines would still
             // bring the cursor inside the margin.
             if count != 0 {
+                view.go_back_to_move();
                 let shown = view.active_mut();
                 if !(shown.record && shown.step_record_row(count, rows, margin)) {
                     crate::motion::scroll_lines(view, count)?;
                 }
             }
-            let shown = view.active();
-            Ok::<_, Error>(StepResult {
-                row: shown.cursor_row(),
-                line: shown.cursor_source_line().unwrap_or(1),
-            })
+            Ok::<_, Error>(view.at_place(|view| {
+                let shown = view.active();
+                StepResult {
+                    row: shown.cursor_row(),
+                    line: shown.cursor_source_line().unwrap_or(1),
+                }
+            }))
         },
     )
 }

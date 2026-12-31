@@ -136,6 +136,11 @@ pub(crate) fn give_back(session: &mut Session) {
     };
     let view = view_state(session);
     let active = view.active();
+    if active.told().is_some() {
+        // Nothing moved the cursor from the place since: the wheel's screen
+        // stays.
+        return;
+    }
     let Some((shown, now)) = origin.shown.zip(active.shown.clone()) else {
         return;
     };

@@ -63,7 +63,9 @@ them.
   each sees what the one before it left, the view's part included.
   One thing differs in a batch array: nothing is waited for between its
   commands, so `doc.open` of a large file that a job parses is answered at
-  once, with `complete` false and `job`.
+  once, with `complete` false and `job`. A `job.wait` for a running job is
+  1004 in an array on a socket; in `pathlamp run --batch`, which serves
+  nobody else, it waits, in an array too.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
 - **A request line is at most 1 MiB** (1 048 576 bytes, the line
@@ -229,6 +231,12 @@ Work that can take longer than a frame returns at once:
   (`search.progressed`, `search.finished`).
 - `job.status job=j12`, `job.cancel job=j12`, `job.wait job=j12
   timeout_ms=5000`.
+- An argument before a `--` that begins with a `-` (but `-` alone) is a
+  usage error (status 2) when it is the name of something in the working
+  directory, or a path that begins with one, or when that cannot be told.
+  In `run` and `ctl` the same holds when the subcommand's word and the
+  command both are such names. It is looked at before anything is read: no
+  configuration, no session (0.2.3).
 - `pathlamp run` and `pathlamp ctl` accept `--wait`, which waits for the
   job and prints its final result. This is what scripts normally want.
 - In the viewer, a job that the reader started, by a key or at the prompt,
@@ -252,7 +260,7 @@ timeout = "5s"
 
 | Mode | Behaviour |
 |---|---|
-| `async` | Runs detached from the UI. Output is handled when it exits. |
+| `async` | Runs detached from the UI. Output is handled when it exits. It is read through a pipe: a program that writes after pathlamp has ended is ended by that, unless it sent its output elsewhere. |
 | `filter` | The caller (key, prompt or script) waits for the result, up to `timeout`. The main loop keeps running: the program is an ordinary job, and input typed meanwhile is queued. For quick transformations. |
 | `foreground` | pathlamp leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
 
@@ -262,7 +270,12 @@ timeout = "5s"
 - Large data (selection, document text) goes on stdin, never in the
   environment.
 - `stdout = "commands"` means each output line is a command string or a
-  JSON-RPC request, executed in order.
+  JSON-RPC request, executed in order. The lines wait for a large file as
+  requests on one connection do: before each line, and before the job
+  finishes, while a job parses the current document or reads the file that
+  the line reloaded. The program's job is `running` meanwhile; cancelling
+  it drops the lines that are left. A program that prints no line waits for
+  nothing.
 - The command is then callable as `user.send_to_claude` from keys, the
   prompt and scripts.
 - Hooks bind user commands to events: `[hooks."doc.opened"]`.
