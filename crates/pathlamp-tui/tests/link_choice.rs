@@ -113,3 +113,39 @@ fn what_only_scrolls_or_only_asks_leaves_the_choice() {
         assert_eq!(current(&mut view), "a.md", "{method} {params}");
     }
 }
+
+#[test]
+fn a_jump_ends_the_choice() {
+    for (method, params) in [
+        ("search.next", json!({})),
+        ("mark.jump", json!({"name": "m"})),
+        ("nav.goto", json!({"path": "start.md", "line": 3})),
+    ] {
+        let (mut view, _tmp) = less(LONG);
+        ok(&mut view, "mark.set", json!({"name": "m"}));
+        ok(&mut view, "search.start", json!({"pattern": "p1"}));
+        ok(&mut view, "search.accept", json!({}));
+        select_link(&mut view);
+        ok(&mut view, method, params);
+        none_chosen(&mut view);
+    }
+}
+
+#[test]
+fn a_followed_link_and_back_leave_nothing_chosen() {
+    let (mut view, _tmp) = less(THREE);
+    select_link(&mut view);
+    ok(&mut view, "view.follow", json!({}));
+    assert_eq!(current(&mut view), "a.md");
+    ok(&mut view, "nav.back", json!({}));
+    assert_eq!(current(&mut view), "start.md");
+    none_chosen(&mut view);
+}
+
+#[test]
+fn search_clear_ends_the_choice() {
+    let (mut view, _tmp) = less(THREE);
+    select_link(&mut view);
+    ok(&mut view, "search.clear", json!({}));
+    none_chosen(&mut view);
+}
