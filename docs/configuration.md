@@ -366,7 +366,8 @@ and each value marked is taken whole, one per line. A [formatted
 file](#formatted-json-and-xml) is taken as the rows marked, since it may
 be one long line. An empty line is its line end, and a blank row between
 two blocks adds nothing to the text. A blank row inside a selection, by
-rows or by characters, is marked with one cell, as in vi; a selection of
+rows or by characters, is marked with one cell, as in vi, and so is an
+empty line that the selection begins or ends on; a selection of
 such rows alone is empty, and `y` copies nothing and stays in the mode.
 `v` and `V` switch between characters and rows without moving the ends.
 
