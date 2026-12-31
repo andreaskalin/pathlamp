@@ -1,0 +1,122 @@
+clipboard = "osc52+native"
+view.join_lines = false
+view.raw_control = true
+view.title = false
+
+[dir]
+preview_blocks = 20
+preview_delay = 200
+
+[editor]
+command = "hx"
+
+[format]
+auto = "always"
+auto_min_line = 500
+copy = "shown"
+max_line = 100000
+outline_depth = 5
+
+[git]
+marks = false
+
+[hooks]
+rate_limit = 5
+
+[hooks."doc.opened"]
+run = "git --version"
+stdout = "ignore"
+
+[nav]
+external_open = "command"
+external_command = "xdg-open"
+implicit_links = false
+
+[source]
+long_line_threshold = 200000
+
+[term]
+alternate_screen = false
+mouse = "never"
+quit_if_one_screen = false
+
+[tui]
+breadcrumbs = false
+copy_on_select = true
+
+[commands.word_count]
+run = "git --version"
+mode = "filter"
+stdin = "selection"
+stdout = "status"
+timeout = "5s"
+
+[commands.shell_it]
+run = "git --version"
+mode = "foreground"
+stdin = "document"
+
+[commands.back]
+run = "git --version"
+stdout = "commands"
+
+[open_with.pdf]
+run = "git"
+
+[open_with.png]
+run = "git log"
+
+[open_with.html]
+run = "git --version"
+mode = "foreground"
+
+[send.zellij]
+submit = false
+
+[send.tmux]
+submit = true
+
+[send.kitty]
+to = "unix:/tmp/kitty"
+submit = false
+
+[send.wezterm]
+submit = false
+
+[send.templates.refactor]
+text = "Refactor this method:\n\n{selection}\n\n{path}:{line}"
+
+[send.templates.review]
+text = "Review this {language} code:\n\n{selection}"
+
+[keys.document]
+"ctrl-j" = "view.scroll unit=line count=5"
+"g x" = "view.goto target=line value=1"
+"ctrl-k" = ""
+"S" = "search.filter_lines pattern=fn"
+"g u" = "prompt.open kind=project path=untracked ignore=false"
+"g s" = "user.send template=review"
+"g c" = "user.send_zellij template=refactor"
+"g w" = "user.word_count"
+"& &" = "search.filter_lines pattern=TODO"
+
+[keys.toc]
+"x" = "toc.collapse"
+[keys.dir]
+"x" = "dir.up"
+[keys.results]
+"x" = "nav.back"
+[keys.prompt]
+"ctrl-t" = "prompt.abort"
+[keys.pick]
+"ctrl-u" = "prompt.abort"
+[keys.hints]
+"ctrl-t" = "hints.cancel"
+[keys.ask]
+"z" = "view.answer value=no"
+[keys.select]
+"c" = "sel.yank target=selection"
+[keys.help]
+"x" = "nav.back"
+[keys.cursor]
+"z" = "sel.clear"

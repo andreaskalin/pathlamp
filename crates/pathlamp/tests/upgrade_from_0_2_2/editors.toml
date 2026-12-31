@@ -1,0 +1,11 @@
+[fallback]
+args = ["+{line}", "{file}"]
+
+[[editor]]
+names = ["vi", "vim", "nvim"]
+args = ["+call cursor({line},{col})", "{file}"]
+
+[[editor]]
+names = ["code", "cursor", "windsurf"]
+args = ["--goto", "{file}:{line}:{col}"]
+wait = "--wait"
