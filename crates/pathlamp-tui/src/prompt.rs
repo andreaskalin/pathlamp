@@ -185,6 +185,8 @@ pub(crate) struct PromptLine {
     /// The finder's list, and the row selected in it, if one is.
     list: Vec<finder::Candidate>,
     selected: Option<usize>,
+    /// What stands over the list's columns, when it has rows to name.
+    heading: Option<String>,
     /// What is said in place of the list.
     note: Option<panes::Note>,
 }
@@ -256,6 +258,12 @@ impl PromptState {
                 .as_ref()
                 .is_none_or(panes::Picker::selects)
                 .then_some(self.finder.selected),
+            heading: self
+                .finder
+                .panes
+                .as_ref()
+                .filter(|_| !self.finder.list.is_empty())
+                .map(|picker| picker.heading().to_owned()),
             note: self.finder.panes.as_ref().and_then(panes::Picker::note),
         })
     }
@@ -1252,18 +1260,24 @@ pub(crate) fn drawn(session: &mut Session, height: u16, width: u16) {
 /// Draws the finder's list in the rows above `below`, best first from
 /// the top, as many as fit: the selected row in the status line's style,
 /// the matched characters of each set apart by turning the reverse
-/// attribute the other way round from the row's.
+/// attribute the other way round from the row's. A heading has a row of
+/// its own above them, dim; a list too low for it and two rows goes
+/// without.
 fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     let Some(prompt) = &view.prompt else { return };
-    let width = usize::from(buffer.area.width);
     // The screen's rows, as the question's `limit` counts them: the
     // buffer is one row shorter.
     let height = view.size().map_or(buffer.area.height, |size| size.height);
+    let rows = finder::rows(height);
+    let heading = prompt
+        .heading
+        .as_deref()
+        .filter(|_| rows >= 2 && below >= 3);
     let shown = prompt
         .list
         .len()
-        .min(finder::rows(height))
-        .min(usize::from(below));
+        .min(rows)
+        .min(usize::from(below) - usize::from(heading.is_some()));
     // A list longer than its rows is scrolled to keep the selected row
     // in the middle, as the contents pane is.
     let first = prompt
@@ -1273,48 +1287,62 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
         .min(prompt.list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
     let plain = ratatui::style::Style::default();
+    let mut y = below.saturating_sub(u16::try_from(shown).unwrap_or(u16::MAX));
+    if let (Some(heading), Some(above)) = (heading, y.checked_sub(1)) {
+        let dim = cell_style(&view.theme.resolve("dir.hidden"));
+        draw_row(view, buffer, above, heading, &[], dim);
+    }
     for (n, candidate) in prompt.list.iter().skip(first).take(shown).enumerate() {
-        let Some(y) = below.checked_sub(u16::try_from(shown - n).unwrap_or(u16::MAX)) else {
-            continue;
-        };
         let row = if Some(first + n) == prompt.selected {
             selected
         } else {
             plain
         };
-        buffer.set_string(0, y, " ".repeat(width), row);
-        let mark = if row
-            .add_modifier
-            .contains(ratatui::style::Modifier::REVERSED)
-        {
-            row.remove_modifier(ratatui::style::Modifier::REVERSED)
-        } else {
-            row.add_modifier(ratatui::style::Modifier::REVERSED)
-        };
-        let mut room = width.saturating_sub(2);
-        let cut = text_width(&clean(&candidate.text)) > room;
-        if cut {
-            room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
+        draw_row(view, buffer, y, &candidate.text, &candidate.positions, row);
+        y += 1;
+    }
+}
+
+/// Draws `text` on row `y` in the style `row`, the characters at
+/// `positions` set apart; a text too wide for the row is cut at its end.
+fn draw_row(
+    view: &ViewState,
+    buffer: &mut Buffer,
+    y: u16,
+    text: &str,
+    positions: &[usize],
+    row: ratatui::style::Style,
+) {
+    let width = usize::from(buffer.area.width);
+    buffer.set_string(0, y, " ".repeat(width), row);
+    let mark = if row
+        .add_modifier
+        .contains(ratatui::style::Modifier::REVERSED)
+    {
+        row.remove_modifier(ratatui::style::Modifier::REVERSED)
+    } else {
+        row.add_modifier(ratatui::style::Modifier::REVERSED)
+    };
+    let text = clean(text);
+    let mut room = width.saturating_sub(2);
+    let cut = text_width(&text) > room;
+    if cut {
+        room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
+    }
+    let mut x = 1;
+    for (at, c) in text.chars().enumerate() {
+        let w = text_width(&c.to_string());
+        if x - 1 + w > room {
+            break;
         }
-        let mut x = 1;
-        for (at, c) in clean(&candidate.text).chars().enumerate() {
-            let w = text_width(&c.to_string());
-            if x - 1 + w > room {
-                break;
-            }
-            let style = if candidate.positions.contains(&at) {
-                mark
-            } else {
-                row
-            };
-            if let Ok(column) = u16::try_from(x) {
-                buffer.set_string(column, y, c.to_string(), style);
-            }
-            x += w;
+        let style = if positions.contains(&at) { mark } else { row };
+        if let Ok(column) = u16::try_from(x) {
+            buffer.set_string(column, y, c.to_string(), style);
         }
-        if cut && let Ok(column) = u16::try_from(x) {
-            buffer.set_string(column, y, ellipsis(view.glyphs), row);
-        }
+        x += w;
+    }
+    if cut && let Ok(column) = u16::try_from(x) {
+        buffer.set_string(column, y, ellipsis(view.glyphs), row);
     }
 }
 

@@ -36,12 +36,21 @@ use serde_json::{Value, json};
 use super::finder::Candidate;
 use super::{Accepted, PromptKind, PromptState, begin, leave, mirror, refused};
 use crate::repeats::{Repeats, drop_held};
-use crate::status::{ellipsis, truncate_left, truncate_right};
+use crate::status::{ellipsis, text_width, truncate_left, truncate_right};
 use crate::view::{ViewState, view_state};
 
 /// The most columns of a command and of a directory in a row, so that a
-/// long one does not push the rest out of sight.
-const FIELD_LIMIT: usize = 40;
+/// long one does not push the rest out of sight: with both as long, the
+/// directory still ends on a screen of 80 columns.
+const COMMAND_LIMIT: usize = 24;
+const DIRECTORY_LIMIT: usize = 32;
+
+/// What the heading names the columns, in their order; the first is of the
+/// id and the mark of the paired pane.
+const HEADINGS: [&str; 4] = ["pane", "command", "directory", "title"];
+
+/// What parts two columns.
+const GAP: usize = 2;
 
 /// What `prompt.accept` says while the list is read.
 const NOT_YET: &str = "no pane to pick yet";
@@ -61,6 +70,8 @@ pub(crate) struct Picker {
     /// Whether a pick was refused and nothing was chosen since: no row is
     /// selected.
     refused: bool,
+    /// What stands over the columns of the rows.
+    heading: String,
 }
 
 enum Step {
@@ -92,6 +103,11 @@ impl Picker {
             _ if self.panes.is_empty() => Some(Note::NoOther),
             _ => None,
         }
+    }
+
+    /// What stands over the columns of the list's rows.
+    pub(crate) fn heading(&self) -> &str {
+        &self.heading
     }
 
     /// Whether a row is selected.
@@ -173,10 +189,76 @@ fn hits(
     Ok(hits)
 }
 
-/// The row of `pane`: the id, `(paired)`, the command, the directory and
-/// the title, a long command cut at its end and a long directory at its
-/// beginning.
-fn row(pane: &PaneRow, positions: &[Vec<usize>; FIELDS], glyphs: Glyphs) -> Candidate {
+/// The mark beside the id of the pane the sends go to.
+fn mark(pane: &PaneRow) -> &'static str {
+    if pane.paired { " (paired)" } else { "" }
+}
+
+/// The command and the directory of `pane` as its row shows them, a long
+/// command cut at its end and a long directory at its beginning.
+fn cut(pane: &PaneRow, glyphs: Glyphs) -> [String; 2] {
+    let dots = ellipsis(glyphs);
+    [
+        truncate_right(&pane.command, COMMAND_LIMIT, dots),
+        truncate_left(&pane.directory, DIRECTORY_LIMIT, dots),
+    ]
+}
+
+/// The columns `text` takes in the list, which draws one character after
+/// the other.
+fn cells(text: &str) -> usize {
+    text.chars()
+        .map(|c| text_width(c.encode_utf8(&mut [0; 4])))
+        .sum()
+}
+
+/// How wide the columns before the title are.
+#[derive(Clone, Copy)]
+struct Widths([usize; 3]);
+
+impl Widths {
+    /// Those that the heading and every one of `panes` fit in, so that the
+    /// columns stay where they are while the list is narrowed.
+    fn of(panes: &[PaneRow], glyphs: Glyphs) -> Widths {
+        let mut widths = [0, 1, 2].map(|column| cells(HEADINGS[column]));
+        for pane in panes {
+            let [command, directory] = cut(pane, glyphs);
+            let taken = [
+                cells(&pane.id) + cells(mark(pane)),
+                cells(&command),
+                cells(&directory),
+            ];
+            for (width, taken) in widths.iter_mut().zip(taken) {
+                *width = (*width).max(taken);
+            }
+        }
+        Widths(widths)
+    }
+
+    /// The blanks after a field of `column` that takes `taken` columns.
+    fn after(self, column: usize, taken: usize) -> String {
+        " ".repeat(self.0[column].saturating_sub(taken) + GAP)
+    }
+
+    fn heading(self) -> String {
+        let mut heading = String::new();
+        for (column, name) in HEADINGS[..3].iter().enumerate() {
+            heading.push_str(name);
+            heading.push_str(&self.after(column, cells(name)));
+        }
+        heading.push_str(HEADINGS[3]);
+        heading
+    }
+}
+
+/// The row of `pane` in columns as wide as `widths`: the id, `(paired)`,
+/// the command, the directory and the title.
+fn row(
+    pane: &PaneRow,
+    positions: &[Vec<usize>; FIELDS],
+    widths: Widths,
+    glyphs: Glyphs,
+) -> Candidate {
     let dots = ellipsis(glyphs);
     let mut row = Candidate::default();
     let mut add = |whole: &str, cut: &str, from_start: bool, positions: &[usize]| {
@@ -198,16 +280,21 @@ fn row(pane: &PaneRow, positions: &[Vec<usize>; FIELDS], glyphs: Glyphs) -> Cand
             }
         }));
     };
-    let mark = if pane.paired { " (paired)  " } else { "  " };
+    let [command, directory] = cut(pane, glyphs);
+    let mark = mark(pane);
     add(&pane.id, &pane.id, false, &positions[0]);
     add(mark, mark, false, &[]);
-    let command = truncate_right(&pane.command, FIELD_LIMIT, dots);
+    let gap = widths.after(0, cells(&pane.id) + cells(mark));
+    add(&gap, &gap, false, &[]);
     add(&pane.command, &command, false, &positions[1]);
-    add("  ", "  ", false, &[]);
-    let directory = truncate_left(&pane.directory, FIELD_LIMIT, dots);
+    let gap = widths.after(1, cells(&command));
+    add(&gap, &gap, false, &[]);
     add(&pane.directory, &directory, true, &positions[2]);
-    add("  ", "  ", false, &[]);
+    let gap = widths.after(2, cells(&directory));
+    add(&gap, &gap, false, &[]);
     add(&pane.title, &pane.title, false, &[]);
+    // Blanks at the end would have a row cut that shows all it has.
+    row.text.truncate(row.text.trim_end().len());
     row
 }
 
@@ -231,6 +318,7 @@ pub(super) fn open(
         step: Step::Listing(job),
         drawn: false,
         refused: again,
+        heading: String::new(),
     });
     mirror(ctx);
     Ok(())
@@ -271,9 +359,11 @@ fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs) {
         return;
     };
     picker.rows = hits.iter().map(|hit| hit.pane).collect();
+    let widths = Widths::of(&picker.panes, glyphs);
+    picker.heading = widths.heading();
     finder.list = hits
         .iter()
-        .map(|hit| row(&picker.panes[hit.pane], &hit.positions, glyphs))
+        .map(|hit| row(&picker.panes[hit.pane], &hit.positions, widths, glyphs))
         .collect();
     finder.selected = 0;
 }
@@ -509,8 +599,9 @@ mod tests {
             ..pane("terminal_2", "claude", "/srv/a")
         }];
         let hit = &matched(&panes, "cl _2")[0];
-        let row = row(&panes[0], &hit.positions, Glyphs::Unicode);
-        assert_eq!(row.text, "terminal_2 (paired)  claude  /srv/a  title");
+        let widths = Widths::of(&panes, Glyphs::Unicode);
+        let row = row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
+        assert_eq!(row.text, "terminal_2 (paired)  claude   /srv/a     title");
         assert_eq!(row.positions, [8, 9, 21, 22]);
     }
 
@@ -520,10 +611,16 @@ mod tests {
         let directory = format!("/{}/end", "日".repeat(40));
         let panes = [pane("%2", &command, &directory)];
         let hit = &matched(&panes, "claude end")[0];
-        let row = row(&panes[0], &hit.positions, Glyphs::Unicode);
-        let fields: Vec<&str> = row.text.split("  ").collect();
-        assert_eq!(fields[1], format!("claude {}…", "x".repeat(32)));
-        assert_eq!(fields[2], format!("…{}/end", "日".repeat(17)));
+        let widths = Widths::of(&panes, Glyphs::Unicode);
+        let row = row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
+        let fields: Vec<&str> = row
+            .text
+            .split("  ")
+            .map(str::trim)
+            .filter(|field| !field.is_empty())
+            .collect();
+        assert_eq!(fields[1], format!("claude {}…", "x".repeat(16)));
+        assert_eq!(fields[2], format!("…{}/end", "日".repeat(13)));
         let marked: String = row
             .positions
             .iter()
@@ -532,7 +629,7 @@ mod tests {
         assert_eq!(marked, "claudeend");
         // A match that was cut away marks nothing.
         let hit = &matched(&panes, &"x".repeat(60))[0];
-        let row = super::row(&panes[0], &hit.positions, Glyphs::Unicode);
-        assert_eq!(row.positions.len(), 32);
+        let row = super::row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
+        assert_eq!(row.positions.len(), 16);
     }
 }
