@@ -10,7 +10,7 @@ mod large_again_common;
 use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use large_again_common::*;
 use pathlamp_core::{Change, ChangeKind, ChangeSink, FileWatcher, TreeWatch};
@@ -74,11 +74,42 @@ impl Written {
         self.save();
     }
 
+    /// Writes a text of the same length to `line`, and gives the file the
+    /// modification time `time`, as a file system that counts whole seconds
+    /// gives two writes within one.
+    fn write_within_a_second(&self, lines: &mut [String], line: usize, time: SystemTime) {
+        lines[line - 1] = "fn b() {}".to_owned();
+        std::fs::write(&self.path, lines.join("\n") + "\n").unwrap();
+        set_time(&self.path, time);
+    }
+
     /// Writes `line` as it was at first.
     fn take_back(&mut self, line: usize) {
         self.lines[line - 1] = "fn a() {}".to_owned();
         self.save();
     }
+}
+
+fn set_time(path: &str, time: SystemTime) {
+    let file = std::fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+/// A time of whole seconds.
+fn whole_second() -> SystemTime {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    UNIX_EPOCH + Duration::from_secs(since.as_secs())
+}
+
+/// Cannot watch any file.
+struct NoFiles;
+
+impl FileWatcher for NoFiles {
+    fn watch(&mut self, _: &Path) -> io::Result<()> {
+        Err(io::Error::other("cannot watch"))
+    }
+
+    fn unwatch(&mut self, _: &Path) {}
 }
 
 /// A session that follows, with the file `followed.rs` open.
@@ -123,6 +154,18 @@ impl Follower {
 
     fn write(&mut self, line: usize) {
         self.file.write(line);
+    }
+
+    fn write_within_a_second(&mut self, line: usize, time: SystemTime) {
+        let mut lines = std::mem::take(&mut self.file.lines);
+        self.file.write_within_a_second(&mut lines, line, time);
+        self.file.lines = lines;
+    }
+
+    /// The file watcher cannot watch any file from now on.
+    fn unwatched(&mut self) {
+        let files = |_| Ok(Box::new(NoFiles) as Box<dyn FileWatcher>);
+        self.reader.session.set_watcher_factory(Box::new(files));
     }
 
     /// The tree watcher tells of one change to each of `paths`, in a batch.
@@ -364,6 +407,44 @@ fn a_reload_of_the_same_text_keeps_the_line_of_the_change() {
         follower.tell();
         assert_eq!(follower.told(), [json!(300)], "{size} lines");
         follower.ends_at(300);
+    }
+}
+
+/// Where the time of a file counts whole seconds, a second write of the same
+/// length within one leaves the file looking as it did.
+#[test]
+fn a_second_write_that_the_look_of_the_file_does_not_show() {
+    for size in SIZES {
+        let mut follower = Follower::on(size);
+        let time = whole_second();
+        follower.write_within_a_second(300, time);
+        follower.reload();
+        follower.tell();
+        follower.write_within_a_second(700, time);
+        follower.tell();
+        assert_eq!(follower.told(), [json!(300)], "{size} lines");
+        follower.reload();
+        assert_eq!(follower.told(), [json!(300), json!(700)], "{size} lines");
+        follower.ends_at(700);
+    }
+}
+
+/// The same for a file that cannot be watched, which the feed reads itself.
+#[test]
+fn a_second_write_that_the_look_of_an_unwatched_file_does_not_show() {
+    for size in SIZES {
+        let mut follower = Follower::on(size);
+        follower.unwatched();
+        let time = whole_second();
+        for line in [300, 700] {
+            follower.write_within_a_second(line, time);
+            follower.tell();
+            if follower.reader.states(READ).iter().any(|s| s == "running") {
+                release_one(&mut follower.reader);
+            }
+        }
+        assert_eq!(follower.told(), [json!(300), json!(700)], "{size} lines");
+        follower.ends_at(700);
     }
 }
 
