@@ -1503,6 +1503,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_nul_in_an_address_does_not_end_it() {
+        for md in ["[a](\0$x$)", "[a](u\0 \"$x$\")", "<ab:\0$x$>"] {
+            assert_eq!(found(md), [], "{md:?}");
+            assert_eq!(shown(md).0, [], "{md:?}");
+        }
+    }
+
     /// None is found that would have to be given up.
     #[test]
     fn a_bracket_in_a_formula_ends_no_label() {
