@@ -204,6 +204,19 @@ fn a_nul_before_a_crlf_in_a_code_span() {
     );
 }
 
+// A NUL before a quote's or a bracket's mark in a code span: it is no
+// blank, so nothing is stripped, and the space at the end is shown.
+
+#[test]
+fn a_nul_before_a_quote_mark_in_a_code_span() {
+    maps("`\0> `", &[("^", "\0"), ("@", ""), (">", ">"), (" ", " ")]);
+}
+
+#[test]
+fn a_nul_before_a_bracket_in_a_code_span() {
+    maps("`\0] `", &[("^", "\0"), ("@", ""), ("]", "]"), (" ", " ")]);
+}
+
 // Two spaces before the text of a code span. CommonMark strips one space
 // from each end, so of the two spaces at the start the first is stripped
 // and the second is shown.

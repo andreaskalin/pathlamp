@@ -146,3 +146,11 @@ fn an_alternative_text_leaves_the_reference_out_however_deep() {
         }
     }
 }
+
+/// The image is within what the model holds, and the reference is not.
+#[test]
+fn a_shallow_image_leaves_out_a_reference_that_is_too_deep() {
+    let md = format!("![{}](u)", deep(20, "x[^n]"));
+    let doc = parse_str(&format!("{md}{NOTE}"));
+    assert_eq!(shown(&doc.blocks), words(20, "x"));
+}
