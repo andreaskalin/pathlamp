@@ -795,7 +795,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     });
                 }
                 let document = parse_decoded(&path, decoded, threshold);
-                reload(registry, document, None, read_at)
+                match reading::asked_for(registry, &path) {
+                    // It takes the place of a reload that a job makes.
+                    Some(others) => super::asked_for_too(registry, &others, |registry| {
+                        reload(registry, document, None, read_at)
+                    }),
+                    None => reload(registry, document, None, read_at),
+                }
             }
         },
     )?;

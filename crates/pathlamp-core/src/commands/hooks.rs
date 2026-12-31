@@ -30,6 +30,13 @@
 //! follow-up runs is attributed to it too, harmlessly: that hook skips
 //! one event it did not cause.
 //!
+//! The end of a job that parses a large file publishes an event too, a
+//! `doc.reloaded`, when no hook acts. `crate::reading` keeps the causes of
+//! each reload that it was asked for ([`causes`]) and publishes the event
+//! with them ([`caused_by`]). A reload that several asked for, made once, is
+//! caused by a hook only if each of them was ([`Causes::or`]): what the
+//! watcher or a reader asked for too still runs it.
+//!
 //! **The rate limit.** A hook runs at most `hooks.rate_limit` times a
 //! second (read for each event); events beyond it are dropped for the
 //! hook, never queued.
@@ -212,8 +219,7 @@ pub(crate) fn run(registry: &mut Registry) {
         if !hooks.rate.admit(&event.name, now, limit) {
             continue;
         }
-        let mut chain = causes;
-        chain.insert(event.name.clone());
+        let chain = causes.of_a_run(&event.name);
         let caused = chain.clone();
         let started = run_declaration(
             registry,
@@ -318,11 +324,7 @@ fn report_missing(registry: &mut Registry, event: &str, error: &Error) {
 /// steps and not between them.
 fn attributed<A: 'static>(follow: Next<A>, chain: Causes) -> Next<A> {
     Box::new(move |registry: &mut Registry, given: A| {
-        let outer = rest(registry);
-        act(registry, Some(chain.clone()));
-        let step = follow(registry, given);
-        rest(registry);
-        act(registry, outer);
+        let step = caused_by(registry, chain.clone(), |registry| follow(registry, given));
         match step {
             Step::Waits { on, next } => Step::Waits {
                 on,
@@ -331,6 +333,53 @@ fn attributed<A: 'static>(follow: Next<A>, chain: Causes) -> Next<A> {
             ended => ended,
         }
     })
+}
+
+/// Does `work`, of which what is published and the jobs started are caused
+/// by `causes` and by nothing else.
+pub(crate) fn caused_by<T>(
+    registry: &mut Registry,
+    causes: Causes,
+    work: impl FnOnce(&mut Registry) -> T,
+) -> T {
+    let outer = rest(registry);
+    act(registry, Some(causes));
+    let done = work(registry);
+    rest(registry);
+    act(registry, outer);
+    done
+}
+
+/// Does `work`, which is also what somebody with the causes `other` asked
+/// for: what is published is caused by the hook that acts only if that is
+/// among `other` too.
+pub(crate) fn asked_for_too<T>(
+    registry: &mut Registry,
+    other: &Causes,
+    work: impl FnOnce(&mut Registry) -> T,
+) -> T {
+    let chain = causes(registry);
+    set_chain(registry, chain.clone().or(other));
+    let done = work(registry);
+    set_chain(registry, chain);
+    done
+}
+
+/// Makes `chain` the causes of what is published from now on, if a hook
+/// acts.
+fn set_chain(registry: &mut Registry, chain: Causes) {
+    take_in(registry);
+    if let Some(acting) = &mut slot(registry).acting {
+        acting.chain = chain;
+    }
+}
+
+/// The causes of what is done now: none when no hook acts.
+pub(crate) fn causes(registry: &Registry) -> Causes {
+    let acting = registry.state::<Hooks>().and_then(|h| h.acting.as_ref());
+    acting
+        .map(|acting| acting.chain.clone())
+        .unwrap_or_default()
 }
 
 /// From now until [`rest`], what is published and the jobs started are
@@ -400,7 +449,7 @@ fn take_in(registry: &mut Registry) {
             continue;
         }
         if let Some(acting) = &hooks.acting {
-            causes.extend(acting.chain.iter().cloned());
+            causes = causes.and(&acting.chain);
         }
         hooks.pending.push_back(Pending {
             event,
