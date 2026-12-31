@@ -98,6 +98,11 @@ pub fn leave_out(path: &Path, why: Refusal) {
         (Some(dir), Some(name)) => dir.join(name),
         _ => path.to_path_buf(),
     };
+    note(path, why);
+}
+
+/// Notes that the file was left out that is at `path` as it is written.
+fn note(path: PathBuf, why: Refusal) {
     let mut record = record();
     record.times += 1;
     let time = record.times;
@@ -144,13 +149,17 @@ impl SettingsFiles {
     /// The content of the settings file at `path`, one of the directory
     /// `dir`, which is the reader's own, when there is one. One
     /// that is not to be read, or that the system does not let be read, is
-    /// noted as left out; what cannot be opened as a file (a directory, a
+    /// noted as left out, and so is one that leads away from `dir`, which is
+    /// not looked at; what cannot be opened as a file (a directory, a
     /// link to nothing) is as no file. One for
     /// which there are not enough bytes left is left out; a smaller one
     /// after it may still be read.
     pub(crate) fn read(&mut self, dir: &Path, path: &Path) -> Option<Vec<u8>> {
-        // Nothing is made of the answer yet.
-        let _ = self.sight.leads(path, dir);
+        if let Some(why) = self.sight.leads(path, dir).away() {
+            // The real path of its directory may be behind the link.
+            note(paths::plain(path.to_path_buf()), Refusal::LeadsAway(why));
+            return None;
+        }
         let read = regular::read_within(path, LARGEST, &self.patience);
         let read = read.and_then(
             |bytes| match self.bytes_left.checked_sub(bytes.len() as u64) {
