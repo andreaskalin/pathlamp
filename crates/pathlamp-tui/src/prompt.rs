@@ -147,6 +147,9 @@ pub struct PromptState {
     /// The job that line has started, which the command does not answer
     /// ([`crate::failed_jobs`]).
     started: Option<String>,
+    /// The line last run at the `:` prompt and what it answered, for the
+    /// message line, which says of it what it says after a key.
+    typed: Option<(String, Value)>,
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -638,6 +641,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let line = ctx.state_mut().open_line()?;
             ctx.state_mut().asked = None;
             ctx.state_mut().started = None;
+            ctx.state_mut().typed = None;
             if ctx.state_mut().kind == PromptKind::Panes {
                 return panes::accept(ctx);
             }
@@ -667,6 +671,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.asked = asked;
                     prompt.started = started(&method, &answer);
+                    prompt.typed = Some((line.clone(), answer));
                     // The command may have opened another prompt.
                     prompt.remember(PromptKind::Command, &line);
                     mirror(ctx);
@@ -1111,6 +1116,11 @@ pub(crate) fn is_open(session: &mut Session) -> bool {
 /// not complete.
 pub(crate) fn take_asked(session: &mut Session) -> Option<Noted> {
     session.state_mut::<PromptState>()?.asked.take()
+}
+
+/// The command line that `prompt.accept` last ran, and its answer.
+pub(crate) fn take_typed(session: &mut Session) -> Option<(String, Value)> {
+    session.state_mut::<PromptState>()?.typed.take()
 }
 
 /// The job that the line `prompt.accept` last ran has started.

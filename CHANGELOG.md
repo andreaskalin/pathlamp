@@ -44,6 +44,9 @@ What a user notices in each version of pathlamp, newest first.
 * **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
   Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
   `left` goes back to the list. The entries of a list filtered twice now open the file too.
+* **A command typed at the `:` prompt says what it did, as its key does.** `:view.follow` on a link to the network or
+  on an image, `:sel.yank target=line` and `:config.toggle` left an empty message line. What they say stays until the
+  next key.
 * **`doc.links` takes a `range`** and lists the links there, as its documentation said it would.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
   `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it

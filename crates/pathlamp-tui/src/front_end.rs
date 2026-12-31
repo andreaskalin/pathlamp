@@ -73,6 +73,7 @@
 use std::io;
 
 use pathlamp_core::command::Error;
+use pathlamp_core::command::parse_command_string;
 use pathlamp_core::runtime::{self, Again, FrontEnd, Mouse, Runtime};
 use pathlamp_core::{Ran, Session};
 use pathlamp_keymap::Key;
@@ -140,6 +141,8 @@ impl FrontEnd for Client {
             .iter()
             .rev()
             .find_map(|(_, result)| result.as_ref().err());
+        // A command typed at the prompt leaves what its key leaves.
+        let said = as_typed(session, ran);
         if let Some(error) = failed {
             let at_start = session.current_location().is_some_and(|at| at.pos.col == 1);
             let view = view_of(session);
@@ -150,15 +153,15 @@ impl FrontEnd for Client {
                 error.message()
             };
             view.set_message(Some(message.to_owned()));
-        } else if let Some(told) = followed_unindexed(ran) {
+        } else if let Some(told) = followed_unindexed(&said) {
             view_of(session).set_message(Some(told));
-        } else if told_by_follow(ran) {
+        } else if told_by_follow(&said) {
             // `view.follow` told what there is to tell (`crate::link`).
-        } else if sends(ran) {
+        } else if sends(&said) {
             // It cleared the message, or was dropped (`crate::send`).
-        } else if let Some(told) = toggled(ran) {
+        } else if let Some(told) = toggled(&said) {
             view_of(session).set_message(Some(told));
-        } else if let Some(told) = yanked(ran) {
+        } else if let Some(told) = yanked(&said) {
             view_of(session).set_message(Some(told));
         } else if !ran.is_empty() {
             view_of(session).set_message(None);
@@ -498,6 +501,21 @@ pub(crate) fn report_view(session: &mut Session) {
     crate::away::agree(session);
 }
 
+/// `ran` with a last command that ran a line typed at the `:` prompt
+/// replaced by that line and its answer: what stays on the message line is
+/// decided by the command that was typed, as by the command of a key.
+fn as_typed(session: &mut Session, ran: &[Ran]) -> Vec<Ran> {
+    let mut said = ran.to_vec();
+    if let Some(last) = said.last_mut()
+        && last.1.is_ok()
+        && last.0.split_whitespace().next() == Some("prompt.accept")
+        && let Some((line, answer)) = crate::prompt::take_typed(session)
+    {
+        *last = (line, Ok(answer));
+    }
+    said
+}
+
 /// Whether a command is `term.mouse` refused because the session has no
 /// mouse to toggle: `--mouse=never` (1004) or no terminal entered
 /// (1006).
@@ -573,9 +591,9 @@ fn toggled(ran: &[Ran]) -> Option<String> {
     let (command, Ok(value)) = ran.last()? else {
         return None;
     };
-    let mut words = command.split_whitespace();
-    (words.next()? == "config.toggle").then_some(())?;
-    let name = words.find_map(|word| word.strip_prefix("name="))?;
+    let (method, params) = parse_command_string(command).ok()?;
+    (method == "config.toggle").then_some(())?;
+    let name = params["name"].as_str()?;
     let state = if value.as_bool()? { "on" } else { "off" };
     Some(format!("{name}: {state}"))
 }
