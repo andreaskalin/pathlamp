@@ -82,4 +82,4 @@ Design stances:
   Demo: a record taller than the screen is scrolled, and its formulas
   are drawn.
 
-Total: 1058 pts across 6 milestones.
+Total: 1061 pts across 6 milestones.
