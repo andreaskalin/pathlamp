@@ -175,13 +175,15 @@ impl Changes {
             return;
         }
         let now = Instant::now();
-        self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
         let read = read.into();
+        // Asked before the old notes are dropped: a job may take longer than
+        // one is kept.
         let line = line.or_else(|| {
             let before = self.reloads.get(path)?;
             let same = read.stamp.is_some() && before.read.stamp == read.stamp;
             (same || !before.told).then_some(before.line)?
         });
+        self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
         let noted = Noted {
             line,
             read,
