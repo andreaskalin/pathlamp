@@ -438,7 +438,11 @@ impl<'a> Runner<'a> {
                 return Err(refused(&dir.join(".git"), why));
             }
         }
-        for root in real.ancestors().filter(|dir| dir.join(".git").exists()) {
+        let has_git = |dir: &&Path| {
+            let git = dir.join(".git");
+            self.sight.leads(&git, dir).away().is_none() && git.exists()
+        };
+        for root in real.ancestors().filter(has_git) {
             let unnamed = vec![("GIT_WORK_TREE".into(), None)];
             let finished = self.start(&repository_call(), root, unnamed, Purpose::Question)?;
             if finished.code != Some(0) {
@@ -591,8 +595,11 @@ const LARGEST_GIT_FILE: u64 = 1 << 20;
 /// looked at.
 fn git_leads_away(sight: &Sight, dir: &Path) -> Option<Why> {
     let git = dir.join(".git");
-    if let Some(why) = sight.leads(&git, dir).away() {
-        return Some(why);
+    match sight.leads(&git, dir).away() {
+        // As if there were none.
+        Some(Why::Unseen) => return None,
+        Some(why) => return Some(why),
+        None => {}
     }
     if sight.os() != Os::Windows || !git.is_file() {
         return None;

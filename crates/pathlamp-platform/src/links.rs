@@ -21,11 +21,18 @@ pub enum Node {
     Other,
 }
 
-/// What is at `path` on the disk, a link at its end not followed.
+/// What is at `path` on the disk, a link at its end not followed. The error
+/// is [`io::ErrorKind::PermissionDenied`] only when `path` itself may not be
+/// looked at, not when it is a link that may not be read.
 pub fn node(path: &Path) -> io::Result<Node> {
     let metadata = std::fs::symlink_metadata(path)?;
     Ok(if metadata.is_symlink() {
-        Node::Link(std::fs::read_link(path)?)
+        Node::Link(
+            std::fs::read_link(path).map_err(|error| match error.kind() {
+                io::ErrorKind::PermissionDenied => io::Error::other(error),
+                _ => error,
+            })?,
+        )
     } else if metadata.is_dir() {
         Node::Directory
     } else if metadata.is_file() {
@@ -74,7 +81,7 @@ impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Why::Elsewhere => "leads to another server or to a device",
-            Why::Untold => "goes through a link, and pathlamp cannot tell where it leads",
+            Why::Untold => "may lead away, and pathlamp cannot tell where it leads",
             Why::Unseen => "goes through a part that could not be looked at",
         })
     }
@@ -143,6 +150,7 @@ fn walk(
                     | io::ErrorKind::NotADirectory
                     | io::ErrorKind::InvalidFilename
                     | io::ErrorKind::InvalidInput => Ok(Leads::Nowhere),
+                    io::ErrorKind::PermissionDenied => Err(Why::Unseen),
                     _ => Err(Why::Untold),
                 };
             }
