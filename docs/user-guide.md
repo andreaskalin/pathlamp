@@ -201,9 +201,12 @@ The link you choose with `tab` (or `F`) stays chosen until you go
 somewhere else. A key or a click that moves the cursor, the page or the
 document ends the choice, also when there was nowhere to move, and so
 does `esc`; `enter` then does what it does with nothing chosen, and in a
-list it opens the entry you are on. The wheel leaves the choice, as do
-scrolling sideways, copying and opening a prompt or the help. A new width
-of the window, a change of wrapping and a reload of the file end it.
+list it opens the entry you are on. So do going to the help, also when you
+come back, and a search that has moved the view, also when you give it up.
+The wheel leaves the choice, as do scrolling sideways, copying and opening
+a prompt. A new width of the window, a change of wrapping and a reload of
+the file end it. While none of the chosen link is on the screen, `enter`
+does not follow it; wheel back to it and it does.
 
 A link can lead to a named pipe, a socket or a device. Reading one might
 never end, so it is not opened, and pathlamp says which it is. The same

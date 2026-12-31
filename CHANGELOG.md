@@ -40,7 +40,8 @@ What a user notices in each version of pathlamp, newest first.
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.
 * **A link you chose with `tab` is let go when you move on**, in every profile, so that `enter` never follows a link
   you have left behind. After `tab` and `j` in a list, `enter` opens the entry you are on; it opened the one chosen. A key
-  or a click that moves the cursor, the page or the document ends the choice, and so does `esc`. The wheel leaves it. In
+  or a click that moves the cursor, the page or the document ends the choice, and so does `esc`. The wheel leaves it, and
+  while the link is off the screen `enter` does not follow it. In
   less, a lone `esc` now does that, and a key after it that begins no `esc` sequence acts as itself: `esc` then `tab`
   chooses a link. A script ends the choice with `view.clear_link`; `search.clear` ends it too, and `view.scroll` keeps it
   with `keep_selection`.
