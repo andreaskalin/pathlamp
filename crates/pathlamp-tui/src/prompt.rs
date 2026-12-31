@@ -1299,19 +1299,19 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
         .min(prompt.list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
     let plain = ratatui::style::Style::default();
-    let mut y = below.saturating_sub(u16::try_from(shown).unwrap_or(u16::MAX));
-    if let (Some(heading), Some(above)) = (heading, y.checked_sub(1)) {
+    let top = below.saturating_sub(u16::try_from(shown).unwrap_or(u16::MAX));
+    if let (Some(heading), Some(above)) = (heading, top.checked_sub(1)) {
         let dim = cell_style(&view.theme.resolve("dir.hidden"));
         draw_row(view, buffer, above, heading, &[], dim);
     }
-    for (n, candidate) in prompt.list.iter().skip(first).take(shown).enumerate() {
-        let row = if Some(first + n) == prompt.selected {
+    let listed = prompt.list.iter().enumerate().skip(first).take(shown);
+    for (y, (n, candidate)) in (top..).zip(listed) {
+        let row = if Some(n) == prompt.selected {
             selected
         } else {
             plain
         };
         draw_row(view, buffer, y, &candidate.text, &candidate.positions, row);
-        y += 1;
     }
 }
 
