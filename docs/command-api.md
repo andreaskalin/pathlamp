@@ -252,7 +252,7 @@ timeout = "5s"
 
 | Mode | Behaviour |
 |---|---|
-| `async` | Runs detached from the UI. Output is handled when it exits. |
+| `async` | Runs detached from the UI. Output is handled when it exits. It is read through a pipe: a program that writes after pathlamp has ended is ended by that, unless it sent its output elsewhere. |
 | `filter` | The caller (key, prompt or script) waits for the result, up to `timeout`. The main loop keeps running: the program is an ordinary job, and input typed meanwhile is queued. For quick transformations. |
 | `foreground` | pathlamp leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
 
@@ -262,7 +262,12 @@ timeout = "5s"
 - Large data (selection, document text) goes on stdin, never in the
   environment.
 - `stdout = "commands"` means each output line is a command string or a
-  JSON-RPC request, executed in order.
+  JSON-RPC request, executed in order. The lines wait for a large file as
+  requests on one connection do: before each line, and before the job
+  finishes, while a job parses the current document or reads the file that
+  the line reloaded. The program's job is `running` meanwhile; cancelling
+  it drops the lines that are left. A program that prints no line waits for
+  nothing.
 - The command is then callable as `user.send_to_claude` from keys, the
   prompt and scripts.
 - Hooks bind user commands to events: `[hooks."doc.opened"]`.

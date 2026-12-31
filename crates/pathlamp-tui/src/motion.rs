@@ -270,7 +270,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              top layout line (from 0) and its source line. Error 1002 \
              (view.no_column) for those eight while the column cursor is \
              off (`view.column`). `result` goes to the next or previous \
-             match of the last project search (`search.tree`) by \
+             match of the last project search (`search.tree`), or of the \
+             list narrowed from it (`search.filter_lines`) that the \
+             reader was last in, as long as that is open, by \
              `direction`, `count` times, from the match last followed or \
              gone to (with none, `next` is the first and `prev` the last): \
              a jump with `nav.goto` to its file, line and column, which it \

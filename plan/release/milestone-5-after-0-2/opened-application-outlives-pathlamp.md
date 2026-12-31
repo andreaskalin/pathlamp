@@ -19,12 +19,16 @@ so that I do not lose what I have not saved in it.
 
 ## Acceptance criteria
 
-- [ ] A stand-in for the opener that stays, and writes after pathlamp has quit, is not ended by it; seen in a terminal test.
-- [ ] That an opener failed is still said.
-- [ ] A rule with `async`: the same, or the documentation says what happens to a program that writes after the end.
+- [x] A stand-in for the opener that stays, and writes after pathlamp has quit, is not ended by it; seen in a terminal test.
+- [x] That an opener failed is still said.
+- [x] A rule with `async`: the same, or the documentation says what happens to a program that writes after the end.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-platform
 * **Depends on:** nothing
 * **Points:** 2. **Model:** opus (terminal lifecycle, processes)
+
+## Verification
+
+* 2026-12-31: red `d4f3babef`, `3a0501e6b` (its terminal tests corrected in `d45be307e`: they failed on the length of a socket path, not on the behaviour), `7a0f764e0`. The output of the opener, and of an `async` rule that does nothing with it, goes to the null device. Seen in a terminal after `q`, SIGHUP and SIGTERM. What the opener wrote about a failure is no longer shown, only its exit status. User commands and hooks keep the pipe, and the documentation says what that means.

@@ -1610,6 +1610,23 @@ mod tests {
         assert_eq!(unchecked(&mut session), [true]);
     }
 
+    /// The targets of a list the reader named are the reader's still
+    /// when the list is narrowed.
+    #[test]
+    fn a_narrowed_list_of_files_the_reader_named_is_the_readers() {
+        let mut session = Session::new();
+        session.set_sight(Sight::new(Os::Windows, Arc::new(Everything)));
+        let target = "//evil/proj/a.md:3".to_owned();
+        session.open_list("results:list", &[("a.md".to_owned(), target)]);
+        let params = json!({"pattern": "a"});
+        session.dispatch("search.filter_lines", params).unwrap();
+        let result = session
+            .dispatch("doc.links", json!({"check": true}))
+            .unwrap();
+        assert_eq!(result["links"][0]["broken"], false, "{result}");
+        assert!(result["links"][0].get("unchecked").is_none(), "{result}");
+    }
+
     #[test]
     fn the_commands_that_make_a_list_say_what_it_is_made_for() {
         let temp = tempfile::tempdir().unwrap();

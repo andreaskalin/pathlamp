@@ -18,12 +18,19 @@ so that an upgrade does not break what I have written.
 
 ## Acceptance criteria
 
-- [ ] The four cases above give with a file over 256 KiB what they give with a small one.
-- [ ] The viewer answers keys while a program's lines wait; a job that fails or a document that is closed ends the wait.
-- [ ] "Hooks" and "User commands" in `docs/configuration.md` say what holds for a large file.
+- [x] The four cases above give with a file over 256 KiB what they give with a small one.
+- [x] The viewer answers keys while a program's lines wait; a job that fails or a document that is closed ends the wait.
+- [x] "Hooks" and "User commands" in `docs/configuration.md` say what holds for a large file.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core
 * **Depends on:** nothing
 * **Points:** 3. **Model:** opus (scheduling); split roles if the main loop is touched
+
+## Verification
+
+* 2026-12-31. Red `2916d1bac`, `ebcaff29f`, `a63f803fa`, and after the review `fd10056fb`, `fdff63a44`.
+* The review tried openings and closings in one turn, 25 large files at once, sizes that change during the parse, chains of hooks, a cancelled job and an end with lines waiting: all held.
+* It found that a hook on `doc.reloaded` whose line reloads a large file ran without end, which no version before the parsing beside the loop did. Each reading job now keeps the hooks it was caused by. When the watcher or a reader asked for the same reload, the hook runs once for that.
+* Also corrected here: the texts on the diagram keys and on a reload of standard input.

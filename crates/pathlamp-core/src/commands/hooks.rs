@@ -9,6 +9,13 @@
 //! environment is the session's state in the turn its event was
 //! published.
 //!
+//! **A large file.** A `doc.opened` of a file that a job still parses
+//! (`crate::reading`) is held until that job has ended, however it ends,
+//! and its hook starts then, told of the file that was opened
+//! ([`Opened`]). It is dropped when the document has been closed. The
+//! `doc.reloaded` by which the parsed document takes the place of its text
+//! runs no hook ([`is_no_reload`]).
+//!
 //! **The guard.** Each event carries the hooks it was caused by. An
 //! event published while a hook's `commands` follow-up runs is caused
 //! by that hook and by whatever caused the hook; so is every event of a
@@ -23,6 +30,13 @@
 //! follow-up runs is attributed to it too, harmlessly: that hook skips
 //! one event it did not cause.
 //!
+//! The end of a job that parses a large file publishes an event too, a
+//! `doc.reloaded`, when no hook acts. `crate::reading` keeps the causes of
+//! each reload that it was asked for ([`causes`]) and publishes the event
+//! with them ([`caused_by`]). A reload that several asked for, made once, is
+//! caused by a hook only if each of them was ([`Causes::or`]): what the
+//! watcher or a reader asked for too still runs it.
+//!
 //! **The rate limit.** A hook runs at most `hooks.rate_limit` times a
 //! second (read for each event); events beyond it are dropped for the
 //! hook, never queued.
@@ -34,11 +48,13 @@ use std::time::Instant;
 use pathlamp_command::{Context, Error, Event, RegisterError, Registry};
 use pathlamp_ext::Declaration;
 use pathlamp_ext::hooks::{Causes, Guard, RateLimit, job_command, may_run, parse};
-use serde_json::{Value, json};
+use serde_json::json;
 
+use super::open::{Edition, Open};
 use super::user::{declared_by, run_declaration};
+use super::user_context::Opened;
 use crate::config_files::ConfigLoad;
-use crate::jobs::{FollowUp, Jobs, id};
+use crate::jobs::{Jobs, Next, Step, id};
 
 /// The hooks in effect, and what running them keeps.
 pub(crate) struct Hooks {
@@ -48,7 +64,9 @@ pub(crate) struct Hooks {
     events: Option<Receiver<Event>>,
     /// Events taken from `events` and not yet handled, each with the
     /// hooks it was caused by; only those of a declared hook are kept.
-    pending: VecDeque<(Event, Causes)>,
+    pending: VecDeque<Pending>,
+    /// The openings of files that are still parsed, oldest first.
+    held: Vec<Held>,
     /// The hook whose lines run now ([`act`]).
     acting: Option<Acting>,
     guard: Guard,
@@ -58,6 +76,22 @@ pub(crate) struct Hooks {
     reported: BTreeSet<String>,
     /// What the rate limit reads the time from.
     clock: Box<dyn Fn() -> Instant + Send>,
+}
+
+/// An event with a hook, and the hooks that it was caused by.
+struct Pending {
+    event: Event,
+    causes: Causes,
+    /// What was opened, for a `doc.opened` that was held.
+    opened: Option<Opened>,
+}
+
+/// A `doc.opened` that waits until a job has parsed the document.
+struct Held {
+    pending: Pending,
+    path: String,
+    /// The document as it was opened.
+    edition: Edition,
 }
 
 /// A hook at work: what is published meanwhile, and the jobs started, are
@@ -75,6 +109,7 @@ impl Default for Hooks {
             declarations: BTreeMap::new(),
             events: None,
             pending: VecDeque::new(),
+            held: Vec::new(),
             acting: None,
             guard: Guard::default(),
             rate: RateLimit::default(),
@@ -126,13 +161,17 @@ fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
     if hooks.declarations.is_empty() {
         hooks.events = None;
         hooks.pending.clear();
+        hooks.held.clear();
     } else if hooks.events.is_none() {
         hooks.events = Some(bus.subscribe_in_process("*"));
     }
     let declared = &hooks.declarations;
     hooks
         .pending
-        .retain(|(event, _)| declared.contains_key(&event.name));
+        .retain(|pending| declared.contains_key(&pending.event.name));
+    hooks
+        .held
+        .retain(|held| declared.contains_key(&held.pending.event.name));
 }
 
 fn slot(registry: &mut Registry) -> &mut Hooks {
@@ -147,18 +186,27 @@ fn slot(registry: &mut Registry) -> &mut Hooks {
 /// and reported once (`user.finished`, error 1004) until the hooks are
 /// installed again.
 pub(crate) fn run(registry: &mut Registry) {
+    let_go(registry);
     loop {
         let next = match registry.state_mut::<Hooks>() {
             Some(hooks) if hooks.events.is_some() => hooks.pending.pop_front(),
             _ => return,
         };
-        let Some((event, causes)) = next else {
+        let Some(pending) = next else {
             take_in(registry);
             if slot(registry).pending.is_empty() {
                 return;
             }
             continue;
         };
+        let Some(pending) = hold(registry, pending) else {
+            continue;
+        };
+        let Pending {
+            event,
+            causes,
+            opened,
+        } = pending;
         let limit = rate_limit(registry);
         let hooks = slot(registry);
         let Some(declaration) = hooks.declarations.get(&event.name).cloned() else {
@@ -171,13 +219,13 @@ pub(crate) fn run(registry: &mut Registry) {
         if !hooks.rate.admit(&event.name, now, limit) {
             continue;
         }
-        let mut chain = causes;
-        chain.insert(event.name.clone());
+        let chain = causes.of_a_run(&event.name);
         let caused = chain.clone();
         let started = run_declaration(
             registry,
             &declaration,
             &job_command(&event.name),
+            opened,
             move |_, follow| attributed(follow, caused),
         );
         match started {
@@ -188,6 +236,70 @@ pub(crate) fn run(registry: &mut Registry) {
             Err(_) => {}
         }
     }
+}
+
+/// Holds `pending` when it is the opening of a file that a job still
+/// parses; gives it back when it is anything else.
+fn hold(registry: &mut Registry, mut pending: Pending) -> Option<Pending> {
+    if pending.event.name != "doc.opened" {
+        return Some(pending);
+    }
+    let Some(path) = pending.event.data["path"].as_str().map(str::to_owned) else {
+        return Some(pending);
+    };
+    if crate::reading(registry, &path).is_none() {
+        return Some(pending);
+    }
+    let open = registry.state::<Open>();
+    let Some((open, edition)) = open.and_then(|open| Some((open, open.edition_of(&path)?))) else {
+        return Some(pending);
+    };
+    pending.opened = Some(Opened::now(open, &path));
+    slot(registry).held.push(Held {
+        pending,
+        path,
+        edition,
+    });
+    None
+}
+
+/// Makes the openings pending again whose job has ended, before what came
+/// since; those of a document that has been closed are forgotten.
+fn let_go(registry: &mut Registry) {
+    let Some(hooks) = registry.state_mut::<Hooks>() else {
+        return;
+    };
+    let mut ready = Vec::new();
+    for held in std::mem::take(&mut hooks.held) {
+        let open = registry.state::<Open>();
+        let edition = open.and_then(|open| open.edition_of(&held.path));
+        if !edition.is_some_and(|edition| edition.is_of_the_opening(&held.edition)) {
+            continue;
+        }
+        if crate::reading(registry, &held.path).is_some() {
+            slot(registry).held.push(held);
+        } else {
+            ready.push(held.pending);
+        }
+    }
+    let hooks = slot(registry);
+    for pending in ready.into_iter().rev() {
+        hooks.pending.push_front(pending);
+    }
+}
+
+/// The `doc.reloaded` just published, by which the document at `path` came
+/// to `revision`, runs no hook: a large file was parsed and has not changed.
+pub(crate) fn is_no_reload(registry: &mut Registry, path: &str, revision: u64) {
+    take_in(registry);
+    let Some(hooks) = registry.state_mut::<Hooks>() else {
+        return;
+    };
+    hooks.pending.retain(|Pending { event, .. }| {
+        event.name != "doc.reloaded"
+            || event.data["path"] != path
+            || event.data["revision"] != revision
+    });
 }
 
 /// Tells the clients that the hook on `event` could not run because its
@@ -208,16 +320,66 @@ fn report_missing(registry: &mut Registry, event: &str, error: &Error) {
     );
 }
 
-/// `follow`, with what it causes attributed to `chain`.
-fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
-    Box::new(move |registry: &mut Registry, result: Value| {
-        let outer = rest(registry);
-        act(registry, Some(chain));
-        let result = follow(registry, result);
-        rest(registry);
-        act(registry, outer);
-        result
+/// `follow`, with what it causes attributed to `chain`, in each of its
+/// steps and not between them.
+fn attributed<A: 'static>(follow: Next<A>, chain: Causes) -> Next<A> {
+    Box::new(move |registry: &mut Registry, given: A| {
+        let step = caused_by(registry, chain.clone(), |registry| follow(registry, given));
+        match step {
+            Step::Waits { on, next } => Step::Waits {
+                on,
+                next: attributed(next, chain),
+            },
+            ended => ended,
+        }
     })
+}
+
+/// Does `work`, of which what is published and the jobs started are caused
+/// by `causes` and by nothing else.
+pub(crate) fn caused_by<T>(
+    registry: &mut Registry,
+    causes: Causes,
+    work: impl FnOnce(&mut Registry) -> T,
+) -> T {
+    let outer = rest(registry);
+    act(registry, Some(causes));
+    let done = work(registry);
+    rest(registry);
+    act(registry, outer);
+    done
+}
+
+/// Does `work`, which is also what somebody with the causes `other` asked
+/// for: what is published is caused by the hook that acts only if that is
+/// among `other` too.
+pub(crate) fn asked_for_too<T>(
+    registry: &mut Registry,
+    other: &Causes,
+    work: impl FnOnce(&mut Registry) -> T,
+) -> T {
+    let chain = causes(registry);
+    set_chain(registry, chain.clone().or(other));
+    let done = work(registry);
+    set_chain(registry, chain);
+    done
+}
+
+/// Makes `chain` the causes of what is published from now on, if a hook
+/// acts.
+fn set_chain(registry: &mut Registry, chain: Causes) {
+    take_in(registry);
+    if let Some(acting) = &mut slot(registry).acting {
+        acting.chain = chain;
+    }
+}
+
+/// The causes of what is done now: none when no hook acts.
+pub(crate) fn causes(registry: &Registry) -> Causes {
+    let acting = registry.state::<Hooks>().and_then(|h| h.acting.as_ref());
+    acting
+        .map(|acting| acting.chain.clone())
+        .unwrap_or_default()
 }
 
 /// From now until [`rest`], what is published and the jobs started are
@@ -287,9 +449,13 @@ fn take_in(registry: &mut Registry) {
             continue;
         }
         if let Some(acting) = &hooks.acting {
-            causes.extend(acting.chain.iter().cloned());
+            causes = causes.and(&acting.chain);
         }
-        hooks.pending.push_back((event, causes));
+        hooks.pending.push_back(Pending {
+            event,
+            causes,
+            opened: None,
+        });
     }
 }
 
