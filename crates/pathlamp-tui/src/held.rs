@@ -692,6 +692,7 @@ impl DocView {
         self.hscroll = self.hscroll_within(self.hscroll);
         self.away = held.left_at.is_some();
         self.settle_at(held.top_for(cursor, held.screen_row, rows), cursor, rows);
+        self.away = held.left_at.is_some();
         let placed = if held.shown == 0 { offset } else { start };
         let cursor = self.global_cursor();
         self.placed = placed.map(|offset| (cursor, offset));

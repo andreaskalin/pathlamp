@@ -594,6 +594,12 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
         Unit::Page => height,
     };
     let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
+    // Outside the cursor mode such a key moves the free end of the
+    // selection: from where the wheel left it, not from the screen.
+    if view.active().column.is_none() {
+        let margin = view.effective_margin(height);
+        view.active_mut().return_to_cursor(height, margin);
+    }
     if view.active().cursor_left() {
         let view = view.active_mut();
         scroll_past(view, delta, height);

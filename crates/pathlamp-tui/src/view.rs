@@ -466,9 +466,8 @@ pub(crate) struct DocView {
     pub(crate) hints: Option<Hints>,
     /// The source text of the document, for the selection.
     pub(crate) text: Option<crate::selection::Source>,
-    /// Whether the wheel left the cursor of the cursor mode off the screen
-    /// ([`DocView::cursor_left`]): nothing brings it back onto it but a
-    /// motion of it, or a command that changes the selection.
+    /// Whether the wheel left the cursor where it is
+    /// ([`DocView::cursor_left`]).
     pub(crate) away: bool,
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
@@ -3010,6 +3009,7 @@ pub fn follow(session: &mut Session) {
             }
         } else {
             // A jump, also one to where the view stands, ends the place.
+            shown.away = false;
             if let Some((at, offset)) = left_at.zip(offset) {
                 shown.show_left(line, offset, at, &left_on, rows);
                 // On another screen it is in other rows. A character left

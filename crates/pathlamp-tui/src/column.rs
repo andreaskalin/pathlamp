@@ -640,6 +640,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let mark = if enabled { mark_on(context)? } else { None };
             let view = context.state_mut();
             if enabled {
+                // The mode begins on the cursor: one the wheel left is
+                // shown first.
+                view.return_to_cursor();
                 view.column_on(mark)?;
             } else {
                 view.return_to_cursor();

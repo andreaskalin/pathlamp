@@ -266,6 +266,9 @@ fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, E
             // Before the mode ends: that is no motion, and tells no place.
             let _ = crate::link::tell_place(context);
         }
+        // A selection outside the mode, or one that ends where it starts,
+        // may have been left by the wheel.
+        context.state_mut().return_to_cursor();
         context.state_mut().area_mut().leave_cursor_mode();
     }
     Ok(sent)

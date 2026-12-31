@@ -1022,23 +1022,37 @@ impl ViewState {
 }
 
 /// Scrolls the document by `count` lines and leaves what is selected: a wheel
-/// tick over it ([`crate::ends`]). The cursor of the cursor mode stays on its
-/// line. Without the mode the cursor comes along, as with `view.scroll`, and
-/// the free end stays where it was put. In the record view nothing scrolls:
-/// the record shown is the cursor's.
+/// tick over it ([`crate::ends`]). The cursor stays at the selection's free
+/// end ([`leave_behind`]). In the record view nothing scrolls: the record
+/// shown is the cursor's.
 pub(crate) fn scroll_past(view: &mut ViewState, count: i64) {
     let Ok(rows) = view.doc_rows() else { return };
     let area = view.area_mut();
     if area.record_view().is_some() {
         return;
     }
-    if area.column.is_some() {
-        crate::motion::scroll_past(area, i128::from(count), rows);
-    } else if let Some(end) = area.free_end()
-        && crate::motion::scroll_lines(view, count).is_ok()
-    {
-        view.area_mut().put_free_end(end, false);
+    leave_behind(area);
+    crate::motion::scroll_past(area, i128::from(count), rows);
+}
+
+/// Readies `area` for a scroll that leaves its selection: its cursor is to be
+/// at the free end, to be left there. In the cursor mode it is already; a
+/// selection made by the mouse has the cursor wherever it was, so that goes
+/// to the row of the free end, which stays where it was put. Once: the next
+/// tick finds the cursor there.
+fn leave_behind(area: &mut DocView) {
+    if area.column.is_some() || area.away {
+        return;
     }
+    let (Some(was), Some(text)) = (area.free_end(), area.text.as_ref()) else {
+        return;
+    };
+    let free = was.free.0;
+    let line = text.line_col(free).0;
+    let top = area.global_top();
+    let cursor = area.locate_holding(line, free);
+    area.place(top, cursor);
+    area.put_free_end(was, false);
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
@@ -1324,6 +1338,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 area.cursor = cell.line;
             }
             let cursor = area.global_cursor();
+            area.away = false;
             let parked = area.end().unwrap_or((free, false));
             let selection = Selection {
                 free,
@@ -1358,7 +1373,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              position outside the text (sel.bad_position) or an empty range (sel.empty_range).",
         ),
         |view: &mut ViewState, p: SetParams| {
+            let rows = view.doc_rows().unwrap_or(0);
             let area = shown(view)?;
+            // A new selection outside the mode: the view stays, and the
+            // cursor is on it again where the wheel had left it off.
+            if area.column.is_none() {
+                area.take_cursor_along(rows);
+            }
             let source = area.text.as_ref().expect("shown checked");
             let (a, b) = (
                 source.resolve(&p.range.start)?,

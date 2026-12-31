@@ -1108,25 +1108,33 @@ impl DocView {
         if cursor != self.global_cursor() {
             self.placed = None;
         }
+        let moved = cursor != self.global_cursor();
         self.slide(top, cursor, false);
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);
+        // A cursor that moved is left no more. Nor is that of the cursor mode
+        // once it is on the screen; outside the mode it is left until a key
+        // moves it, which starts inside the scroll margin.
         let rows = self.rows.unwrap_or(1).max(1);
-        self.away &= !(top..top.saturating_add(rows)).contains(&cursor);
+        let shown = (top..top.saturating_add(rows)).contains(&cursor);
+        self.away &= !moved && (self.column.is_none() || !shown);
     }
 
-    /// Whether the cursor of the cursor mode is off the screen, left there by
-    /// the wheel: the view scrolls without it until it is brought back.
+    /// Whether the wheel left the cursor where it is, with what is selected or
+    /// in the cursor mode: it may be off the screen, and nothing but a motion
+    /// of it, or a command that changes the selection, brings the two
+    /// together.
     pub(crate) fn cursor_left(&self) -> bool {
-        self.away && self.column.is_some()
+        self.away && (self.column.is_some() || self.selection.is_some())
     }
 
-    /// Brings the view back to a cursor that the wheel left off the screen
+    /// Brings the view back to a cursor that the wheel left
     /// ([`DocView::cursor_left`]), as far as a motion of it would scroll.
     pub(crate) fn return_to_cursor(&mut self, rows: usize, margin: usize) {
-        if std::mem::take(&mut self.away) && self.column.is_some() {
+        if self.cursor_left() {
             self.reveal_cursor(rows, margin);
         }
+        self.away = false;
     }
 
     /// Puts a cursor that the wheel left off the screen on it, and leaves the
