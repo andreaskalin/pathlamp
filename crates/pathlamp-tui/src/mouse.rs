@@ -63,9 +63,10 @@
 //!   cell and the row it is on ([`click_range`]) with `sel.set`, and
 //!   copy as the release of a drag does. A word is selected by
 //!   characters, a row as one made by lines (`mode=line`, P48), so that
-//!   it is taken as the whole source lines; and a triple click that is
-//!   dragged on selects the rows from the one pressed to the pointer's,
-//!   the same way ([`drags_rows`]). A click is the second or third
+//!   it is taken as the whole source lines, without the last line end; and
+//!   a triple click that is dragged on selects the rows from the one
+//!   pressed to the pointer's, the same way ([`drags_rows`]). A click is
+//!   the second or third
 //!   of a multi-click when the left button clicked the same cell no
 //!   more than [`MULTI_CLICK_INTERVAL`] before, by the client's clock
 //!   (`Client::now`), so the first click acts at once and nothing
@@ -842,6 +843,9 @@ fn anchor_drag(run: &mut Gesture<'_>, dragged: &Dragged, lines: bool) {
     let mode = if lines { "line" } else { "char" };
     run.run("sel.start", json!({ "mode": mode }));
     run.run("view.cursor", at(release));
+    if lines {
+        run.view().area_mut().clicked_here();
+    }
 }
 
 fn click(run: &mut Gesture<'_>, col: u16, row: u16) {
