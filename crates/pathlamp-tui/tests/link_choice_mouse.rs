@@ -90,3 +90,57 @@ fn a_click_that_only_ends_a_selection_leaves_the_choice() {
     dispatch(&mut view, "sel.get", json!({})).expect_err("premise: the selection ended");
     ok(&mut view, "view.follow", json!({}));
 }
+
+/// The wheel leaves the choice and, with a selection, the place of the
+/// cursor. What asks at that place leaves the choice; to follow the link
+/// is no motion, so the link chosen is the one followed.
+#[test]
+fn after_the_wheel_the_chosen_link_is_followed_also_from_a_remembered_place() {
+    for (column, ask) in [
+        (false, None),
+        (true, None),
+        (true, Some(("sel.yank", json!({"target": "line"})))),
+    ] {
+        let (mut view, _tmp) = viewing(TEXT, 40, 10);
+        ok(&mut view, "view.column", json!({"enabled": column}));
+        ok(&mut view, "sel.start", json!({"mode": "line"}));
+        choose(&mut view);
+        for _ in 0..8 {
+            wheel(&mut view, true, 5, 4);
+        }
+        assert_ne!(info(&mut view)["top"], 0, "premise: scrolled away");
+        if let Some((method, params)) = &ask {
+            let _ = dispatch(&mut view, method, params.clone());
+        }
+        dispatch(&mut view, "view.follow", json!({}))
+            .unwrap_or_else(|error| panic!("{column} {ask:?}: {error}"));
+        let shown = screen(&mut view).join("\n");
+        assert!(shown.contains("body of other"), "{column} {ask:?}: {shown}");
+    }
+}
+
+/// In a list the follow goes back to the place the wheel left, and takes
+/// the entry chosen if it is on the screen there, else the entry of the
+/// cursor at that place.
+#[test]
+fn in_a_list_following_after_the_wheel_goes_back_and_keeps_the_choice() {
+    let text: String = (1..=40).map(|n| format!("x{n}\n")).collect();
+    for (column, chosen_entries, line) in [(false, 3, 3), (true, 3, 3), (true, 0, 1)] {
+        let (mut view, _tmp) = viewing(&text, 40, 10);
+        let pattern = json!({"pattern": "x", "mode": "regex"});
+        ok(&mut view, "search.filter_lines", pattern);
+        ok(&mut view, "view.column", json!({"enabled": column}));
+        ok(&mut view, "sel.start", json!({"mode": "line"}));
+        for _ in 0..chosen_entries {
+            choose(&mut view);
+        }
+        for _ in 0..20 {
+            wheel(&mut view, true, 5, 4);
+        }
+        assert_ne!(info(&mut view)["top"], 0, "premise: scrolled away");
+        dispatch(&mut view, "view.follow", json!({}))
+            .unwrap_or_else(|error| panic!("{column} {chosen_entries}: {error}"));
+        let at = ok(&mut view, "session.info", json!({}))["location"]["pos"]["line"].clone();
+        assert_eq!(at, line, "{column} {chosen_entries}");
+    }
+}
