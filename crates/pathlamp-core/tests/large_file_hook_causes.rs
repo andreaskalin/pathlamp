@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use large_file_common::*;
 use large_file_programs_common::*;
+use pathlamp_core::jobs::State;
 use serde_json::json;
 
 const RELOADED: &str = "hook:doc.reloaded";
@@ -42,10 +43,15 @@ impl Reader {
         let give_up = Instant::now() + WATCHDOG;
         loop {
             self.session.collect_jobs();
-            let all = [RELOADED, CLOSED, OPENED, READ];
-            let running = |state: &String| state == "running";
-            let quiet = !all.iter().any(|job| self.states(job).iter().any(running));
-            if quiet || all[..3].iter().any(|hook| self.runs(hook) >= ENDLESS) {
+            // One look at all of them: a command to ask for the jobs turns
+            // the loop too, and a hook may start between two of those.
+            let jobs = self.session.jobs_as_known();
+            let hooks = [RELOADED, CLOSED, OPENED];
+            let quiet = !jobs.iter().any(|(_, command, state)| {
+                *state == State::Running && (command == READ || hooks.contains(&&**command))
+            });
+            let runs = |hook: &str| jobs.iter().filter(|(_, of, _)| of == hook).count();
+            if quiet || hooks.iter().any(|hook| runs(hook) >= ENDLESS) {
                 return;
             }
             assert!(Instant::now() < give_up, "never quiet");
