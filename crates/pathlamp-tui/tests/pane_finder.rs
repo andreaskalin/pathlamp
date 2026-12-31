@@ -2539,3 +2539,113 @@ fn the_other_finders_have_no_heading() {
         }
     });
 }
+
+// What lies under the prompt and its lists does not show through.
+
+/// A long code block, a line of the document on every row of the screen,
+/// with a heading over it for the heading finder.
+fn filled() -> String {
+    let code: String = (0..80)
+        .map(|n| format!("fn filler_{n}() {{ let filler = \"{n}\"; }}\n"))
+        .collect();
+    format!("# One\n\n## Two\n\n```rust\n{code}```\n")
+}
+
+/// The rows at the bottom of the screen that the document is not seen
+/// on, each with the styles of its cells.
+fn over_the_document(v: &mut Viewer) -> Vec<(String, Vec<pathlamp_theme::Style>)> {
+    let screen = v.screen();
+    let top = screen
+        .iter()
+        .rposition(|row| row.contains("filler"))
+        .map_or(0, |at| at + 1);
+    (top..screen.len())
+        .map(|y| {
+            let y16 = u16::try_from(y).unwrap();
+            let styles = (0..SIZE.width)
+                .map(|x| v.view.front_end().style_at(x, y16).unwrap())
+                .collect();
+            (screen[y].clone(), styles)
+        })
+        .collect()
+}
+
+/// A viewer on [`filled`]; with `marked`, search matches, a selection and
+/// the cursor line are where the finders' rows will be.
+fn on_filled(s: &Scratch, colour: bool, marked: bool) -> Viewer {
+    let mut v = if colour {
+        s.viewer()
+    } else {
+        s.viewer_without_colour()
+    };
+    let text = filled();
+    fs::write(s.path("doc.md"), &text).unwrap();
+    v.ok("doc.reload", json!({"path": v.document.clone()}));
+    if colour {
+        v.until("the colours of the code", |v| {
+            let screen = v.screen();
+            let y = screen.iter().position(|row| row.contains("filler_1("));
+            y.is_some_and(|y| {
+                let y = u16::try_from(y).unwrap();
+                (0..SIZE.width).any(|x| {
+                    let style = v.view.front_end().style_at(x, y);
+                    style.is_some_and(|style| style.fg.is_some())
+                })
+            })
+        });
+    }
+    if marked {
+        v.ok("search.start", json!({"pattern": "filler"}));
+        v.ok("search.accept", json!({}));
+        for _ in 0..27 {
+            v.key("j");
+        }
+        v.select_range(0, text.len() - 5);
+    } else {
+        // A key takes the word of the reload off the message line.
+        v.key("k");
+        v.select_range(0, 5);
+    }
+    v
+}
+
+#[test]
+fn what_is_under_the_finders_does_not_show_through() {
+    isolated("what_is_under_the_finders_does_not_show_through", |s| {
+        s.zellij(&agents());
+        for colour in [true, false] {
+            for (kind, listed, marked_rows) in [
+                ("panes", "terminal_1", 1),
+                ("files", "config.toml", 1),
+                ("headings", "Two", 1),
+                ("command", "view.", 0),
+            ] {
+                let case = format!("{kind}, colour: {colour}");
+                let [plain, marked] = [false, true].map(|marked| {
+                    let mut v = on_filled(&s, colour, marked);
+                    v.ok("prompt.open", json!({"kind": kind}));
+                    if kind == "command" {
+                        v.insert("view.");
+                        v.ok("prompt.edit", json!({"action": "complete"}));
+                    }
+                    v.until("its rows", |v| {
+                        let all = v.all();
+                        all.contains(listed) && !all.contains("walking")
+                    });
+                    over_the_document(&mut v)
+                });
+                assert!(plain.len() > 1, "{case}: {plain:?}");
+                assert_eq!(marked.len(), plain.len(), "{case}");
+                for (under, over) in marked.iter().zip(&plain) {
+                    assert_eq!(under, over, "{case}: {:?}", under.0);
+                }
+                // All but the prompt's own line.
+                let reversed = marked[..marked.len() - 1]
+                    .iter()
+                    .filter(|(_, styles)| styles[0].reverse)
+                    .count();
+                assert_eq!(reversed, marked_rows, "{case}");
+            }
+        }
+    });
+}
