@@ -247,3 +247,18 @@ pub fn highlight(view: &EventLoop, width: u16, height: u16) -> Vec<Cell> {
 pub fn raw_value(view: &mut EventLoop, method: &str) -> Value {
     ok(view, method, json!({}))
 }
+
+/// Whether nothing is reversed but the one cell of the cursor line on a row
+/// that draws no text.
+pub fn only_the_cursor_line(view: &mut EventLoop, width: u16, height: u16) -> bool {
+    let cursor = ok(view, "view.cursor", json!({}));
+    let top = ok(view, "view.info", json!({}))["top"].as_u64().unwrap();
+    let row = cursor["index"].as_u64().unwrap() - top + 2;
+    let text = screen(view).swap_remove(usize::try_from(row - 1).unwrap());
+    let blank = text.trim_matches(['│', ' ']).is_empty();
+    match highlight(view, width, height)[..] {
+        [] => true,
+        [(_, y)] => blank && u64::from(y) == row,
+        _ => false,
+    }
+}

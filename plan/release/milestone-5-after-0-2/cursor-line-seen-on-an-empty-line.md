@@ -14,11 +14,16 @@ so that I need not press `j` or `k` to find out where I am.
 
 ## Acceptance criteria
 
-- [ ] A jump to an empty line (a list's entry, `:N`, a search's or a mark's place) shows one marked cell on that row, in source, text and markdown, with and without line numbers, in every built-in theme and with `NO_COLOR`.
-- [ ] It goes when the cursor line moves or is hidden; a line with text looks as before.
-- [ ] The text of the screen and of a copy is the same as before.
+- [x] A jump to an empty line (a list's entry, `:N`, a search's or a mark's place) shows one marked cell on that row, in source, text and markdown, with and without line numbers, in every built-in theme and with `NO_COLOR`.
+- [x] It goes when the cursor line moves or is hidden; a line with text looks as before.
+- [x] The text of the screen and of a copy is the same as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red `b7f768fdd`, and after the review `be011962e` (an empty list item showed the cell on its marker).
+* Reviewed at four widths, with and without line numbers: at most one cell, always on the cursor's row, and none on frames, rules, tables' dividers, diagrams and pictures. It is seen on the blank rows between paragraphs too, as `j` moves the line.

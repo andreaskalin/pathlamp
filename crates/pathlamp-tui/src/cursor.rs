@@ -23,12 +23,19 @@
 //! also has its `col` and `offset`, and `line` is the source line the
 //! cursor's character is on: a layout line may show several source
 //! lines joined, and the column is counted on one.
+//!
+//! The current line is drawn in the `cursor.line` overlay of the theme,
+//! which is not seen on a row that draws no text ([`crate::view::DocView::empty_row`]):
+//! there one cell is reversed, where the text would start ([`paint`]).
 
 use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_theme::Style;
+use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ends::Moved;
+use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::ViewState;
 
 #[derive(Deserialize, JsonSchema)]
@@ -140,4 +147,35 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }))
         },
     )
+}
+
+/// Draws the cursor line's cell on a row of the document that draws no text,
+/// where the document starts at column `left`, `rows` rows from row 0. None
+/// with something selected or in the cursor mode, which have cells of their
+/// own, in the record view, on a row of a picture, or with a theme that
+/// draws no cursor line.
+pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
+    let area = view.area();
+    let overlay = view.theme.resolve("cursor.line");
+    let marked_otherwise =
+        area.record_view().is_some() || area.in_cursor_mode() || area.selected().is_some();
+    if marked_otherwise || overlay == Style::default() {
+        return;
+    }
+    let blank = |line: &usize| {
+        let picture = area.layout.lines.get(*line).map(|l| l.picture.is_some());
+        area.empty_row(*line) && picture == Some(false)
+    };
+    let Some(line) = area.cursor_line_drawn().filter(blank) else {
+        return;
+    };
+    // The row of an empty list item draws its marker where the text would be.
+    let cell = area.empty_cell(buffer, left, rows, line);
+    if let Some(cell) = cell.filter(|cell| cell.symbol() == " ") {
+        let reverse = Style {
+            reverse: true,
+            ..overlay
+        };
+        cell.set_style(cell_style(&overlaid(theme_style(cell), &reverse)));
+    }
 }

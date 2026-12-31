@@ -681,5 +681,6 @@ fn with_the_column_off_the_render_and_the_cursor_are_what_they_were() {
         (rows(&mut late), report(&mut late), lit(&late, W, H)),
         baseline
     );
-    assert_eq!(baseline.2, vec![], "no cell is reversed");
+    // The moves end on an empty line, whose cursor line is one reversed cell.
+    assert_eq!(baseline.2, vec![(1, 12)]);
 }
