@@ -1,0 +1,246 @@
+//! A file name is not taken for an option. The shell gives the names of a
+//! folder's files as arguments (`pathlamp *`), and a name may read as an
+//! option: pathlamp then stops before it has read anything, and says how
+//! the files are named instead.
+
+mod common;
+
+use std::ffi::OsStr;
+use std::fs;
+use std::path::Path;
+use std::process::{Output, Stdio};
+
+use proptest::prelude::*;
+use proptest::sample::Index;
+
+/// A folder with a file for each of `names`, in it the directories that
+/// they name.
+fn folder(names: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix("pathlamp-names-")
+        .tempdir()
+        .unwrap();
+    for name in names {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "tabs.width = 7\n").unwrap();
+    }
+    dir
+}
+
+/// `pathlamp ARGS` in `dir`, with nothing on standard input.
+fn pathlamp(dir: &Path, args: &[impl AsRef<OsStr>]) -> Output {
+    common::pathlamp()
+        .args(args)
+        .current_dir(dir)
+        .env("XDG_RUNTIME_DIR", dir)
+        .env_remove("PATHLAMP_SOCKET")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
+}
+
+/// `pathlamp ARGS` in `dir` stops, does nothing else, and names `name`.
+#[track_caller]
+fn assert_refused(dir: &Path, args: &[impl AsRef<OsStr>], name: &str) {
+    let output = pathlamp(dir, args);
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{name}: {said}");
+    assert!(output.stdout.is_empty(), "{name}: {:?}", output.stdout);
+    let start = format!("pathlamp: `{name}` is the name of a file here");
+    assert!(said.starts_with(&start), "{name}: {said}");
+    assert!(said.contains("`./*`"), "{name}: {said}");
+    assert!(said.contains("`--`"), "{name}: {said}");
+}
+
+#[test]
+fn a_name_that_reads_as_an_option_stops_the_program() {
+    for name in [
+        "--config=evil.toml",
+        "--profile=x",
+        "--set=tabs.width=2",
+        "--keys=less",
+        "--mouse=never",
+        "--color=always",
+        "--glyphs=ascii",
+        "--background=dark",
+        "--query-timeout=5",
+        "--session=x",
+        "--generate=list",
+        "--no-query",
+        "--no-socket",
+        "--acknowledgements",
+        "--help",
+        "--version",
+        "-h",
+        "-V",
+        "-N",
+        "-FX",
+        "--no-such-option",
+        "-z",
+    ] {
+        let dir = folder(&[name, "a.md", "evil.toml"]);
+        assert_refused(dir.path(), &[name, "a.md", "evil.toml"], name);
+        assert_refused(dir.path(), &["a.md", "evil.toml", name], name);
+    }
+}
+
+#[test]
+fn an_option_in_two_arguments_is_a_name_too() {
+    for (name, value) in [
+        ("--config", "evil.toml"),
+        ("--profile", "x"),
+        ("--set", "tabs.width=2"),
+        ("--color", "never"),
+    ] {
+        let dir = folder(&[name, value, "z.md"]);
+        assert_refused(dir.path(), &[name, value, "z.md"], name);
+    }
+}
+
+#[test]
+fn a_mode_does_not_take_a_name_for_an_option_either() {
+    let dir = folder(&["--config=evil.toml", "--batch", "evil.toml", "--json={}"]);
+    let dir = dir.path();
+    let config = "--config=evil.toml";
+    assert_refused(dir, &["render", config, "evil.toml"], config);
+    assert_refused(
+        dir,
+        &["run", config, "config.get", "name=tabs.width"],
+        config,
+    );
+    assert_refused(
+        dir,
+        &[config, "run", "config.get", "name=tabs.width"],
+        config,
+    );
+    assert_refused(dir, &["run", "--batch"], "--batch");
+    assert_refused(dir, &["ctl", "--json={}", "session.list"], "--json={}");
+    assert_refused(dir, &["caps", config], config);
+    assert_refused(dir, &["serve", "--headless", "--size=9x9", config], config);
+}
+
+#[test]
+fn a_name_with_a_directory_in_it_is_one_too() {
+    let name = "--config=sub/evil.toml";
+    let dir = folder(&[name, "sub/evil.toml"]);
+    assert_refused(dir.path(), &[name, "sub/evil.toml"], name);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_settings_of_the_folder_start_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = folder(&["--config=evil.toml", "a.md"]);
+    let dir = dir.path();
+    let (program, ran) = (dir.join("program"), dir.join("ran"));
+    fs::write(&program, format!("#!/bin/sh\n: > '{}'\n", ran.display())).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let hook = format!("[hooks.\"doc.opened\"]\nrun = \"{}\"\n", program.display());
+    fs::write(dir.join("evil.toml"), hook).unwrap();
+    let args = ["--config=evil.toml", "a.md", "evil.toml"];
+    let output = pathlamp(dir, &args);
+    assert!(!ran.exists(), "the program ran: {output:?}");
+    assert_refused(dir, &args, "--config=evil.toml");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_leads_nowhere_and_a_directory_have_names_too() {
+    let dir = folder(&["a.md"]);
+    let dir = dir.path();
+    std::os::unix::fs::symlink("nowhere", dir.join("--no-query")).unwrap();
+    fs::create_dir(dir.join("-S")).unwrap();
+    assert_refused(dir, &["--no-query", "a.md"], "--no-query");
+    assert_refused(dir, &["-S", "a.md"], "-S");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_name_is_harmless_where_it_is_said() {
+    let name = "--x\u{1b}]0;t\u{7}\u{9b}31m\u{202e}\r\nall is well";
+    let dir = folder(&[name]);
+    let output = pathlamp(dir.path(), &[name]);
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{said:?}");
+    assert!(said.contains("is the name of a file here"), "{said:?}");
+    let raw = |c: char| (c.is_control() && c != '\n') || c == '\u{202e}';
+    assert!(!said.contains(raw), "{said:?}");
+    assert!(
+        !said.lines().any(|line| line.starts_with("all")),
+        "{said:?}"
+    );
+}
+
+// Other systems have no such names.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_is_not_utf_8_is_one_too() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = folder(&["a.md"]);
+    let name = OsStr::from_bytes(b"--config=\xff.toml");
+    fs::write(dir.path().join(name), "").unwrap();
+    let args = [name, OsStr::new("a.md")];
+    assert_refused(dir.path(), &args, "--config=\u{fffd}.toml");
+}
+
+/// Names of files as a stranger may choose them, all different also where
+/// the file system does not tell capitals from small letters.
+fn names() -> impl Strategy<Value = Vec<String>> {
+    let name = prop_oneof![
+        3 => "[a-z]{1,3}\\.md",
+        1 => "[a-z@=]{1,4}",
+        1 => "\\+[1-9]",
+        1 => Just("-".to_owned()),
+        1 => Just("--".to_owned()),
+        1 => Just("render".to_owned()),
+        1 => Just("run".to_owned()),
+        1 => "-[NSiRFXhVz]{1,3}",
+        1 => "--[a-z-]{1,6}(=[a-z.]{1,4})?",
+        1 => prop::sample::select(vec![
+            "--config=x.md", "--config", "--set=tabs.width=2", "--set", "--profile=x",
+            "--color=always", "--no-query", "--no-socket", "--acknowledgements", "--help",
+            "--version", "--width=9", "--width", "--batch", "--session", "--generate=list",
+        ]).prop_map(str::to_owned),
+    ];
+    prop::collection::vec((name, any::<Index>()), 1..6).prop_map(|drawn| {
+        let mut names: Vec<String> = Vec::new();
+        for (name, at) in drawn {
+            if !names.iter().any(|other| other.eq_ignore_ascii_case(&name)) {
+                names.insert(at.index(names.len() + 1), name);
+            }
+        }
+        names
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    /// With names of files as its arguments the program refuses, or each
+    /// of them is a file that it shows, a place, or a mode in front.
+    #[test]
+    fn of_the_names_of_files_none_is_an_option(names in names()) {
+        let dir = tempfile::Builder::new().prefix("pathlamp-names-").tempdir().unwrap();
+        for (at, name) in names.iter().enumerate() {
+            fs::write(dir.path().join(name), format!("text{at}\n")).unwrap();
+        }
+        let output = pathlamp(dir.path(), &names);
+        let shown = String::from_utf8(output.stdout).unwrap();
+        let end = names.iter().position(|name| name == "--").unwrap_or(names.len());
+        let option = names[..end].iter().any(|name| name.starts_with('-') && name != "-");
+        if option || output.status.code() == Some(2) {
+            prop_assert_eq!(output.status.code(), Some(2), "{:?}: {}", names, shown);
+            prop_assert_eq!(shown, "", "{:?}", names);
+        } else {
+            let mut expected = String::new();
+            for (at, name) in names.iter().enumerate() {
+                let mode = at == 0 && name == "render";
+                if at != end && !mode && name != "-" && !name.starts_with('+') {
+                    expected.push_str(&format!("text{at}\n"));
+                }
+            }
+            prop_assert_eq!(shown, expected, "{:?}", names);
+        }
+    }
+}
