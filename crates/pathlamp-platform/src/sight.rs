@@ -79,14 +79,26 @@ impl Sight {
 
     /// Where `path` leads, looked at from the top of its drive or share: for
     /// a path of the reader's own that was looked at before, on the way to
-    /// which something may have been replaced since.
+    /// which something may have been replaced since. A part that the system
+    /// does not let be looked at is gone past, as the reader did before: on
+    /// a share the rights may begin farther down.
     pub fn leads_by_now(&self, path: &Path) -> Leads {
         if self.os != Os::Windows {
             return Leads::Here;
         }
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let top = path.ancestors().last().unwrap_or(&path);
-        self.leads(&path, top)
+        leads_on(
+            self.os,
+            &path,
+            top,
+            &mut |path| match self.look.node(path) {
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    Ok(Node::Directory)
+                }
+                node => node,
+            },
+        )
     }
 
     /// Where the entry `path` of a directory leads that is listed, which is

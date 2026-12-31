@@ -37,6 +37,7 @@ pub use watch::{
 
 use std::path::{Component, Path, PathBuf};
 
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 
@@ -294,10 +295,13 @@ fn project_root(sight: &Sight, from: &Path) -> Option<PathBuf> {
 }
 
 /// Whether there is a `.git` in `dir`. One that leads away is there, and is
-/// not looked at.
+/// not looked at; one that may not be looked at is none.
 fn has_git(sight: &Sight, dir: &Path) -> bool {
     let git = dir.join(".git");
-    sight.leads(&git, dir).away().is_some() || sight.exists(&git)
+    match sight.leads(&git, dir).away() {
+        Some(why) => why != Why::Unseen,
+        None => sight.exists(&git),
+    }
 }
 
 fn absolute(path: &Path) -> PathBuf {
