@@ -197,6 +197,27 @@ fn an_event_caused_by_a_hook_may_not_run_that_hook_but_may_run_another() {
 }
 
 #[test]
+fn what_a_hook_and_another_asked_for_runs_the_hook_and_what_comes_of_it_does_not() {
+    let (one, other) = (causes(&["a.a", "a.b"]), causes(&["a.b", "a.c"]));
+    let both = one.clone().or(&other);
+    assert_eq!(both, other.clone().or(&one));
+    assert!(hooks::may_run("a.a", &both) && hooks::may_run("a.c", &both));
+    assert!(!hooks::may_run("a.b", &both), "each was caused by it");
+    let with_a_reader = both.clone().or(&Causes::new());
+    assert!(hooks::may_run("a.b", &with_a_reader));
+    // The hooks that asked are causes of what comes of it all the same.
+    let run = with_a_reader.of_a_run("a.d");
+    assert_eq!(run, causes(&["a.a", "a.b", "a.c", "a.d"]));
+}
+
+#[test]
+fn what_has_two_causes_at_once_runs_neither() {
+    let both = causes(&["a.a"]).and(&causes(&["a.b"]));
+    assert_eq!(both, causes(&["a.a", "a.b"]));
+    assert_eq!(both.clone().and(&Causes::new()), both);
+}
+
+#[test]
 fn the_events_of_a_hook_s_job_are_caused_by_the_hook_until_it_has_finished() {
     let mut guard = Guard::default();
     guard.started("j3", causes(&["doc.opened"]));

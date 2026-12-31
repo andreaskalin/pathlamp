@@ -1531,8 +1531,8 @@ pub struct ViewState {
     /// The search matches in the cells on the screen, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
-    /// The edition of the document they were found in.
-    pub(crate) marked: Option<Edition>,
+    /// The text they were found in.
+    pub(crate) marked: Option<crate::search_marks::Marked>,
     /// What the history was when the location last moved.
     pub(crate) search: crate::search_mode::Moves,
     /// The place to come back to from the directory pane or the help.

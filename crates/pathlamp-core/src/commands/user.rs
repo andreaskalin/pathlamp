@@ -26,9 +26,10 @@ use pathlamp_platform::spawn::{self, Finished, Input, Output, RunSpec, Running};
 use serde_json::Value;
 
 use super::fs::home_dir;
+use super::user_context::Opened;
 use super::{Register, editor, open_with, refresh_discovery, send, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{FollowUp, Handle, Jobs, Worker, number};
+use crate::jobs::{Handle, Jobs, StepFollowUp, Worker, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -244,27 +245,35 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .get(name)
         .cloned()
         .ok_or_else(|| Error::unknown_method(name))?;
-    run_declaration(ctx.registry_mut(), &declaration, name, |_, follow| follow)
+    run_declaration(ctx.registry_mut(), &declaration, name, None, |_, follow| {
+        follow
+    })
 }
 
 /// Runs `declaration` as its mode says, as a job of `command` (its
-/// `user.<name>`, or a hook's `hook:<event>`). A `commands` output's
+/// `user.<name>`, or a hook's `hook:<event>`), for the document that was
+/// `opened`, if it is for one. A `commands` output's
 /// follow-up is given to `wrap`, with the job's number, and what it
 /// returns is left to run; a `foreground` program has none.
 pub(super) fn run_declaration(
     registry: &mut Registry,
     declaration: &Declaration,
     command: &str,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    opened: Option<Opened>,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
-    run(registry, &Run::of(declaration), command, wrap)
+    let declared = Run {
+        opened,
+        ..Run::of(declaration)
+    };
+    run(registry, &declared, command, wrap)
 }
 
 /// Runs the program `argv[0]`, found as a declared `run`'s first word
 /// is, with the arguments `argv[1..]` each passed as it is, in `mode`,
 /// as a job of `command`: a call a command composes, such as the
-/// editor's. Its output is not handled (`stdout = "ignore"`) and it has
-/// no timeout.
+/// editor's. Its output goes nowhere, unless it has the terminal
+/// (`foreground`), so that it may outlive pathlamp, and it has no timeout.
 pub(super) fn run_composed(
     registry: &mut Registry,
     argv: Vec<String>,
@@ -278,6 +287,8 @@ pub(super) fn run_composed(
         stdin,
         stdout: Stdout::Ignore,
         timeout: None,
+        captured: false,
+        opened: None,
     };
     run(registry, &composed, command, |_, follow| follow)
 }
@@ -285,7 +296,8 @@ pub(super) fn run_composed(
 /// Runs the program `argv[0]` with the arguments `argv[1..]`, each passed
 /// as it is, with the mode, input, output handling and timeout of `rule`,
 /// as a job of `command`: a call a command composes that a declaration
-/// still governs, such as an open-with rule.
+/// still governs, such as an open-with rule. The output of an `async` one
+/// that nothing is done with goes nowhere, as for [`run_composed`].
 pub(super) fn run_rule(
     registry: &mut Registry,
     argv: Vec<String>,
@@ -294,6 +306,7 @@ pub(super) fn run_rule(
 ) -> Result<Handle, Error> {
     let composed = Run {
         argv,
+        captured: rule.mode != Mode::Async || rule.stdout != Stdout::Ignore,
         ..Run::of(rule)
     };
     run(registry, &composed, command, |_, follow| follow)
@@ -308,6 +321,13 @@ struct Run {
     stdout: Stdout,
     /// As written.
     timeout: Option<String>,
+    /// Whether the result has what a program that is not `foreground`
+    /// writes. That takes a pipe, and a program that writes to one after
+    /// pathlamp has ended is ended by it (`SIGPIPE`).
+    captured: bool,
+    /// The document that it is run for, when that is not the current one as
+    /// a matter of course.
+    opened: Option<Opened>,
 }
 
 impl Run {
@@ -318,12 +338,14 @@ impl Run {
             stdin: declaration.stdin,
             stdout: declaration.stdout,
             timeout: declaration.timeout.clone(),
+            captured: true,
+            opened: None,
         }
     }
 
     /// How the program's output is handled, as for a declaration with
     /// this run's mode and `stdout`.
-    fn output(&self) -> (user_output::Interpreter, Option<FollowUp>) {
+    fn output(&self) -> (user_output::Interpreter, Option<StepFollowUp>) {
         user_output::prepare(&Declaration {
             name: String::new(),
             run: String::new(),
@@ -344,6 +366,8 @@ impl Run {
             stdin: None,
             stdout: Stdout::Ignore,
             timeout: None,
+            captured: true,
+            opened: None,
         }
         .output()
         .0
@@ -359,7 +383,7 @@ fn run(
     registry: &mut Registry,
     run: &Run,
     command: &str,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
     match run.mode {
         Mode::Async | Mode::Filter => start(registry, run, command, wrap),
@@ -440,7 +464,7 @@ fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handl
     let mut handover = registry
         .state_mut::<Handoff>()
         .and_then(|slot| slot.0.take());
-    let prepared = user_context::prepare(registry, run.stdin);
+    let prepared = user_context::prepare(registry, run.stdin, run.opened.as_ref());
     let stdin = match run.stdin {
         Some(_) => prepared.stdin,
         None if handover.is_some() => Input::Terminal,
@@ -564,18 +588,23 @@ fn start(
     registry: &mut Registry,
     run: &Run,
     command: &str,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
     let name = command.to_owned();
     let (resolved, args) = program(run, &name)?;
-    let prepared = user_context::prepare(registry, run.stdin);
+    let prepared = user_context::prepare(registry, run.stdin, run.opened.as_ref());
+    let output = if run.captured {
+        Output::Capture
+    } else {
+        Output::Nowhere
+    };
     let running = spawn::run(RunSpec {
         program: resolved,
         args,
         env: prepared.env,
         stdin: prepared.stdin,
-        stdout: Output::Capture,
-        stderr: Output::Capture,
+        stdout: output,
+        stderr: output,
         limit: user_output::STREAM_LIMIT,
         own_group: true,
     })
@@ -597,7 +626,7 @@ fn start(
         }),
     );
     if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
-        jobs.after(number, wrap(number, follow));
+        jobs.after_steps(number, wrap(number, follow));
     }
     Ok(handle)
 }
@@ -743,7 +772,7 @@ pub(super) fn run_calls_chained(
     let looks: VecDeque<Look> = inspects.into_iter().map(|inspect| inspect.look).collect();
     let name = command.to_owned();
     let begun = Instant::now();
-    let prepared = user_context::prepare(registry, None);
+    let prepared = user_context::prepare(registry, None, None);
     let mut steps = Vec::new();
     for (index, call) in calls.into_iter().enumerate() {
         let shape = Run {
@@ -752,6 +781,8 @@ pub(super) fn run_calls_chained(
             stdin: None,
             stdout: Stdout::Ignore,
             timeout: None,
+            captured: true,
+            opened: None,
         };
         let (resolved, args) = program(&shape, &name)?;
         steps.push(Step {

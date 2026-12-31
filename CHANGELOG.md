@@ -45,7 +45,10 @@ What a user notices in each version of pathlamp, newest first.
   text stays until the new one is ready.
 * **Scripts and large files:** `doc.open`, `nav.goto` and `doc.reload` over the socket still answer when the file has
   been read. Only in an array of requests do they answer at once, with `complete: false` and a `job` to wait for.
-  Send one request on each line instead (`docs/scripting-guide.md`).
+  Send one request on each line instead (`docs/scripting-guide.md`). A hook on `doc.opened` starts when the file has been
+  read, and the lines that a hook or a command of your own prints wait for it. Only a program that you start while the
+  status line says `reading…`, and that asks back with `pathlamp ctl`, is answered about the plain text
+  (`docs/configuration.md`, "A large file and your programs").
 * **Scripts that read the links of a list of results** (`doc.links`) get `%` as `%25` and `#` as `%23` in every target,
   and mostly `:LINE:COL` at its end. Give a target to `fs.resolve` and do not cut it yourself.
 * **The choice you make with `=` is kept for the file** while pathlamp runs, for JSON and XML too: after the help, after
@@ -78,7 +81,8 @@ What a user notices in each version of pathlamp, newest first.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
   `:prompt.open kind=panes` opens the list of panes to pick another one.
 * **`pathlamp <(command)` shows what the command prints**, also for several commands at once. The text of a pipe is shown
-  as it arrives, and the keys work meanwhile. The viewer said that there was no such file.
+  as it arrives, and the keys work meanwhile. The viewer said that there was no such file. `doc.reload` of a pipe is no
+  error any more: it shows what has arrived since, as for standard input.
 * **A list of definitions, references, callers or callees fills itself in** when the project has been indexed, also when
   you have moved in it. 0.2.2 did so for definitions and references only, and not when you had pressed a key.
 * **The lines that have changed since the last commit are marked in CSV and TSV files too**, once you have asked git.
@@ -99,13 +103,19 @@ What a user notices in each version of pathlamp, newest first.
   the file anew, and a write adds only what its own viewer did, so what you set or delete in one is so in the other at
   its next command. 0.2.2 and older wrote the whole list they had in memory, and the last to write won.
   A viewer of 0.2.2 that is still open does so also after the upgrade: quit all viewers and open them again.
+* **An application that you opened with `user.open_with` goes on when you quit pathlamp.** On a desktop that `xdg-open`
+  does not know, such as i3, the application was ended the next time it wrote a message, with what you had not saved in
+  it. The same went for the program of an `[open_with.EXT]` rule. That opening failed is still shown, with the exit
+  status; what the program wrote about it is no longer in the status line or the result, unless the rule has
+  `stdout = "status"` or `"commands"`.
 * **A small markdown file can no longer use up the memory with one very wide table cell.** This is the known fault of
   0.2.2. In such a table the wide cell is wrapped, and the table scrolls sideways.
 * **A project can no longer make git wait for ever** with a named pipe in the place of a file that git reads. pathlamp
   ends a git that gets no further for 30 seconds (on Linux and macOS), with error 1005 `git.timeout`, and leaves no git
   behind when it ends itself. A program that git started and left behind does not hold the answer either.
 * **Your terminal is given back in more cases:** when another program interrupts the viewer (`SIGINT`, `SIGQUIT`), when
-  pathlamp crashes while it draws, and when it is ended while the terminal takes no output.
+  pathlamp crashes while it draws, when it is ended while the terminal takes no output, and when taking the terminal at
+  start fails part way. After the last of these you had to type `reset`.
 * **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`
@@ -120,6 +130,12 @@ What a user notices in each version of pathlamp, newest first.
   or opened another file for names such as `c#/a.txt` or `My%20notes.md`. In a markdown link, `%23` and `%3A` are now
   a `#` and a `:` of the file's name, no longer the start of a heading or a line. An entry whose line is empty, and one
   of a list that was filtered twice, can be opened too.
+* **A list of hits narrowed with `&` keeps its links.** Its entries open their hits, `&` with an empty line shows the
+  whole list again at that entry, and the next and previous result (`g n` and `g p`; `esc n` and `esc p` in less) step
+  through what the narrowed list shows. In 0.2.2 the entries of such a list opened nothing.
+* **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
+  lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
+  gone at the next piece of the input, until `n`.
 * **A search shows a hit that is off the screen to the side**, in a wide table or in lines that are not wrapped, as
   `less` does. `tab` scrolls sideways to the link it selects in the same way.
 * **A click no longer scrolls the text away.** In a line taller than the screen it jumped to the start of the line, and

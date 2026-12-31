@@ -192,6 +192,82 @@ fn what_each_of_two_sessions_searches_is_listed_in_both() {
     assert_eq!(searches(&mut one), ["third", "second", "first"]);
 }
 
+/// Runs the search at `index` again; the pattern it had.
+fn recalled(session: &mut Session, index: usize) -> String {
+    let handle = call(session, "search.recall", json!({ "index": index }));
+    let job = handle_job(&handle).expect("a handle").to_owned();
+    session
+        .wait_job(&job, Some(std::time::Duration::from_secs(60)))
+        .unwrap();
+    searches(session).remove(0)
+}
+
+/// Two sessions: the first has searched for `first` and `second`, and was
+/// given the list of them if `listed`; then the other searched for `third`.
+fn another_searched(sandbox: &Sandbox, listed: bool) -> (Session, Session) {
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    search(&mut one, "first");
+    search(&mut one, "second");
+    if listed {
+        assert_eq!(searches(&mut one), ["second", "first"]);
+    }
+    search(&mut two, "third");
+    (one, two)
+}
+
+#[test]
+fn a_recall_runs_the_search_that_was_listed_whatever_another_session_searched_since() {
+    let sandbox = Sandbox::new();
+    let (mut one, _two) = another_searched(&sandbox, true);
+    assert_eq!(recalled(&mut one, 1), "first");
+}
+
+#[test]
+fn a_recall_beyond_the_list_that_was_given_is_1001_though_there_are_more_now() {
+    let sandbox = Sandbox::new();
+    let (mut one, _two) = another_searched(&sandbox, true);
+    let error = one
+        .dispatch("search.recall", json!({"index": 2}))
+        .unwrap_err();
+    assert_eq!(error.kind(), "search.no_history_entry");
+    assert_eq!(
+        error.message(),
+        "the history has 2 searches, none at index 2"
+    );
+}
+
+/// It is in no list, so it moves no numbers.
+#[test]
+fn a_search_that_was_refused_leaves_the_list_that_was_given() {
+    let sandbox = Sandbox::new();
+    let (mut one, _two) = another_searched(&sandbox, true);
+    one.dispatch("search.tree", json!({"pattern": "(", "mode": "regex"}))
+        .unwrap_err();
+    assert_eq!(recalled(&mut one, 1), "first");
+}
+
+#[test]
+fn guard_a_recall_without_a_list_before_is_of_the_list_as_it_is() {
+    let sandbox = Sandbox::new();
+    let (mut one, _two) = another_searched(&sandbox, false);
+    assert_eq!(recalled(&mut one, 1), "second");
+}
+
+#[test]
+fn guard_a_search_of_the_session_itself_ends_the_list_that_was_given() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = another_searched(&sandbox, true);
+    search(&mut one, "fourth");
+    search(&mut two, "fifth");
+    let handle = call(&mut one, "search.recall", json!({"index": 2}));
+    let job = handle_job(&handle).expect("a handle").to_owned();
+    one.wait_job(&job, Some(std::time::Duration::from_secs(60)))
+        .unwrap();
+    // The recall was a search too: `third`, now the newest.
+    search(&mut two, "sixth");
+    assert_eq!(recalled(&mut one, 1), "third");
+}
+
 /// Sets the bookmark `name` to `file` of the project.
 #[cfg(unix)]
 fn set_to(session: &mut Session, sandbox: &Sandbox, name: &str, file: &str) {
