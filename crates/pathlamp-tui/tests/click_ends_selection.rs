@@ -88,3 +88,43 @@ fn guard_a_click_of_another_button_leaves_the_selection() {
 
     assert_eq!(terminal.marked(), before);
 }
+
+#[test]
+fn in_the_cursor_mode_the_click_puts_the_cursor_where_it_was_made() {
+    for (name, select) in [
+        ("V", Terminal::select_lines as fn(&mut Terminal)),
+        ("v", Terminal::select_characters),
+    ] {
+        let mut terminal = Terminal::new(TEXT, "doc.txt");
+        terminal.left_and_came_back();
+        select(&mut terminal);
+        let at = terminal.cell("epsilon");
+
+        terminal.click(at);
+
+        assert_eq!(terminal.selected(), None, "{name}");
+        let cursor = terminal.ok("view.cursor", json!({}));
+        assert_eq!(
+            (&cursor["line"], &cursor["col"]),
+            (&json!(5), &json!(2)),
+            "{name}: the mode stays on, at the clicked cell"
+        );
+    }
+}
+
+#[test]
+fn guard_outside_the_cursor_mode_the_click_only_ends_the_selection() {
+    let mut terminal = Terminal::new(TEXT, "doc.txt");
+    terminal.left_and_came_back();
+    terminal.ok(
+        "sel.set",
+        json!({"range": {"start": {"offset": 0}, "end": {"offset": 5}}}),
+    );
+    let at = terminal.cell("epsilon");
+    let cursor = terminal.ok("view.cursor", json!({}));
+
+    terminal.click(at);
+
+    assert_eq!(terminal.selected(), None);
+    assert_eq!(terminal.ok("view.cursor", json!({})), cursor);
+}

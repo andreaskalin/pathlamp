@@ -187,6 +187,8 @@ fn a_click_with_an_anchor_ends_the_selection() {
     click(&mut view, at.0, at.1);
 
     assert_eq!(selected(&mut view), None);
+    assert_eq!(here(&mut view), (1, 17), "the cursor is where it was made");
+    assert!(is_on(&mut view), "the mode stays");
     assert!(copied().is_empty());
 }
 
