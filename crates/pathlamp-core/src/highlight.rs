@@ -677,7 +677,8 @@ fn run(
     let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
     let go_on = || *live.lock().unwrap_or_else(|e| e.into_inner()) && !worker.is_cancelled();
-    let highlighted = highlight_chunks(highlighter, document, threshold, viewport, go_on, |chunk| {
+    let highlighted =
+        highlight_chunks(highlighter, document, threshold, viewport, go_on, |chunk| {
             let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
             if scopes {
                 symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
@@ -694,8 +695,7 @@ fn run(
                 "tokens": tokens,
             }));
             Ok(())
-        },
-    )?;
+        })?;
     if let Some(sources) = tree_sitter {
         symbols = parsed(sources, document);
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
@@ -1107,8 +1107,10 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::BTreeMap;
 
     use pathlamp_highlight::Highlighted;
+    use proptest::prelude::*;
 
     use super::*;
     use crate::in_turns::in_turns;
@@ -1207,6 +1209,76 @@ mod tests {
                 );
                 assert!(ended.is_err(), "cancelled at line {at}, the view {view:?}");
             }
+        }
+    }
+
+    /// Lines that carry a state on to those after them, among plain ones.
+    fn stateful_source(openers: &[(usize, usize)], lines: usize) -> Document {
+        let mut text: Vec<String> = (0..lines).map(|i| format!("fn f{i}() {{}}")).collect();
+        for &(at, kind) in openers {
+            let line = [
+                "/* a comment",
+                "*/ fn closed() {}",
+                "let s = \"a string",
+                "\";",
+            ][kind];
+            text[at % lines] = line.to_owned();
+        }
+        let text = text.join("\n");
+        pathlamp_source::parse("big.rs", TextStore::from_bytes(text.as_bytes()), 20_000)
+    }
+
+    /// The tokens and the symbols of each chunk, by its first line.
+    fn coloured(
+        highlighter: &SyntectHighlighter,
+        document: &Document,
+        viewport: Option<Range<usize>>,
+    ) -> BTreeMap<usize, (Vec<Value>, Vec<Symbol>)> {
+        let mut found = BTreeMap::new();
+        highlight_chunks(
+            highlighter,
+            document,
+            20_000,
+            viewport,
+            || true,
+            |chunk| {
+                let tokens = chunk.parts.iter().flat_map(Part::tokens).collect();
+                let symbols = chunk.parts.iter().flat_map(|p| p.symbols(document));
+                found.insert(chunk.doc.start, (tokens, symbols.collect()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        found
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(8))]
+
+        /// A screen far down has the same colours and symbols after
+        /// jobs cancelled anywhere as after a pass from line 1.
+        #[test]
+        fn cancelled_jobs_leave_the_colours_of_later_ones_alone(
+            openers in proptest::collection::vec((0..1_700_usize, 0..4_usize), 0..12),
+            cancelled in proptest::collection::vec(0..9_usize, 1..5),
+            view in 1_000..1_660_usize,
+        ) {
+            let document = stateful_source(&openers, 1_700);
+            let highlighter = load(&RuleSet::shipped());
+            for asked in cancelled {
+                let left = Cell::new(asked);
+                let go_on = || {
+                    let go_on = left.get() > 0;
+                    left.set(left.get().saturating_sub(1));
+                    go_on
+                };
+                let view = Some(view..view + 40);
+                // It may end, when it is not asked so often.
+                let _ = highlight_chunks(&highlighter, &document, 20_000, view, go_on, |_| Ok(()));
+            }
+            let after = coloured(&highlighter, &document, Some(view..view + 40));
+            let fresh = coloured(&load(&RuleSet::shipped()), &document, None);
+            prop_assert_eq!(after, fresh);
         }
     }
 

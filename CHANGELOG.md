@@ -101,6 +101,8 @@ What a user notices in each version of pathlamp, newest first.
 
 ### Mended faults
 
+* **Following a large source file that is written often no longer fills the memory.** After each write the colouring of
+  the text before went on to its end; it stops at once now.
 * **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
   parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
   the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and
