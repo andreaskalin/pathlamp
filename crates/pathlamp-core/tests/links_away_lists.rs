@@ -333,7 +333,7 @@ fn guard_completion_goes_on_through_a_link_that_stays() {
 
 #[test]
 fn guard_entering_a_link_that_leads_away_opens_what_it_leads_to() {
-    for (name, real) in [("m", "dir"), ("m.md", "file.md")] {
+    for (name, real) in [("mm", "dir"), ("mm.md", "file.md")] {
         let desk = Desk::new();
         desk.away(name, real);
         let (mut session, place, _) = desk.session();
