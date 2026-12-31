@@ -536,7 +536,7 @@ mod tests {
             (
                 "python3 -u /opt/tools/agent/main.py",
                 24,
-                "python3 …ls/agent/main.py",
+                "python3 …s/agent/main.py",
             ),
         ] {
             assert_eq!(command(whole, limit), shown, "{whole} in {limit}");
