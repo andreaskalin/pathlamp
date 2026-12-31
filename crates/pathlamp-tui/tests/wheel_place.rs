@@ -246,3 +246,43 @@ fn the_record_view_after_the_wheel_shows_the_records_of_the_cursor() {
         );
     }
 }
+
+/// Whatever leaves the document and comes back finds the cursor's line, as
+/// without the wheel.
+#[test]
+fn another_document_and_back_keeps_the_line_of_the_cursor() {
+    type Visit = (&'static str, fn(&mut EventLoop));
+    let visits: [Visit; 2] = [
+        ("help", |view| {
+            ok(view, "help.open", json!({}));
+        }),
+        ("document", |view| {
+            let info = ok(view, "session.info", json!({}));
+            let path = info["location"]["path"].as_str().unwrap();
+            let other = std::path::Path::new(path).with_file_name("other.txt");
+            std::fs::write(&other, "other\n").unwrap();
+            ok(view, "doc.open", json!({ "path": other }));
+        }),
+    ];
+    for (what, visit) in visits {
+        for (line, down) in [(5, true), (100, false)] {
+            let viewers = wheeled(
+                &text(),
+                "log.txt",
+                |view| by_lines(view, line, line + 1),
+                (down, 40),
+            );
+            let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+            for viewer in [&mut view, &mut twin] {
+                visit(viewer);
+                ok(viewer, "nav.back", json!({}));
+            }
+            let at = |view: &mut EventLoop| ok(view, "view.cursor", json!({}))["line"].clone();
+            assert_eq!(at(&mut view), at(&mut twin), "{what} {line}");
+            for viewer in [&mut view, &mut twin] {
+                key(viewer, "j");
+            }
+            assert_eq!(at(&mut view), at(&mut twin), "{what} {line}, j");
+        }
+    }
+}
