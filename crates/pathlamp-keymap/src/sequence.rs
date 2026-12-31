@@ -104,7 +104,7 @@ const ANY_CHAR: Key = Key {
 };
 
 /// `esc` without a modifier.
-const ESC: Key = Key {
+pub(crate) const ESC: Key = Key {
     code: KeyCode::Esc,
     mods: Modifiers {
         ctrl: false,

@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
+use crate::sequence::ESC;
 use crate::{BindError, Bindings, Context, Key, Lookup, format};
 
 /// What a layer says about one key sequence.
@@ -206,6 +207,26 @@ impl Layers {
         })
     }
 
+    /// The sequence of the `user` layer that a shipped binding of
+    /// `keys` alone in `context` gives way to: `keys` is one key that
+    /// the user layer says nothing about there, and it binds a longer
+    /// sequence that begins with it. So a key that is given a meaning
+    /// takes nothing from a sequence the reader already had. Never for
+    /// `esc`, whose binding runs at once and stays the start of its
+    /// sequences ([`Resolver::feed`](crate::Resolver::feed)). Of several
+    /// sequences, the first in notation.
+    pub(crate) fn gives_way_to(&self, context: Context, keys: &[Key]) -> Option<&[Key]> {
+        let user = self.user.map(context);
+        let [key] = keys else { return None };
+        if *key == ESC || user.contains_key(keys) {
+            return None;
+        }
+        user.iter()
+            .filter(|(own, entry)| own.first() == Some(key) && matches!(entry, Entry::Command(_)))
+            .map(|(own, _)| own.as_slice())
+            .min_by_key(|own| notation(own))
+    }
+
     /// The effective bindings of `context` as a trie, for
     /// `Resolver::feed`: the same bindings [`effective`](Layers::effective)
     /// lists, fall-through included.
@@ -235,7 +256,10 @@ impl Layers {
     /// context binds or begins, or whose proper prefix it completes, is
     /// not listed, since typed in the nearer context it never reaches
     /// the fallback. Entries that come from a fallback context carry
-    /// that context.
+    /// that context. A shipped binding of one key that the `user` layer
+    /// begins a sequence with in the same context, and does not bind
+    /// itself, is not listed either: it gives way to the sequence
+    /// (`esc` excepted).
     pub fn effective(&self, context: Context) -> Vec<Effective> {
         self.effective_in(&chain_of(context))
     }
@@ -260,7 +284,9 @@ impl Layers {
                 if !seen.insert(keys.clone()) || hidden_by(&nearer, keys) {
                     continue;
                 }
-                if let Some((Some(command), origin)) = self.resolve(c, keys) {
+                if self.gives_way_to(c, keys).is_none()
+                    && let Some((Some(command), origin)) = self.resolve(c, keys)
+                {
                     here.push(Effective {
                         context: c,
                         keys: keys.clone(),
