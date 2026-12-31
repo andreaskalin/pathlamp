@@ -884,7 +884,9 @@ that the project itself is on, are followed as anywhere, and a drive
 letter that you have connected to a share is your own. What git follows
 inside a `.git` directory (links there, a `commondir`, the repositories
 named in `objects/info/alternates`) is git's own matter: pathlamp does not
-look into it before git is started.
+look into it before git is started. So is what git looks at below the
+project when you ask it about one: the `.git` files in the folders there,
+such as an unpacked folder or a submodule.
 
 A name that is not found that way, `command-api.md` or
 `commands/doc.rs`, is tried as a path suffix against the files of the
