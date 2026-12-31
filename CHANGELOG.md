@@ -2,6 +2,19 @@
 
 What a user notices in each version of pathlamp, newest first.
 
+## 0.2.3 (not released)
+
+A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such
+as an unpacked archive, update.
+
+* **A file name is no longer taken for an option.** With `pathlamp *` the shell gives pathlamp the names of the files,
+  and a name can read as an option. Whoever made the folder could so choose pathlamp's settings, and with them have a
+  program run with your rights when the viewer opened. Now pathlamp stops with status 2 before it reads anything when an
+  argument that starts with a `-` is also the name of a file in the working directory, and says which one. Write
+  `pathlamp ./*` or `pathlamp -- *` to open such files; with an older version write it always. What you may notice: an
+  option cannot be given in a folder that has a file of the same name. This is so for `run`, `ctl` and the other
+  subcommands too.
+
 ## 0.2.2 (2026-12-28)
 
 * **A named pipe that you open by its path no longer stops the viewer.** pathlamp took its own reading of the pipe for a

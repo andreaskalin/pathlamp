@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 mod clip_commands;
 mod ctl;
 mod generate;
+mod names;
 mod opening;
 mod render;
 mod request;
@@ -383,6 +384,10 @@ fn generate_file(kind: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // First of all: nothing is read for an option that nobody gave.
+    if let Err(message) = names::refuse_options(std::env::args_os().skip(1)) {
+        return exit_code(usage_error(&message));
+    }
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;

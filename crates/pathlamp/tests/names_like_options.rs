@@ -184,12 +184,56 @@ fn a_name_that_is_not_utf_8_is_one_too() {
     assert_refused(dir.path(), &args, "--config=\u{fffd}.toml");
 }
 
+#[test]
+fn an_option_that_is_no_file_here_is_an_option() {
+    let dir = folder(&["a.md", "my.toml", "-", "run", "sub/--config=my.toml"]);
+    let dir = dir.path();
+    let width = ["run", "config.get", "name=tabs.width"];
+    for option in [&["--config=my.toml"][..], &["--config", "my.toml"]] {
+        for args in [[option, &width].concat(), [&width, option].concat()] {
+            let output = pathlamp(dir, &args);
+            assert_eq!(output.stdout, b"7\n", "{args:?}: {output:?}");
+        }
+    }
+    let output = pathlamp(dir, &["-NS", "a.md"]);
+    assert_eq!(output.stdout, b"tabs.width = 7\n", "{output:?}");
+    assert_eq!(pathlamp(dir, &["--version"]).status.code(), Some(0));
+    assert_eq!(pathlamp(dir, &["-"]).status.code(), Some(0));
+}
+
+#[test]
+fn a_name_that_reads_as_an_option_is_opened_when_it_is_given_as_a_file() {
+    let name = "--config=evil.toml";
+    let dir = folder(&[name, "evil.toml"]);
+    let dir = dir.path();
+    for args in [
+        &["--", name][..],
+        &["./--config=evil.toml"],
+        &["render", "--", name],
+        &["render", "./--config=evil.toml"],
+    ] {
+        let output = pathlamp(dir, args);
+        assert_eq!(output.stdout, b"tabs.width = 7\n", "{args:?}: {output:?}");
+    }
+}
+
+/// No value of an option starts with a `-`: with a file of that name or
+/// without, it is no settings file.
+#[test]
+fn a_value_that_reads_as_an_option_is_none() {
+    let dir = folder(&["-x"]);
+    assert_refused(dir.path(), &["--config", "-x"], "-x");
+    let empty = folder(&[]);
+    let output = pathlamp(empty.path(), &["--config", "-x"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+}
+
 /// Names of files as a stranger may choose them, all different also where
 /// the file system does not tell capitals from small letters.
 fn names() -> impl Strategy<Value = Vec<String>> {
     let name = prop_oneof![
         3 => "[a-z]{1,3}\\.md",
-        1 => "[a-z@=]{1,4}",
+        1 => "(@[a-z]{1,3}|[a-z]{1,3}=[a-z]{0,2})",
         1 => "\\+[1-9]",
         1 => Just("-".to_owned()),
         1 => Just("--".to_owned()),
@@ -232,13 +276,22 @@ proptest! {
         if option || output.status.code() == Some(2) {
             prop_assert_eq!(output.status.code(), Some(2), "{:?}: {}", names, shown);
             prop_assert_eq!(shown, "", "{:?}", names);
+        } else if names[0] == "run" {
+            // The next name is its command, and there is none so named.
+            prop_assert_eq!(output.status.code(), Some(1), "{:?}: {}", names, shown);
+            prop_assert_eq!(shown, "", "{:?}", names);
         } else {
+            let render = names[0] == "render";
             let mut expected = String::new();
-            for (at, name) in names.iter().enumerate() {
-                let mode = at == 0 && name == "render";
-                if at != end && !mode && name != "-" && !name.starts_with('+') {
+            for (at, name) in names.iter().enumerate().skip(usize::from(render)) {
+                let place = name.starts_with('+') && !render;
+                if at != end && name != "-" && !place {
                     expected.push_str(&format!("text{at}\n"));
                 }
+            }
+            if expected.is_empty() {
+                // Standard input, which is empty.
+                expected.push('\n');
             }
             prop_assert_eq!(shown, expected, "{:?}", names);
         }
