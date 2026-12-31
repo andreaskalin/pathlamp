@@ -429,7 +429,9 @@ show, such as the marker of a list item. It is the same for every line
 that a marked row shows a part of. In the record view a row is a
 field's, not a line of the file: there each value marked is taken whole,
 also when it takes several rows and only one is marked. A triple click
-selects a line as `V` does, also when you drag on from it. A selection
+selects a line as `V` does, also when you drag on from it, but leaves the
+last line end out, so that a command pasted into a shell does not run by
+itself. A selection
 by characters (`v`, or a drag with the mouse) is taken as it is marked,
 and so are the rows of [a formatted file](#formatted-json-and-xml),
 since the file may be one long line.

@@ -324,17 +324,19 @@ page, say): they scroll as they always do, with the pager's margin, and
 the cursor rides along.
 
 With `V` the selection is whole rows, from the row it was started on to
-the row the cursor is on. What is copied is the source those rows show.
-A row that is all of its source line (a line of code, a heading, a list
-item, a table row) is that line as the source has it, markup and line
-end included. A row of a wrapped or joined paragraph is the text it
-shows, from its first character to its last, and has the line end only
-when it is the last row of its source line; an empty line is its line
-end, and a blank row between two blocks adds nothing to the text. A
-blank row inside a selection, by rows or by characters, is marked with
-one cell, as in vi; a selection of such rows alone is empty, and `y`
-copies nothing and stays in the mode. `v` and `V` switch between
-characters and rows without moving the ends.
+the row the cursor is on. The rows are what is marked. What is copied,
+and sent, is every line of the file that a marked row shows a part of,
+whole and with its line end: a long line that the window wraps is taken
+from its start to its end though one row of it is marked, with what the
+rows do not show, such as the marker of a list item, so how wide the
+window is makes no difference. In the record view a row is a field's,
+and each value marked is taken whole, one per line. A [formatted
+file](#formatted-json-and-xml) is taken as the rows marked, since it may
+be one long line. An empty line is its line end, and a blank row between
+two blocks adds nothing to the text. A blank row inside a selection, by
+rows or by characters, is marked with one cell, as in vi; a selection of
+such rows alone is empty, and `y` copies nothing and stays in the mode.
+`v` and `V` switch between characters and rows without moving the ends.
 
 A selection made with the mouse outside the mode (see Mouse) is not the
 mode's: the keys are the document's (the `select` context), so `j` and
@@ -460,9 +462,13 @@ do, through the same commands:
   and the selection stays too. A second drag replaces the selection,
   and with the option on copies again.
 * **A double click** selects the word under it and a **triple click**
-  the row clicked, as it is drawn: the whole source line where the row
-  is all of it (a line of code, a table row), and of a wrapped or
-  joined paragraph the text that row shows, without the line end.
+  the row clicked, marked as it is drawn. A triple click selects a line
+  as `V` does: what is copied and sent is every line of the file that the
+  row shows a part of, whole, but without the last line end, so that a
+  command pasted into a shell does not run by itself. Drag on from the
+  third click to select more rows the same way. The line end stays left
+  out when you then move the end of the selection; `V` on it takes the
+  line end too. A double click and a drag are by characters.
   Clicks count as one multi-click when they are on the same cell and
   less than 400 ms apart; the first click does what a click does, at
   once. A word is a run of letters, digits and `_`; on
@@ -481,7 +487,8 @@ do, through the same commands:
   line. A double or a triple click selects as it does outside the
   mode, with the cursor at the end of the selection; a drag selects as
   usual and, once released, is anchored at where you pressed with the
-  cursor at where you let go, so the motions extend it from there. A
+  cursor at where you let go, so the motions extend it from there (after
+  a third click, by rows). A
   drag that copies (`tui.copy_on_select`) leaves the mode, at the start
   of the selection, as `y` does.
 * **A click while a selection is active** ends it, and does nothing

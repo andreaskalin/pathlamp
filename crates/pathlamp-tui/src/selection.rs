@@ -1384,12 +1384,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`view.draw`) has the block's whole source, fences included, \
              and by lines the whole lines it is on. `sel.yank` and \
              `user.send` take what is selected, but of a selection by lines \
-             the whole source lines that its rows show, without the last \
-             line end after a triple click (`sel.set` with `mode` line) \
-             (in the record view \
+             the whole source lines that its rows show (in the record view \
              the whole of each value marked; in a formatted view, \
-             `view.format`, what is marked): when that is not `range` and \
-             `text`, it is at \
+             `view.format`, what is marked), after a triple click \
+             (`sel.set` with `mode` line) without the last line end: when \
+             that is not `range` and `text`, it is at \
              `taken` (`range`, `text`). Error 1002 \
              (sel.none) without a selection, or with one of that mark \
              alone.",

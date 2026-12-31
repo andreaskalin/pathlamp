@@ -1346,7 +1346,7 @@ Result: object {range}
 
 Layer: view · Stability: unstable
 
-Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement, and the byte order mark a file starts with is left out; in the record view the values' parts, one per line, as `sel.start` says. A selection that has any of the source of a block shown as a drawing (`view.draw`) has the block's whole source, fences included, and by lines the whole lines it is on. `sel.yank` and `user.send` take what is selected, but of a selection by lines the whole source lines that its rows show (in the record view the whole of each value marked; in a formatted view, `view.format`, what is marked): when that is not `range` and `text`, it is at `taken` (`range`, `text`). Error 1002 (sel.none) without a selection, or with one of that mark alone.
+Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement, and the byte order mark a file starts with is left out; in the record view the values' parts, one per line, as `sel.start` says. A selection that has any of the source of a block shown as a drawing (`view.draw`) has the block's whole source, fences included, and by lines the whole lines it is on. `sel.yank` and `user.send` take what is selected, but of a selection by lines the whole source lines that its rows show (in the record view the whole of each value marked; in a formatted view, `view.format`, what is marked), after a triple click (`sel.set` with `mode` line) without the last line end: when that is not `range` and `text`, it is at `taken` (`range`, `text`). Error 1002 (sel.none) without a selection, or with one of that mark alone.
 
 No parameters.
 
@@ -1356,7 +1356,7 @@ Result: object {range, taken, text}
 
 Layer: view · Stability: unstable
 
-Selects the `range` (`start` and `end`, each an `offset`, or a `line` and `col`; in either order; the end exclusive) with no prior `sel.start`. The range is widened to whole characters. With `mode` char, the default, it is a selection by characters; with line, one made by lines, marked as given: `sel.yank` and `user.send` take the whole lines it is on, as of a triple click (`sel.get`'s `taken`); once its free end moves it is by rows. Error -32602 for a position outside the text (sel.bad_position) or an empty range (sel.empty_range).
+Selects the `range` (`start` and `end`, each an `offset`, or a `line` and `col`; in either order; the end exclusive) with no prior `sel.start`. The range is widened to whole characters. With `mode` char, the default, it is a selection by characters; with line, one made by lines, marked as given: `sel.yank` and `user.send` take the whole lines it is on without the last one's line end, as of a triple click (`sel.get`'s `taken`); once its free end moves it is by rows, that line end still left out. Error -32602 for a position outside the text (sel.bad_position) or an empty range (sel.empty_range).
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
