@@ -48,5 +48,6 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [No program and no settings are taken from the folder one stands in](milestone-6-left-from-0-3/nothing-found-by-the-folder.md) — 2 pts (found 2026-12-31 by the review of the system before 0.3; older; security, low)
 * [ ] [A place left in a large file has the anchor of its own line](milestone-6-left-from-0-3/left-place-in-a-large-file-has-its-anchor.md) — 1 pts (found 2026-12-31 by a comparison with 0.2; misleads a script only)
 * [ ] [Tall formulas and extreme widths cost in proportion](milestone-6-left-from-0-3/extremes-of-drawings-and-widths.md) — 2 pts (found 2026-12-31 by the review of hostile files; low)
+* [ ] [A selection that a script made keeps its end when a key moves the cursor](milestone-6-left-from-0-3/scripted-selection-keeps-its-end.md) — 1 pts (found 2026-12-31 by the second review of wheel-leaves-a-selection; older)
 
-Total: 68 pts
+Total: 69 pts
