@@ -242,6 +242,8 @@ fn guard_a_continued_viewer_ended_by_sigterm_gives_back_a_terminal_that_reads_ag
     viewer.harness.signal(Signal::Term).unwrap();
     viewer.harness.read(Reading::All);
     let status = viewer.harness.wait_ended(ENDED).unwrap();
+    // All that it wrote, which the screen modes come from.
+    viewer.harness.wait_exit(TIMEOUT).unwrap();
     assert_ended_for(Signal::Term, &status);
     assert_eq!(viewer.harness.settings().unwrap(), viewer.before);
     let modes = viewer.harness.modes().unwrap();
