@@ -63,7 +63,9 @@ What a user notices in each version of pathlamp, newest first.
 
 * **Mermaid diagrams are drawn as text**, in every terminal: flowcharts, sequence, class, state, entity relationship and
   gantt diagrams. Other kinds, and a diagram with an error in it, are shown as their source. A search that leads into a
-  drawing shows its source, and copying a drawing copies its source.
+  drawing shows its source, and copying a drawing copies its source. A diagram whose drawing would take
+  more than 16 MB is shown as its source too, and so are those past 32 MB in one document until you scroll to them;
+  `pathlamp render` leaves those as source.
 * **Formulas in TeX are drawn**, in a terminal with kitty's graphics protocol: `$…$` within a line, `$$…$$`, and a `math`
   block. In other terminals, and in tmux, you see the source, with colours. Prices and shell variables such as `$5` and
   `$HOME` are left alone, and nothing in a formula is read as markdown any more.
