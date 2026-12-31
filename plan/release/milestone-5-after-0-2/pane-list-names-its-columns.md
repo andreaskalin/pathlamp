@@ -14,11 +14,18 @@ so that I need not guess which row is the agent's.
 
 ## Acceptance criteria
 
-- [ ] The heading stands above the columns it names, at 80 and at 40 columns, in every built-in theme and with `NO_COLOR`.
-- [ ] Up, down, enter and a click never take it; what is picked is as before, after typing too.
-- [ ] The other finders (files, headings) look as before.
+- [x] The heading stands above the columns it names, at 80 and at 40 columns, in every built-in theme and with `NO_COLOR`.
+- [x] Up, down, enter and a click never take it; what is picked is as before, after typing too.
+- [x] The other finders (files, headings) look as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. One implementer, test-first, and a fresh reviewer.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red `08cea7c14`, and after the first review `b69fbb96b`, `a872563a2`, `d330eacc6`.
+* The review found that cuts made panes look alike and that one long row hid every title. Columns are whole where they fit now, titles keep 12 columns, a script run by `node` or `python` is shown by the end of its own path, and commands that would look alike show where they part.
+* The same review found an older fault: the document's selection showed through the list, so that every row looked chosen. The rows of a prompt are reset before they are drawn (red `cbd2667c7`).
+* Limit: panes that part in several places can still look alike on a narrow screen. The id tells them apart. Below about 60 columns the title has no room.

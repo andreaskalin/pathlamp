@@ -2731,12 +2731,25 @@ Inside zellij or tmux, with something selected, `S` with no pane paired
 lists the panes over the document, in the order of `user.send_panes`: the
 agents first. `:prompt.open kind=panes` does so at any time, to pick
 another pane. Each row has the id, `(paired)` for the pane the sends go to
-now, the command, the directory and the title.
+now, the command, the directory and the title, in columns that a heading
+names: `pane`, `command`, `directory`, `title`. A command and a directory
+are whole where the screen has room. Where it has not, a command is cut at
+its end and a directory at its beginning. A command that runs a script with
+`node`, `python` and the like keeps the program's name, the end of the
+script's path and what fits of the arguments; after `-m`, `-c`, `-e` or an
+option that may take a value, it is cut at its end. Commands and panes that
+would then look alike show where they part; those that part in several
+places, or by little in a long text, can still look alike, and the id tells
+them apart. The titles keep 12 columns, as long as the command and the
+directory can give them up.
 
 * Type to narrow the list: `cl` leaves `claude`. Each word you type is
-  looked for in the command, the directory and the id, never in the title,
-  which any program in a pane can set. `up` and `down` (or `ctrl-p` and
-  `ctrl-n`) move.
+  looked for in all that a row shows, the title and `paired` too, also in
+  what is cut off. Any program in a pane can set its title, so a row comes
+  after every row with fewer words that only its title has. Then the rows
+  with a word in their command come first, before those with one in the id,
+  `paired` or the directory. `up` and `down` (or `ctrl-p` and `ctrl-n`)
+  move.
 * `enter` pairs with the pane, as `user.send_pane` does, and sends the
   selection there. Later sends (`S`, `user.send`) go to that pane without the
   list. Nothing is sent before you pick, also when there is one pane only.

@@ -78,6 +78,8 @@ What a user notices in each version of pathlamp, newest first.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`). The first time, in zellij and
   tmux, a list of the panes opens, with the agents first: type to narrow it, and `enter` picks a pane and sends. After
   that `S` sends there at once. A key of your own on `S` stays yours (`docs/configuration.md`).
+* **The list of panes has a heading over its columns**, and what you type is looked for in all that a row shows, the
+  title too. Panes matched by their title alone come last, since a program can choose its title.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
   `:prompt.open kind=panes` opens the list of panes to pick another one.
 * **`pathlamp <(command)` shows what the command prints**, also for several commands at once. The text of a pipe is shown
@@ -136,6 +138,9 @@ What a user notices in each version of pathlamp, newest first.
 * **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
   lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
   gone at the next piece of the input, until `n`.
+* **A command typed at the `:` prompt says what it did, as its key does.** `:view.follow` on a link to the network or
+  on an image, `:sel.yank target=line` and `:config.toggle` left an empty message line. What they say stays until the
+  next key.
 * **A search shows a hit that is off the screen to the side**, in a wide table or in lines that are not wrapped, as
   `less` does. `tab` scrolls sideways to the link it selects in the same way.
 * **A click no longer scrolls the text away.** In a line taller than the screen it jumped to the start of the line, and
