@@ -51,7 +51,7 @@ mod tests {
             .tempdir()
             .unwrap();
         let dir = root.path().join("state");
-        write(&dir, "bookmarks", "key", &vec!["a"]).unwrap();
+        write(&dir, "bookmarks", "key", &vec![String::from("a")]).unwrap();
         for path in [
             dir.clone(),
             dir.join("bookmarks"),
