@@ -318,8 +318,6 @@ impl Project {
 
     /// The result of the job that the last of `requests` starts, all from
     /// one session, which ends when the job has, and its standard error.
-    /// `job.wait` is an error in a batch while the job is running, so its
-    /// state is asked for until it is another.
     #[track_caller]
     pub fn batch_with_job(&self, requests: &[(&str, Value)]) -> (Value, Ended) {
         let args = ["run", "--batch"];
@@ -356,9 +354,6 @@ impl Project {
             last = ask(method, params);
         }
         let job = json!({ "job": last["job"] });
-        while ask("job.status", &job)["state"] == "running" {
-            std::thread::sleep(Duration::from_millis(5));
-        }
         let result = ask("job.wait", &job);
         drop(input);
         let ended = self.ended(child, &args, give_up);
