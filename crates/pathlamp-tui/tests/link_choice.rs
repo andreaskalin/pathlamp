@@ -172,3 +172,20 @@ fn in_a_directory_the_entry_at_the_cursor_opens_after_moving_on() {
     choose_move_follow(&mut view, 1);
     assert_eq!(current(&mut view), "n.md");
 }
+
+/// An image opens nothing, so the reader has not moved.
+#[test]
+fn a_hint_that_opens_nothing_puts_back_the_choice_before() {
+    let (mut view, tmp) = less("[a](a.md)\n\n[b](b.png)\n");
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
+    std::fs::write(tmp.path().join("b.png"), png).unwrap();
+    select_link(&mut view);
+    let shown = ok(&mut view, "hints.show", json!({}));
+    let label = shown["labels"][1]["label"].as_str().unwrap().to_owned();
+    for typed in label.chars() {
+        let followed = ok(&mut view, "hints.type", json!({"key": typed.to_string()}));
+        assert_eq!(followed["kind"], "image", "the premise");
+    }
+    ok(&mut view, "view.follow", json!({}));
+    assert_eq!(current(&mut view), "a.md");
+}
