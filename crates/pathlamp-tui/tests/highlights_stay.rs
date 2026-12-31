@@ -10,6 +10,9 @@
 #![cfg(unix)]
 
 mod large_file_common;
+#[allow(dead_code)]
+#[path = "search_held_common/gate.rs"]
+mod gate;
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -18,6 +21,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use gate::{Hold, WAIT};
 use large_file_common::{WIDE, held, markdown, project, release};
 use pathlamp_core::Session;
 use pathlamp_layout::Glyphs;
@@ -45,7 +49,10 @@ fn caps() -> Caps {
 }
 
 fn viewer(path: &str) -> EventLoop {
-    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    viewer_on(path, Session::with_extensions(&[pathlamp_tui::register]))
+}
+
+fn viewer_on(path: &str, mut session: Session) -> EventLoop {
     session.set_cache_dir(None);
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.session_mut().set_change_poster(|_| {});
@@ -140,6 +147,11 @@ fn mkfifo(path: &Path) {
 
 /// A viewer on a pipe that has given `text`, its writer and its path.
 fn piped(text: &str) -> (EventLoop, fs::File, String, tempfile::TempDir) {
+    piped_in(Session::with_extensions(&[pathlamp_tui::register]), text)
+}
+
+/// [`piped`] in `session`.
+fn piped_in(session: Session, text: &str) -> (EventLoop, fs::File, String, tempfile::TempDir) {
     let temp = tempfile::Builder::new().prefix("pl-hs-").tempdir().unwrap();
     let dir: PathBuf = fs::canonicalize(temp.path()).unwrap();
     let pipe = dir.join("log");
@@ -150,7 +162,7 @@ fn piped(text: &str) -> (EventLoop, fs::File, String, tempfile::TempDir) {
         .open(&pipe)
         .unwrap();
     let name = pipe.to_str().unwrap().to_owned();
-    let mut view = viewer(&name);
+    let mut view = viewer_on(&name, session);
     writer.write_all(text.as_bytes()).unwrap();
     arrived(&mut view, &name, text.lines().count() as u64);
     (view, writer, name, temp)
@@ -171,15 +183,45 @@ fn hits_stay_highlighted_when_a_pipe_grows_and_the_new_ones_are_too() {
     );
 }
 
+/// The search worker is late with the matches of the new text, as it is
+/// with a slow pattern that can match across lines: those of the text
+/// before, which is still where it was, stay until it has them.
+#[test]
+fn the_marks_stay_while_those_of_a_grown_text_are_looked_for() {
+    let hold = Hold::default();
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    session.hold_search(hold.0.hook());
+    session.set_search_wait(Some(WAIT));
+    let (mut view, mut writer, pipe, _temp) = piped_in(session, "one err\n");
+    keys(&mut view, "/ e r r enter");
+    assert_eq!(marked_when_found(&mut view, SIZE), ["one [err]"]);
+    hold.0.close();
+    writer.write_all(b"two err\n").unwrap();
+    arrived(&mut view, &pipe, 2);
+    // Twice: the first turn must not forget what the second goes by.
+    for _ in 0..2 {
+        assert_eq!(marked(&mut view, SIZE), ["one [err]"]);
+    }
+    hold.0.open();
+    let give_up = Instant::now() + LIMIT;
+    while marked(&mut view, SIZE) != ["one [err]", "two [err]"] {
+        assert!(Instant::now() < give_up, "the new hit was never marked");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    hold.0.check();
+}
+
 #[test]
 fn the_next_hit_after_the_pipe_has_grown_is_the_one_after_the_reader() {
     let (mut view, mut writer, pipe, _temp) = piped("err\nerr\nfine\n");
     keys(&mut view, "/ e r r enter");
-    let from = line(&mut view);
+    assert_eq!(line(&mut view), 1);
     writer.write_all(b"err\n").unwrap();
     arrived(&mut view, &pipe, 4);
     keys(&mut view, "n");
-    assert_eq!(line(&mut view), from % 4 + if from == 2 { 2 } else { 1 });
+    assert_eq!(line(&mut view), 2);
+    keys(&mut view, "n");
+    assert_eq!(line(&mut view), 4, "the one that has arrived");
     assert_eq!(marked(&mut view, SIZE), ["[err]", "[err]", "[err]"]);
 }
 
