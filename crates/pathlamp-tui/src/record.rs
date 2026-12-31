@@ -56,6 +56,7 @@ use pathlamp_layout::{Layout, LineUnit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ends::Moved;
 use crate::view::{DocView, RecordKey, RecordRow, ViewState, run_width};
 
 #[derive(Deserialize, JsonSchema)]
@@ -773,6 +774,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let rows = view.active_rows()?;
             let margin = view.effective_margin(rows);
             let count = p.count.unwrap_or(1);
+            view.moved_on(Moved::ByCommand);
             // A step of no rows is none: a scroll of no lines would still
             // bring the cursor inside the margin.
             if count != 0 {

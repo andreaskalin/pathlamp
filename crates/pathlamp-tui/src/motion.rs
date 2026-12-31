@@ -59,6 +59,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::column_motion::{ColumnMotion, Steps};
+use crate::ends::Moved;
 use crate::toc;
 use crate::view::{DocView, ViewState};
 
@@ -306,6 +307,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let view = context.state_mut();
             let height = view.active_rows()?;
             view.go_back_to_move();
+            if !matches!(p.target, Target::Link) {
+                view.moved_on(Moved::ByCommand);
+            }
             if let Target::Result = p.target {
                 let Some(direction) = p.direction else {
                     return Err(Error::invalid_params(
@@ -606,6 +610,11 @@ fn scroll(
     keep_selection: bool,
 ) -> Result<MotionResult, Error> {
     let height = view.active_rows()?;
+    view.moved_on(if keep_selection {
+        Moved::ByWheel
+    } else {
+        Moved::ByCommand
+    });
     let step = match unit {
         Unit::Line => 1,
         Unit::HalfPage => (height / 2).max(1),

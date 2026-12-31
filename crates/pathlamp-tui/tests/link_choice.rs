@@ -25,7 +25,8 @@ fn clear_link_ends_the_choice_and_is_no_error_without_one() {
 }
 
 /// Rows to move over, with links on the first screen.
-const LONG: &str = "# One\n\n[a](a.md)\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n\n# Two\n\np7\n\np8\n\np9\n";
+const LONG: &str =
+    "# One\n\n[a](a.md)\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n\n# Two\n\np7\n\np8\n\np9\n";
 
 #[test]
 fn a_motion_ends_the_choice_also_one_that_moves_nothing() {
@@ -38,26 +39,50 @@ fn a_motion_ends_the_choice_also_one_that_moves_nothing() {
         ("view.goto", json!({"target": "bottom"})),
         ("view.goto", json!({"target": "line", "value": 1})),
         ("view.goto", json!({"target": "percent", "value": 50})),
-        ("view.goto", json!({"target": "heading", "direction": "next"})),
+        (
+            "view.goto",
+            json!({"target": "heading", "direction": "next"}),
+        ),
         ("view.goto", json!({"target": "block", "direction": "next"})),
         ("view.goto", json!({"target": "hunk", "direction": "next"})),
         ("view.goto", json!({"target": "char", "direction": "next"})),
         ("view.goto", json!({"target": "word", "direction": "next"})),
-        ("view.goto", json!({"target": "word_end", "direction": "next"})),
+        (
+            "view.goto",
+            json!({"target": "word_end", "direction": "next"}),
+        ),
         ("view.goto", json!({"target": "row", "direction": "next"})),
         ("view.goto", json!({"target": "line_start"})),
         ("view.goto", json!({"target": "line_end"})),
-        ("view.goto", json!({"target": "find", "direction": "next", "value": "p"})),
-        ("view.goto", json!({"target": "till", "direction": "next", "value": "p"})),
-        ("view.goto", json!({"target": "result", "direction": "next"})),
+        (
+            "view.goto",
+            json!({"target": "find", "direction": "next", "value": "p"}),
+        ),
+        (
+            "view.goto",
+            json!({"target": "till", "direction": "next", "value": "p"}),
+        ),
+        (
+            "view.goto",
+            json!({"target": "result", "direction": "next"}),
+        ),
         ("view.cursor", json!({"line": 3})),
         ("view.cursor", json!({"index": 0})),
         ("view.cursor", json!({"col": 2})),
         ("view.record_step", json!({"count": 1})),
     ] {
         let (mut view, _tmp) = less(LONG);
-        if ["char", "word", "word_end", "row", "line_start", "line_end", "find", "till"]
-            .contains(&params["target"].as_str().unwrap_or_default())
+        if [
+            "char",
+            "word",
+            "word_end",
+            "row",
+            "line_start",
+            "line_end",
+            "find",
+            "till",
+        ]
+        .contains(&params["target"].as_str().unwrap_or_default())
             || params.get("col").is_some()
         {
             ok(&mut view, "view.column", json!({"enabled": true}));
