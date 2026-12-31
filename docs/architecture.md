@@ -641,8 +641,10 @@ Platforms:
   the screen, or the entry on the cursor's line of a `results` or
   `directory` document; P121). `toc`, `dir`, `results`, `help`, `select`,
   `cursor`, `record` and `link` fall through to `document`,
-  so motions work in them; `prompt`, `hints` and `ask` (a yes/no
-  question is open; P44) fall through nowhere.
+  so motions work in them; `select` right above `record` or `help` falls
+  through to that one first, so that its keys still work while something
+  is selected. `prompt`, `hints` and `ask` (a yes/no question is open;
+  P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the
   context in effect first, and its fallback is asked only for a key
   sequence that the nearer context neither binds nor begins. So in

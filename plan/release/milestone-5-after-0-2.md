@@ -64,7 +64,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [In the less profile `y` copies what the mouse has selected](milestone-5-after-0-2/less-profile-copies-a-mouse-selection.md) — 1 pts (found by Andreas in the demos 2026-12-30)
 * [x] [`&` with an empty line shows the whole file again](milestone-5-after-0-2/empty-filter-line-shows-the-whole-file.md) — 2 pts (found by Andreas in the demos 2026-12-30)
 * [x] [The entries of a filtered list of hits open their files](milestone-5-after-0-2/filtered-hits-open-their-files.md) — 2 pts (found 2026-12-30 by empty-filter-line-shows-the-whole-file)
-* [ ] [A selection in the help is copied as in a document](milestone-5-after-0-2/selection-in-the-help-is-copied.md) — 1 pts (found 2026-12-30 by the review of less-profile-copies-a-mouse-selection)
+* [x] [A selection in the help is copied as in a document](milestone-5-after-0-2/selection-in-the-help-is-copied.md) — 1 pts (found 2026-12-30 by the review of less-profile-copies-a-mouse-selection)
 * [x] [A footnote's reference is shown however deep it is](milestone-5-after-0-2/footnote-in-deep-emphasis-is-shown.md) — 1 pts (found 2026-12-30 by the review of comrak-1; older)
 * [x] [A NUL in markdown is no white space](milestone-5-after-0-2/nul-is-no-white-space.md) — 2 pts (found 2026-12-30 by the review of comrak-1; older; split roles)
 * [x] [A test that waits for the drawings waits for the last one too](milestone-5-after-0-2/settled-means-nothing-is-left.md) — 1 pt (found 2026-12-31: a test of the pictures failed once; done by the 0.4 session)
