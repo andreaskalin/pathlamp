@@ -304,3 +304,62 @@ fn guard_focus_reports_in_two_reads_are_not_typed_into_the_prompt() {
             .is_some_and(|row| row.trim_start().starts_with(":zq"))
     });
 }
+
+#[test]
+fn guard_without_the_mouse_no_focus_reports_are_asked_for() {
+    for args in [
+        "--no-socket --mouse=never",
+        "--no-socket --set term.mouse=never",
+    ] {
+        let scratch = Scratch::new();
+        let harness = scratch.view(args, &[]);
+        quit(&harness);
+        let bytes = written(&harness);
+        assert!(!bytes.contains("\x1b[?1004"), "{args}: {bytes:?}");
+    }
+}
+
+#[test]
+fn the_focus_reports_go_off_and_on_with_the_mouse_and_stay_off_after_an_editor() {
+    const PROMPT: &str = "QUOKKA>";
+    let scratch = Scratch::new();
+    let bin = scratch.root().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let editor = bin.join("vim");
+    fs::write(
+        &editor,
+        format!("#!/bin/sh\nprintf '{PROMPT} '\nread line\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&editor, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let harness = scratch.view("--session foc", &[("EDITOR", "vim"), ("PATH", &path)]);
+    wait_asked(&harness);
+    wait(&harness, |_| {
+        scratch.ctl("view.info", &json!({})).status.code() == Some(0)
+    });
+    let given_back = |harness: &Harness| {
+        let done = |bytes: &[u8]| !asked(&String::from_utf8_lossy(bytes));
+        if let Err(error) = harness.wait_for_output(done, TIMEOUT) {
+            panic!("{error}\n{:?}", written(harness));
+        }
+    };
+
+    scratch.ok("term.mouse", json!({ "enabled": false }));
+    given_back(&harness);
+    scratch.ok("term.mouse", json!({ "enabled": true }));
+    wait_asked(&harness);
+    scratch.ok("term.mouse", json!({ "enabled": false }));
+    given_back(&harness);
+    let times = written(&harness).matches(FOCUS_ON).count();
+
+    harness.send_keys("E").unwrap();
+    wait(&harness, |s| s.contains(PROMPT));
+    harness.send_keys("done\r").unwrap();
+    wait(&harness, |s| s.contains(SHOWN) && !s.contains(PROMPT));
+    quit(&harness);
+
+    let bytes = written(&harness);
+    assert_eq!(bytes.matches(FOCUS_ON).count(), times, "{bytes:?}");
+    assert!(!asked(&bytes), "{bytes:?}");
+}
