@@ -33,6 +33,9 @@ What a user notices in each version of pathlamp, newest first.
   selected. The click after it ends the selection, also one made with `v` or `V`, which it used to extend; the
   cursor then goes where you clicked. Inside tmux, and in a terminal that does not tell which pane has the focus, a
   click leaves the selection as it is; `esc` ends it.
+* **The wheel scrolls the text and leaves what you have selected.** One step of it used to stretch the selection, or to
+  move its end. Now you can look further and come back: `y` and `S` take what you marked, on the screen or not, and in
+  the cursor mode the next key that moves the cursor goes on from where it was.
 * **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
   Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
   `left` goes back to the list. The entries of a list filtered twice now open the file too.
