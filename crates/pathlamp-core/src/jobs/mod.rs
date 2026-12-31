@@ -692,6 +692,19 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_job_that_has_ended_is_told_as_ended_also_when_the_deadline_has_passed() {
+        let (mut jobs, wakes, _events) = jobs();
+        let handle = jobs.spawn("test.ended", Box::new(|_| Ok(json!({"done": true}))));
+        wakes
+            .recv_timeout(TIMEOUT)
+            .expect("completion wakes the loop");
+        assert_eq!(
+            jobs.wait(&handle.job, Some(Instant::now())),
+            Some(Ok(json!({"done": true})))
+        );
+    }
+
     /// Progress comes faster than it is applied: the limit holds, and the
     /// job goes on. Every report is applied for at least a millisecond, so
     /// that applying all of them takes far longer than the limit.
