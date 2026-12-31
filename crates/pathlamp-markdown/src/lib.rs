@@ -92,9 +92,6 @@
 //! * Positions are clamped to the text and moved to a character boundary,
 //!   and a child range is clamped into its parent's range, so no input
 //!   can produce an invalid range.
-//! * NUL bytes are replaced by a space before parsing: comrak would
-//!   substitute the three-byte U+FFFD and shift every later column of
-//!   the line. The text in the store is untouched.
 //! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
 //!   many is not shown. It is given one other character of three bytes for a
 //!   `\\|`, which is put back in what it reads.

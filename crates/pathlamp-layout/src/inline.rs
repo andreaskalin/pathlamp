@@ -62,7 +62,7 @@
 //!    character after the backslash; the backslash renders nothing.
 //! 4. Source that starts with the character is that character.
 //! 5. In code, a space may stand for a line ending (`\n`, `\r\n` or
-//!    `\r`), and anywhere for a NUL, which the parser reads as a space.
+//!    `\r`).
 //!    In text, a newline may stand for any line ending.
 //! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing. Source skipped inside a grapheme is
@@ -391,7 +391,7 @@ fn is_stripped(content: &str, rendered: &str) -> bool {
     // The last line has only markers. Where they render nothing, the line
     // ending before them is the blank; where they are shown, there is none,
     // and the blanks at the start are all shown too, up to a line ending.
-    let spaces = content.bytes().take_while(|b| b" \0".contains(b)).count();
+    let spaces = content.bytes().take_while(|&b| b == b' ').count();
     let blanks = spaces + usize::from(content[spaces..].starts_with(['\r', '\n']));
     let shown = rendered.bytes().take_while(|&b| b == b' ').count();
     shown < blanks || !rendered.ends_with(last)
@@ -399,16 +399,15 @@ fn is_stripped(content: &str, rendered: &str) -> bool {
 
 /// Whether a code span shows `c` as a space: a blank of one byte.
 fn is_blank(c: char) -> bool {
-    matches!(c, ' ' | '\0' | '\r' | '\n')
+    matches!(c, ' ' | '\r' | '\n')
 }
 
 /// The byte length of what a code span shows as a space at the start of
-/// `s`, if one is there: a space, a line ending, or a NUL, which the
-/// parser reads as a space in text too.
+/// `s`, if one is there: a space or a line ending.
 fn blank(s: &str) -> Option<usize> {
     match s.as_bytes() {
         [b'\r', b'\n', ..] => Some(2),
-        [b' ' | b'\r' | b'\n' | b'\0', ..] => Some(1),
+        [b' ' | b'\r' | b'\n', ..] => Some(1),
         _ => None,
     }
 }
@@ -420,7 +419,7 @@ fn line_prefix(line: &str) -> usize {
 }
 
 fn in_prefix(b: &u8) -> bool {
-    matches!(b, b' ' | b'\t' | b'\0' | b'>')
+    matches!(b, b' ' | b'\t' | b'>')
 }
 
 /// Like [`line_prefix`], for a line rendered as `rendered`: without what
@@ -431,11 +430,7 @@ fn hidden_prefix(line: &str, rendered: &str) -> usize {
     const OWN: usize = 64;
     let prefix = &line.as_bytes()[..line_prefix(line)];
     let shown = |own: &[u8]| {
-        own.len() <= rendered.len()
-            && own
-                .iter()
-                .zip(rendered.bytes())
-                .all(|(&b, c)| b == c || b == b'\0' && c == b' ')
+        rendered.as_bytes().starts_with(own)
     };
     // With nothing before it, a `>` is a marker.
     let from = usize::from(rendered.starts_with('>')).max(prefix.len().saturating_sub(OWN));
@@ -577,7 +572,7 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
     }
     if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if c == ' ' && (code || rest.starts_with('\0')) || c == '\n' && rest.starts_with('\r') {
+    } else if c == ' ' && code || c == '\n' && rest.starts_with('\r') {
         blank(rest).map(|n| 0..n)
     } else {
         None
