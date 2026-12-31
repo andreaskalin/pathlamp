@@ -195,22 +195,28 @@ fn an_entry_selected_and_on_the_screen_is_followed_after_the_wheel() {
     }
 }
 
-/// Only in a list: elsewhere there is no entry to open in its place.
+/// Elsewhere there is no entry to open in its place.
 #[test]
-fn view_follow_follows_a_link_out_of_sight_in_other_documents() {
+fn view_follow_follows_no_link_out_of_sight_in_other_documents() {
     let (mut view, _tmp) = less(AT_THE_TOP);
     key(&mut view, "tab");
     wheel_to_top(&mut view, 6);
     assert!(!body(&mut view).contains('a'), "premise: off the screen");
-    ok(&mut view, "view.follow", json!({}));
-    assert_eq!(current(&mut view), "a.md");
+    none_to_follow(&mut view);
     let (mut view, _tmp) = table(&WIDE);
     key(&mut view, "tab tab");
     // `tab` scrolled to it.
     sideways(&mut view, 1);
     assert!(!body(&mut view).contains('y'), "premise: right of it");
-    ok(&mut view, "view.follow", json!({}));
-    assert_eq!(current(&mut view), "b.md");
+    none_to_follow(&mut view);
+}
+
+/// `view.follow` is refused and goes nowhere.
+#[track_caller]
+fn none_to_follow(view: &mut EventLoop) {
+    let error = dispatch(view, "view.follow", json!({})).expect_err("nothing to follow");
+    assert_eq!(error["data"]["kind"], "view.no_link", "{error}");
+    assert_eq!(current(view), "start.md");
 }
 
 /// A label typed says which entry, also when the list was scrolled under
