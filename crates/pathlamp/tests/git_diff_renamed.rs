@@ -467,3 +467,96 @@ fn what_has_no_other_file_in_the_answer_is_shown_as_before() {
         assert!(diff.lines().any(|l| l == line), "no {line:?} in {diff}");
     }
 }
+
+/// `old` is now a directory that holds the renamed file itself.
+#[test]
+fn a_rename_to_below_the_old_name_shows_that_file_only() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = repository(&sandbox, "r", &[("old", COMMITTED)]);
+    sandbox.git(&root, &["mv", "old", "kept"]);
+    fs::create_dir(root.join("old")).unwrap();
+    sandbox.git(&root, &["mv", "kept", "old/new"]);
+    write(&root.join("old/new"), CHANGED);
+    stage(&sandbox, &root, &[b"old/a"]);
+    assert_renamed(&diff(&session, &root.join("old/new")), "old", "old/new");
+}
+
+/// git's status pairs the old name with the asked file, from what is
+/// staged; its diff, which looks at the work tree, with another one.
+#[test]
+fn a_file_that_the_diff_pairs_with_the_old_name_is_not_shown_as_the_asked_one() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = repository(&sandbox, "r", &[("old", COMMITTED)]);
+    sandbox.git(&root, &["mv", "old", "new"]);
+    write(&root.join("old/x"), "staged so\n");
+    stage(&sandbox, &root, &[]);
+    write(&root.join("old/x"), COMMITTED);
+    write(&root.join("new"), "all\nof it\nis mine\n");
+    let diff = diff(&session, &root.join("new"));
+    assert_one_file(&diff);
+    assert!(diff.lines().any(|l| l == "+is mine"), "{diff}");
+    assert!(!diff.contains("old/x"), "{diff}");
+}
+
+/// The asked file's name ends as another one's: `d/old/a` and `old/a`.
+#[test]
+fn a_file_whose_name_ends_as_another_s_shows_that_file_only() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = repository(&sandbox, "r", &[("old", COMMITTED)]);
+    fs::create_dir_all(root.join("d/old")).unwrap();
+    rename(&sandbox, &root, "old", "d/old/a");
+    stage(&sandbox, &root, &[b"old/a"]);
+    assert_renamed(&diff(&session, &root.join("d/old/a")), "old", "d/old/a");
+}
+
+/// A file of a type that changed is shown as removed and added: here a
+/// link that is now a file. git names it once and shows it in two parts.
+#[test]
+fn a_change_of_the_type_is_shown_whole() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = sandbox.base().join("r");
+    write(&root.join("g"), "g\n");
+    symlink("g", root.join("f")).unwrap();
+    sandbox.commit_all("Alice", &root);
+    fs::remove_file(root.join("f")).unwrap();
+    write(&root.join("f"), "a file now\n");
+    let shown = diff(&session, &root.join("f"));
+    for line in ["deleted file mode 120000", "-g", "+a file now"] {
+        assert!(shown.lines().any(|l| l == line), "no {line:?} in {shown}");
+    }
+}
+
+#[test]
+fn a_file_outside_the_work_tree_that_the_repository_names_is_as_unchanged() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = repository(&sandbox, "r", &[("f", COMMITTED)]);
+    write(&sandbox.base().join("tree/f"), CHANGED);
+    sandbox.git(&root, &["config", "core.worktree", "../../tree"]);
+    write(&root.join("f"), "mine\n");
+    assert_eq!(diff(&session, &root.join("f")), "no changes\n");
+}
+
+/// The result of `git.diff` of `path`.
+fn result(session: &Session<'_>, path: &Path) -> Value {
+    let path = format!("path={}", text(path));
+    session.ctl(&["git.diff", &path, "--wait"]).unwrap()
+}
+
+#[test]
+fn the_old_path_is_where_the_file_was_also_through_a_link() {
+    let sandbox = Sandbox::new();
+    let session = Session::start(&sandbox);
+    let root = repository(&sandbox, "r", &[("below/old", COMMITTED)]);
+    rename(&sandbox, &root, "below/old", "below/new");
+    let was = text(&root.join("below/old"));
+    let written = result(&session, &root.join("below/new"));
+    assert_eq!(written["old_path"], was, "{written}");
+    symlink(root.join("below"), sandbox.base().join("link")).unwrap();
+    let linked = result(&session, &sandbox.base().join("link/new"));
+    assert_eq!(linked["old_path"], was, "{linked}");
+}
