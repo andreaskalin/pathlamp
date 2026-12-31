@@ -737,9 +737,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         })
         .collect();
     let document = results_document(format!("{FILTERED}{path}"), &entries);
-    // The lines of a generated document are those of what it was made for.
+    // The lines of a generated document are those of what it was made for,
+    // and the links kept from a list are the words of whoever made that.
+    let source = open.get(&path).filter(|_| targets.is_some());
+    let by_reader = source.is_some_and(|source| open.written(source).by_reader());
     let project = open.project_of(&path).or_else(|| Path::new(&path).parent());
     match project.map(Path::to_path_buf) {
+        _ if by_reader => open.jump_named(document),
         Some(project) => open.jump_derived_for(document, &project),
         None => open.jump_derived(document),
     };
