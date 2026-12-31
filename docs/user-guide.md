@@ -51,10 +51,11 @@ one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 is written `./+name`.
 
 pathlamp does not start when an option you give, such as `-N`, or both
-words of a command, such as `ctl` and `doc.text`, are also names of files in the
-working directory: for all files of a folder that others made, write
-`pathlamp ./*`, and before names that another program lists, put `--`. When pathlamp is the pager of another
-program (`core.pager`, `MANPAGER`), put its flags in
+words of a command, such as `ctl` and `doc.text`, are also names of
+files in the working directory: for all files of a folder that others
+made, write `pathlamp ./*`, and before names that another program lists,
+put `--`. When pathlamp is the pager of another program (`core.pager`,
+`MANPAGER`), put its flags in
 [`$PATHLAMP`](configuration.md#the-environment) and not in that setting,
 so that a file with such a name does not stop it.
 
