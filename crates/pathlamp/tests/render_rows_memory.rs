@@ -1,7 +1,7 @@
 //! What `pathlamp render` of many short rows deep within quotes and lists takes
 //! in memory, as a black box: less than 100 MB more than of an ordinary file of
 //! the same size (release 5, rows-share-their-prefixes). 100 kB took up to 400
-//! MB. What the layout
+//! MB, and a fence of blank lines in a deep list a gigabyte. What the layout
 //! holds is counted in `crates/pathlamp-layout/tests/rows_prefix_memory.rs`.
 //!
 //! What counts is the most memory the process had, as the system says when it
@@ -174,4 +174,29 @@ fn short_rows_in_deep_quotes_and_lists() {
             ),
         ],
     );
+}
+
+/// A fence or a comment of blank lines in the deepest item: a row for each
+/// byte. Outside a list it takes more than an ordinary file already, so that
+/// is what it is compared with.
+fn assert_little_more_than_outside_a_list(open: &str, close: &str) {
+    let within = |head: &str, indent: &str| {
+        let head = format!("{head}{indent}{open}\n");
+        let tail = format!("{indent}{close}");
+        let blank = "\n".repeat(FILE - head.len() - tail.len());
+        format!("{head}{blank}{tail}\n\nlast.\n")
+    };
+    let flat = within("", "");
+    let deep = within(&(list(48, "", "- ") + "\n"), &" ".repeat(96));
+    assert_little_more(&flat, &[(open, deep)]);
+}
+
+#[test]
+fn blank_lines_of_a_fence_in_a_deep_list() {
+    assert_little_more_than_outside_a_list("```", "```");
+}
+
+#[test]
+fn blank_lines_of_a_comment_in_a_deep_list() {
+    assert_little_more_than_outside_a_list("<!--", "-->");
 }
