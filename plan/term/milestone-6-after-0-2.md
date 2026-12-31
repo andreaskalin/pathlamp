@@ -19,6 +19,6 @@ those that 0.3 must have (P138).
 * [x] [Every line on the socket is escaped](milestone-6-after-0-2/socket-answers-escaped.md) — 2 pts (found 2026-12-29; security, low; in 0.3; split roles)
 * [x] [A session's name cannot move the terminal in a message](milestone-6-after-0-2/session-name-in-messages.md) — 1 pt (found 2026-12-30 by the review of socket-answers-escaped; security, low; split roles)
 * [x] [A panic outside the viewer is written as plain text](milestone-6-after-0-2/panic-text-is-plain.md) — 1 pt (found 2026-12-30 by the review of session-name-in-messages; security, low; split roles)
-* [ ] [A terminal taken half way is given back](milestone-6-after-0-2/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
+* [x] [A terminal taken half way is given back](milestone-6-after-0-2/lifecycle-half-entered.md) — 3 pts (found 2026-12-25 by the review of the Windows viewer; split roles)
 
 Total: 10 pts (16 before 3 stories moved to milestone 7 on 2026-12-31, P138; 20 before windows-file-links and putty-recognised moved to milestone 7)
