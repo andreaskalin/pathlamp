@@ -1203,6 +1203,18 @@ fn cursor_style(row: ratatui::style::Style) -> ratatui::style::Style {
 /// The most rows the candidates take above the prompt.
 const CANDIDATE_ROWS: usize = 4;
 
+/// Gives row `y` of `buffer` to the prompt: blank cells in `style`, with
+/// nothing of what was drawn there, a selection's or a match's attributes
+/// included, which setting a style would leave.
+fn blank(buffer: &mut Buffer, y: u16, style: ratatui::style::Style) {
+    for x in 0..buffer.area.width {
+        if let Some(cell) = buffer.cell_mut((x, y)) {
+            cell.reset();
+            cell.set_style(style);
+        }
+    }
+}
+
 /// Draws the open prompt of `view` on row `y` of `buffer`: its kind's
 /// character and the line on the row with the cursor cell set apart, the
 /// message on the row above it and the candidates above that.
@@ -1211,7 +1223,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     let width = usize::from(buffer.area.width);
     let style = |class: &str| cell_style(&view.theme.resolve(class));
     let base = style("status");
-    buffer.set_string(0, y, " ".repeat(width), base);
+    blank(buffer, y, base);
     let lead = &prompt.lead;
     let graphemes: Vec<String> = clean(&prompt.text)
         .graphemes(true)
@@ -1237,7 +1249,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         };
         above = row;
         let style = style("status.message");
-        buffer.set_string(0, row, " ".repeat(width), style);
+        blank(buffer, row, style);
         buffer.set_stringn(1, row, text, width.saturating_sub(2), style);
     };
     if let Some(message) = view.message_shown() {
@@ -1326,7 +1338,7 @@ fn draw_row(
     row: ratatui::style::Style,
 ) {
     let width = usize::from(buffer.area.width);
-    buffer.set_string(0, y, " ".repeat(width), row);
+    blank(buffer, y, row);
     let mark = if row
         .add_modifier
         .contains(ratatui::style::Modifier::REVERSED)
