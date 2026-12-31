@@ -40,6 +40,7 @@ use pathlamp_fs::project_root_of;
 use pathlamp_git::diff::parse;
 use pathlamp_git::marks::{MarkKind, Run, marks, runs};
 use pathlamp_model::DocumentKind;
+use pathlamp_platform::sight::Sight;
 use serde_json::{Value, json};
 
 use super::git::{self, AskedRoots, GitLimits, Runner};
@@ -182,11 +183,21 @@ pub(crate) fn sync(registry: &mut Registry) {
         if !asked || given_up.rests(&root) {
             continue;
         }
+        let sight = registry.state::<Open>().map(|open| open.sight().clone());
+        let sight = sight.unwrap_or_default();
         let Some(jobs) = registry.state_mut::<Jobs>() else {
             return;
         };
         let (path, revision) = (want.path.clone(), want.revision);
-        let handle = spawn(jobs, want, root, limits, given_up.clone(), hold.clone());
+        let handle = spawn(
+            jobs,
+            want,
+            root,
+            limits,
+            given_up.clone(),
+            sight,
+            hold.clone(),
+        );
         if let (Some(job), Some(asked)) = (number(&handle.job), registry.state_mut::<Asked>()) {
             asked.jobs.insert(path, (revision, job));
         }
@@ -258,10 +269,11 @@ fn spawn(
     root: PathBuf,
     limits: GitLimits,
     given_up: GivenUp,
+    sight: Sight,
     hold: Option<Hold>,
 ) -> crate::jobs::Handle {
     let dir = directory(&want.path);
-    git::spawn_calls(jobs, COMMAND, dir, limits, move |git| {
+    git::spawn_calls(jobs, COMMAND, dir, limits, sight, move |git| {
         let result = work(git, &want);
         if result
             .as_ref()

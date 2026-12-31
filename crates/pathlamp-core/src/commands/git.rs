@@ -74,9 +74,10 @@ use pathlamp_git::call::{
 };
 use pathlamp_git::settings::{overrides, parse_settings};
 use pathlamp_model::{Document, DocumentKind};
-use pathlamp_platform::os::current_os;
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::progress;
+use pathlamp_platform::sight::Sight;
 use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec, StartError};
 use pathlamp_text::sanitise;
 use serde_json::{Map, Value};
@@ -309,6 +310,8 @@ pub(super) struct Runner<'a> {
     dir: &'a Path,
     worker: &'a Worker,
     limits: GitLimits,
+    /// By which it is told whether a `.git` leads away.
+    sight: Sight,
     /// What [`Runner::find_repository`] found.
     repository: OnceCell<Repository>,
 }
@@ -322,12 +325,19 @@ struct Repository {
 }
 
 impl<'a> Runner<'a> {
-    fn new(command: &'a str, dir: &'a Path, worker: &'a Worker, limits: GitLimits) -> Runner<'a> {
+    fn new(
+        command: &'a str,
+        dir: &'a Path,
+        worker: &'a Worker,
+        limits: GitLimits,
+        sight: Sight,
+    ) -> Runner<'a> {
         Runner {
             command,
             dir,
             worker,
             limits,
+            sight,
             repository: OnceCell::new(),
         }
     }
@@ -401,7 +411,9 @@ impl<'a> Runner<'a> {
 
     /// The repository that the reader's environment names, else that of
     /// the nearest `.git` at or above the directory that git takes for
-    /// one and does not refuse.
+    /// one and does not refuse. None, and git is not started, where the
+    /// directory or a `.git` at or above it leads away: git looks at each of
+    /// them until it finds a repository.
     fn find_repository(&self) -> Result<Repository, Error> {
         let named = std::env::var_os("GIT_WORK_TREE").map(|named| self.dir.join(named));
         if std::env::var_os("GIT_DIR").is_some() {
@@ -410,8 +422,20 @@ impl<'a> Runner<'a> {
                 work_tree: Some(named.unwrap_or_else(|| self.dir.to_path_buf())),
             });
         }
+        let refused = |path: &Path, why: Why| {
+            let message = format!("git is not started here: `{}` {why}", path.display());
+            not_a_repository(sanitise(&message), self.dir)
+        };
+        if let Some(why) = self.sight.leads_by_now(self.dir).away() {
+            return Err(refused(self.dir, why));
+        }
         // Git goes up from the real directory.
         let real = paths::canonicalize(self.dir).unwrap_or_else(|_| self.dir.to_path_buf());
+        for dir in real.ancestors() {
+            if let Some(why) = git_leads_away(&self.sight, dir) {
+                return Err(refused(&dir.join(".git"), why));
+            }
+        }
         for root in real.ancestors().filter(|dir| dir.join(".git").exists()) {
             let unnamed = vec![("GIT_WORK_TREE".into(), None)];
             let finished = self.start(&repository_call(), root, unnamed, Purpose::Question)?;
@@ -470,7 +494,7 @@ impl<'a> Runner<'a> {
             .filter(|_| !listed.truncated)
             .ok_or_else(|| failed("not all that is configured here could be learnt from git"))?;
         let put = overrides(&settings, |value| {
-            is_plain(value, repository.work_tree.as_deref())
+            is_plain(&self.sight, value, repository.work_tree.as_deref())
         });
         if put.is_empty() {
             return Ok(Vec::new());
@@ -521,9 +545,9 @@ fn numbered(settings: Vec<(OsString, OsString)>) -> Option<Variables> {
 
 /// Whether git, which takes the name `value` from a setting as one in
 /// `work_tree`, finds a file there or nothing: not a pipe, a device or a
-/// directory, nor on Windows another server. Not when that cannot be
-/// told.
-fn is_plain(value: &[u8], work_tree: Option<&Path>) -> bool {
+/// directory, nor on Windows what is on another server or behind a link to
+/// one. Not when that cannot be told.
+fn is_plain(sight: &Sight, value: &[u8], work_tree: Option<&Path>) -> bool {
     // The other forms that git gives a meaning of its own.
     let named = if let Some(rest) = value.strip_prefix(b"~/") {
         let rest = paths::os_string(rest.to_vec());
@@ -546,9 +570,21 @@ fn is_plain(value: &[u8], work_tree: Option<&Path>) -> bool {
         None if named.is_absolute() => Path::new(""),
         None => return named.as_os_str().is_empty(),
     };
-    !paths::other_server_on(current_os(), &named, base)
-        && (named.as_os_str().is_empty()
-            || std::fs::metadata(base.join(named)).map_or(true, |found| found.is_file()))
+    if named.as_os_str().is_empty() {
+        return true;
+    }
+    if paths::other_server_on(sight.os(), &named, base) {
+        return false;
+    }
+    let file = base.join(named);
+    sight.leads(&file, base).away().is_none()
+        && std::fs::metadata(file).map_or(true, |found| found.is_file())
+}
+
+/// Why the `.git` in the canonical directory `dir`, if there is one, leads
+/// away; nothing behind it is looked at.
+fn git_leads_away(sight: &Sight, dir: &Path) -> Option<Why> {
+    sight.leads(&dir.join(".git"), dir).away()
 }
 
 /// Starts a job of `command` whose `work` runs on the worker and makes
@@ -565,6 +601,7 @@ pub(super) fn start_calls(
     work: impl FnOnce(&Runner<'_>) -> Result<Built, Error> + Send + 'static,
 ) -> Result<Handle, Error> {
     let built: Arc<Mutex<Option<(Built, PathBuf)>>> = Arc::default();
+    let sight = context.state_mut().sight().clone();
     let left = Arc::clone(&built);
     let name = command.to_owned();
     let worker_dir = dir.clone();
@@ -578,7 +615,7 @@ pub(super) fn start_calls(
     let handle = jobs.spawn(
         command,
         Box::new(move |worker| {
-            let done = work(&Runner::new(&name, &worker_dir, worker, limits))?;
+            let done = work(&Runner::new(&name, &worker_dir, worker, limits, sight))?;
             let root = project_root_of(&worker_dir, &worker_dir);
             *left.lock().unwrap_or_else(|e| e.into_inner()) = Some((done, root));
             Ok(Value::Null)
@@ -610,12 +647,13 @@ pub(super) fn spawn_calls(
     command: &str,
     dir: PathBuf,
     limits: GitLimits,
+    sight: Sight,
     work: impl FnOnce(&Runner<'_>) -> Result<Value, Error> + Send + 'static,
 ) -> Handle {
     let name = command.to_owned();
     jobs.spawn(
         command,
-        Box::new(move |worker| work(&Runner::new(&name, &dir, worker, limits))),
+        Box::new(move |worker| work(&Runner::new(&name, &dir, worker, limits, sight))),
     )
 }
 
