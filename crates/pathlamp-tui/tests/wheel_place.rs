@@ -175,3 +175,24 @@ fn a_yank_of_a_selection_made_upwards_shows_its_start() {
         }
     }
 }
+
+/// A drag in the mode ends it where the screen is: the text does not move at
+/// the press, on the way or at the release.
+#[test]
+fn a_drag_in_the_mode_after_the_wheel_moves_no_text() {
+    for from in [(6, 3), (6, 9)] {
+        for to in [(10, 4), (10, 9), (2, 3)] {
+            let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
+            by_lines(&mut view, 5, 6);
+            ticks(&mut view, true, 40);
+            let rows = document_rows(&mut view);
+
+            motion(&mut view, from, to);
+            assert_eq!(document_rows(&mut view), rows, "{from:?} {to:?}");
+            release(&mut view, from, to);
+
+            assert_eq!(document_rows(&mut view), rows, "{from:?} {to:?}");
+            assert!(selected(&mut view).is_some(), "{from:?} {to:?}");
+        }
+    }
+}
