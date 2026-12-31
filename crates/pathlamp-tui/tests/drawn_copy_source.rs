@@ -65,9 +65,7 @@ fn a_diagram_shown_as_its_source_is_copied_as_code() {
         key(&mut v.view, "y");
         assert_eq!(copied().pop().unwrap(), "lph", "{why}");
 
-        // Three clicks take the whole line, its end included.
-        let whole = format!("{line}\n");
-        for (count, expected) in [(2, "Alpha"), (3, whole.as_str())] {
+        for (count, expected) in [(2, "Alpha"), (3, line)] {
             v.view
                 .front_end_mut()
                 .advance_clock(MULTI_CLICK_INTERVAL * 2);

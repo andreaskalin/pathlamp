@@ -256,11 +256,11 @@ fn clicks_on_any_part_of_its_room_are_on_the_formula() {
                     let what = format!("{count} clicks at {what}");
                     assert_selected(&mut v, text, block.clone(), &what);
                     key(&mut v.view, "y");
-                    // Three clicks take whole lines, a quote's mark and the
-                    // line end included.
+                    // Three clicks take whole lines, a quote's mark included,
+                    // the line end not.
                     let line = text[..block.start].rfind('\n').map_or(0, |end| end + 1);
                     let taken = match count {
-                        3 => line..block.end + 1,
+                        3 => line..block.end,
                         _ => block.clone(),
                     };
                     assert_eq!(copied().last().unwrap(), &text[taken], "{what}");

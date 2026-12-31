@@ -273,8 +273,9 @@ fn a_formatted_view_keeps_to_its_rows() {
     assert_eq!(yanked(&mut view), marked);
 }
 
-// A triple click selects a line as `V` does (P48); a double click and a
-// drag are by characters.
+// A triple click selects a line as `V` does (P48), but the last line end
+// is left out of what is taken, so that a command pasted into a shell does
+// not run by itself; a double click and a drag are by characters.
 
 /// `count` clicks on `at`, after a pause.
 fn clicks(view: &mut EventLoop, at: Cell, count: usize) {
@@ -307,10 +308,14 @@ fn a_triple_click_marks_the_row_and_takes_the_whole_line() {
     let (mut view, _dir, at, row) = clicked();
     clicks(&mut view, at, 3);
     assert_eq!(selected(&mut view).unwrap(), row, "marked as before");
-    assert_eq!(got(&mut view)["taken"]["text"], format!("{LONG}\n"));
+    assert_eq!(got(&mut view)["taken"]["text"], LONG);
+    assert_eq!(
+        got(&mut view)["taken"]["range"]["end"]["offset"],
+        json!(6 + LONG.len())
+    );
     let sent = send_text(&mut view);
     assert!(sent.contains(&format!("\n\n{LONG}\n\n")), "{sent}");
-    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+    assert_eq!(yanked(&mut view), LONG);
 }
 
 #[test]
@@ -319,7 +324,7 @@ fn a_triple_click_after_a_double_click_on_a_row_of_one_word_takes_the_line() {
     let (mut view, _dir) = selecting(&format!("{word}\n"), "doc.txt", 40, 20);
     let at = cell_of(&mut view, "xxxx", 2);
     clicks(&mut view, at, 3);
-    assert_eq!(yanked(&mut view), format!("{word}\n"));
+    assert_eq!(yanked(&mut view), word);
 }
 
 #[test]
@@ -349,11 +354,11 @@ fn a_triple_click_dragged_on_marks_rows_and_takes_whole_lines() {
         marked.starts_with(&row) && marked.ends_with("third"),
         "{marked:?}"
     );
-    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird"));
     // Upward too, and a drag after it is by characters again.
     ok(&mut view, "sel.clear", json!({}));
     triple_drag(&mut view, at, (at.0, at.1 - 2));
-    assert_eq!(yanked(&mut view), format!("first\n{LONG}\n"));
+    assert_eq!(yanked(&mut view), format!("first\n{LONG}"));
     ok(&mut view, "sel.clear", json!({}));
     drag(&mut view, at, below);
     assert!(got(&mut view).get("taken").is_none());
@@ -364,7 +369,31 @@ fn a_triple_click_dragged_on_in_the_cursor_mode_takes_whole_lines() {
     let (mut view, _dir, at, _) = clicked();
     ok(&mut view, "view.column", json!({ "enabled": true }));
     triple_drag(&mut view, at, (at.0, at.1 + 3));
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird"));
+}
+
+#[test]
+fn a_triple_click_whose_free_end_moves_is_by_rows_as_v_is() {
+    let (mut view, _dir, at, _) = clicked();
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    clicks(&mut view, at, 3);
+    for _ in 0..3 {
+        ok(
+            &mut view,
+            "view.goto",
+            json!({ "target": "row", "direction": "next" }),
+        );
+    }
     assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+}
+
+#[test]
+fn a_triple_click_in_a_crlf_file_leaves_both_bytes_of_the_line_end_out() {
+    let file = format!("first\r\n{LONG}\r\nthird\r\n");
+    let (mut view, _dir) = selecting(&file, "doc.txt", 40, 20);
+    let at = cell_of(&mut view, "one two", 2);
+    clicks(&mut view, at, 3);
+    assert_eq!(yanked(&mut view), LONG);
 }
 
 #[test]
@@ -372,9 +401,9 @@ fn a_triple_click_copies_the_whole_line_when_a_release_copies() {
     let (mut view, _dir, at, row) = clicked();
     copy_on_select(&mut view, true);
     clicks(&mut view, at, 3);
-    assert_eq!(copied().last().unwrap(), &format!("{LONG}\n"));
+    assert_eq!(copied().last().unwrap(), LONG);
     assert_eq!(selected(&mut view).unwrap(), row, "it stays marked");
-    assert_eq!(got(&mut view)["taken"]["text"], format!("{LONG}\n"));
+    assert_eq!(got(&mut view)["taken"]["text"], LONG);
 }
 
 #[test]
@@ -387,7 +416,7 @@ fn sel_set_by_lines_marks_the_range_and_takes_its_lines() {
         json!({ "range": range, "mode": "line" }),
     );
     assert_eq!(selected(&mut view).unwrap(), LONG[4..8]);
-    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
+    assert_eq!(yanked(&mut view), LONG);
     ok(&mut view, "sel.set", json!({ "range": range }));
     assert_eq!(yanked(&mut view), LONG[4..8]);
 }

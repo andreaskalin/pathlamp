@@ -1,6 +1,7 @@
 //! A double click selects the word under it and a triple click the
 //! row it is on (P48), with `sel.set`, as a drag selects; the row as one
-//! made by lines, which is copied as the whole source lines. The terminal layer
+//! made by lines, which is copied as the whole source lines, the last one's
+//! end left out. The terminal layer
 //! delivers every click as it is; the client counts them from the times
 //! of its clock, which these tests move with `Client::advance_clock`
 //! rather than by sleeping. The first click does what a click does; the
@@ -340,8 +341,8 @@ fn with_copy_on_select_a_double_and_a_triple_click_copy_what_they_select() {
 
     apart(&mut view, MULTI_CLICK_INTERVAL / 10);
     click(&mut view, at.0, at.1);
-    // The row is all of its line, which is taken with its end.
-    assert_eq!(copied(), ["gamma_1", "alpha beta, gamma_1 delta\n"]);
+    // Without the line end: pasted into a shell, a command must not run.
+    assert_eq!(copied(), ["gamma_1", "alpha beta, gamma_1 delta"]);
 }
 
 #[test]
