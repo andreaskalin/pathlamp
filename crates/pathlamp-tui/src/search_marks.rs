@@ -52,13 +52,11 @@ pub(crate) fn refresh(session: &mut Session) {
     });
     let edition = session.current_edition();
     let document = session.current_plain();
-    let marked = document
-        .zip(edition)
-        .map(|(document, edition)| Marked {
-            path: document.path.clone(),
-            edition,
-            text: document.text.clone(),
-        });
+    let marked = document.zip(edition).map(|(document, edition)| Marked {
+        path: document.path.clone(),
+        edition,
+        text: document.text.clone(),
+    });
     if let Some(view) = session.state_mut::<ViewState>() {
         view.keep_marks(found, marked);
     }

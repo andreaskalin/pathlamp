@@ -9,10 +9,10 @@
 
 #![cfg(unix)]
 
-mod large_file_common;
 #[allow(dead_code)]
 #[path = "search_held_common/gate.rs"]
 mod gate;
+mod large_file_common;
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
