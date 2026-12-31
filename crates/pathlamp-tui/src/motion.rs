@@ -80,6 +80,11 @@ struct ScrollParams {
     unit: Unit,
     /// How many, negative for up. Default 1.
     count: Option<i64>,
+    /// With something selected the text only scrolls: the selection stays
+    /// as it is, and so does the cursor, which may leave the screen. Default
+    /// false.
+    #[serde(default)]
+    keep_selection: bool,
 }
 
 /// What `view.goto` moves to.
@@ -239,10 +244,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              it whole; an entry taller than the view is scrolled through a \
              row at a time, to its end (going up, to its start), before \
              the step to the next. Elsewhere it is a row. \
+             With `keep_selection` (default false) and something selected \
+             the text only scrolls: the selection stays as it is, and so does \
+             the cursor, which may leave the screen; the next motion of the \
+             cursor, or change of the selection, shows it again. Without a \
+             selection it makes no difference. In the record view nothing \
+             scrolls then. \
              Returns the new top layout line (from 0) and its source line. \
              Error 1006 (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: ScrollParams| scroll(view, p.unit, p.count.unwrap_or(1)),
+        |view: &mut ViewState, p: ScrollParams| {
+            let count = p.count.unwrap_or(1);
+            scroll(view, p.unit, count, p.keep_selection)
+        },
     )?;
     registry.register_with_context(
         CommandSpec::new(
@@ -580,25 +594,39 @@ pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
 }
 
 /// Scrolls the view by `count` of `unit`: what `view.scroll` does.
-fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, Error> {
+fn scroll(
+    view: &mut ViewState,
+    unit: Unit,
+    count: i64,
+    keep_selection: bool,
+) -> Result<MotionResult, Error> {
     let height = view.active_rows()?;
-    if matches!(unit, Unit::Line) && view.active().list {
-        let margin = view.effective_margin(height);
-        let view = view.active_mut();
-        view.step_entries(count, height, margin);
-        return Ok(result(view));
-    }
     let step = match unit {
         Unit::Line => 1,
         Unit::HalfPage => (height / 2).max(1),
         Unit::Page => height,
     };
     let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
+    if keep_selection && view.active().selection.is_some() {
+        let area = view.active_mut();
+        // The record shown is the cursor's: there is nothing to scroll.
+        if area.record_view().is_none() {
+            crate::selection::leave_behind(area);
+            scroll_past(area, delta, height);
+        }
+        return Ok(result(area));
+    }
     // Outside the cursor mode such a key moves the free end of the
     // selection: from where the wheel left it, not from the screen.
     if view.active().column.is_none() {
         let margin = view.effective_margin(height);
         view.active_mut().return_to_cursor(height, margin);
+    }
+    if matches!(unit, Unit::Line) && view.active().list {
+        let margin = view.effective_margin(height);
+        let view = view.active_mut();
+        view.step_entries(count, height, margin);
+        return Ok(result(view));
     }
     if view.active().cursor_left() {
         let view = view.active_mut();
@@ -631,12 +659,12 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
 /// Scrolls the view by `count` lines, or entries in a list:
 /// `view.scroll unit=line`.
 pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error> {
-    scroll(view, Unit::Line, count).map(drop)
+    scroll(view, Unit::Line, count, false).map(drop)
 }
 
 /// Scrolls the screen of `height` rows by `delta` lines and leaves the
 /// cursor on its line, on the screen or not.
-pub(crate) fn scroll_past(view: &mut DocView, delta: i128, height: usize) {
+fn scroll_past(view: &mut DocView, delta: i128, height: usize) {
     let (top, cursor) = (view.global_top(), view.global_cursor());
     let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
     let total = view.lines_upto(top.saturating_add(reach).saturating_add(height));

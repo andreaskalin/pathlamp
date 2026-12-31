@@ -44,8 +44,8 @@
 //! * **A wheel tick** is `j` or `k` on what is under the pointer:
 //!   `view.scroll unit=line` over the document, and the focused pane's
 //!   own motion over that pane. It never moves the focus. Over the
-//!   document with a selection it only scrolls ([`crate::ends`],
-//!   [`crate::selection::scroll_past`]).
+//!   document with a selection it only scrolls ([`crate::ends`]):
+//!   `view.scroll` with `keep_selection`.
 //! * **A drag with the left button** that starts in the document area
 //!   selects: every motion of the pointer is `sel.set` on the range
 //!   between the press cell and the pointer ([`drag_range`]), and the
@@ -802,13 +802,6 @@ impl Gesture<'_> {
         value
     }
 
-    /// Scrolls the document by `count` lines past what is selected.
-    fn scroll_past_selection(&mut self, count: i64) {
-        crate::selection::scroll_past(self.view(), count);
-        let full = FrontEnd::dispatched(self.client, self.session);
-        self.full = Some(self.full == Some(true) || full);
-    }
-
     /// Runs a command the message line hears of only if it fails.
     fn run_quietly(&mut self, method: &str, params: Value) {
         if self.run(method, params).is_some() {
@@ -1204,11 +1197,13 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
         Hit::Document(_) if !listing => {
             let count = if down { 1 } else { -1 };
             let selected = view.area().selection.is_some();
-            if effect(Did::Wheel, selected, false) == Effect::Stays {
-                run.scroll_past_selection(count);
-            } else {
-                // In the record view a line is a table row, as for `j`.
+            let keep = effect(Did::Wheel, selected, false) == Effect::Stays;
+            // In the record view a line is a table row, as for `j`.
+            if view.area().record_view().is_some() && !keep {
                 run.run("view.record_step", json!({ "count": count }));
+            } else {
+                let params = json!({ "unit": "line", "count": count, "keep_selection": keep });
+                run.run("view.scroll", params);
             }
         }
         Hit::Pane {

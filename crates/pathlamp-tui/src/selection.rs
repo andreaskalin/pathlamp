@@ -1021,26 +1021,12 @@ impl ViewState {
     }
 }
 
-/// Scrolls the document by `count` lines and leaves what is selected: a wheel
-/// tick over it ([`crate::ends`]). The cursor stays at the selection's free
-/// end ([`leave_behind`]). In the record view nothing scrolls: the record
-/// shown is the cursor's.
-pub(crate) fn scroll_past(view: &mut ViewState, count: i64) {
-    let Ok(rows) = view.doc_rows() else { return };
-    let area = view.area_mut();
-    if area.record_view().is_some() {
-        return;
-    }
-    leave_behind(area);
-    crate::motion::scroll_past(area, i128::from(count), rows);
-}
-
 /// Readies `area` for a scroll that leaves its selection: its cursor is to be
 /// at the free end, to be left there. In the cursor mode it is already; a
 /// selection made by the mouse has the cursor wherever it was, so that goes
 /// to the row of the free end, which stays where it was put. Once: the next
 /// tick finds the cursor there.
-fn leave_behind(area: &mut DocView) {
+pub(crate) fn leave_behind(area: &mut DocView) {
     if area.column.is_some() || area.away {
         return;
     }
