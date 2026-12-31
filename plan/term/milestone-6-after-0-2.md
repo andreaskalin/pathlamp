@@ -9,9 +9,9 @@ Depends on: term/milestone-5.
 Demo: a viewer that fails to start leaves the shell as it was.
 
 Moved from milestone 5 on 2026-12-26, when 0.2 was closed. New findings
-about terminals and platforms go to
-[milestone 7](milestone-7-more-terminals.md) from 2026-12-31, but for
-those that 0.3 must have (P138).
+about terminals and platforms go to "Bugs to triage" in the
+[backlog](../backlog.md) from 2026-12-31 (P147), but for those that 0.3
+must have (P138).
 
 ## Stories
 

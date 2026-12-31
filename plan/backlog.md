@@ -3,6 +3,14 @@
 Ideas that are part of the vision but not scheduled. An idea moves into
 a track when it earns a milestone. Each entry says why it waits.
 
+## Bugs to triage
+
+Bugs that are not serious (`CLAUDE.md`, "Principles"; P147), newest first.
+Each says what happens, how to see it, and where it was found. Andreas
+chooses which become stories.
+
+None yet: those found before 2026-12-31 are stories in release 6 and term 7.
+
 ## Content
 
 Mermaid as text, mathematics and images are planned for 0.4: markdown 6.

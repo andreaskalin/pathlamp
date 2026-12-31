@@ -46,7 +46,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session is told before a full `ci` or a stress run.
 
 * **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 5
-  (after 0.2.0; new findings go to 0.7, P138) and term 6 (platforms) open.
+  (after 0.2.0) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
   * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `main` with the two before; `macos-arm64` had no machine. Next: look at the first run of 12928ff45.
@@ -60,7 +60,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 * **0.4 is small now** (P144): markdown 6, core 7 (its first four stories are tests; the four of the reader's place wait for `release-0.3`) and tui 13 (line numbers). Tui 10, core 6 and core 8 are in 0.7. **0.3 goes first, and 0.5 is paused for it** (P146). 0.6 begins with a study (P145).
 * **`release-0.3` is made when the last story of 0.3 is merged** (P140, `docs/releasing.md`); `main` is then free for 0.4 and 0.5, and a mend made on the branch is merged into `main`.
 * **Moved to 0.7** (P136, 12-31; not to be started): release 4 whole, record-view-scroll, prompt-over-a-record, switch-keeps-the-screen, filter-key-in-vi, code-spans-after-an-open-one (waits for comrak 1.5.0), windows-file-links, putty-recognised. What is open when 0.3 is published goes there too, not to 0.4.
-  17 more on 12-31 (P138): they are in release 6 and term 7. **A new finding goes there too**, unless it is a security fault, loses data, crashes, freezes the viewer in normal use, or breaks what worked in 0.2.2.
+  17 more on 12-31 (P138): they are in release 6 and term 7. **A new finding that is not serious goes to "Bugs to triage" in `plan/backlog.md`** (P147); `CLAUDE.md`, "Principles", says what is serious.
 * **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
