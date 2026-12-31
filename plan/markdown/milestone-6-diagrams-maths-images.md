@@ -76,5 +76,6 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [ ] [A large image comes also while the reader scrolls](milestone-6-diagrams-maths-images/photograph-comes-while-scrolling.md) — 5 pts
 * [ ] [A picture that the terminal has is not sent again](milestone-6-diagrams-maths-images/picture-is-not-sent-again.md) — 3 pts
 * [x] [Enter on an image says what it is](milestone-6-diagrams-maths-images/enter-on-an-image-says-what-it-is.md) — 1 pts
+* [ ] [Scrolling a picture in zellij shows the right part of it](milestone-6-diagrams-maths-images/pictures-in-zellij-by-rows.md) — 3 pts (found 2026-12-31; a trial first)
 
-Total: 143 pts
+Total: 146 pts
