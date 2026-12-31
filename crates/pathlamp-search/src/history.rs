@@ -6,9 +6,10 @@
 //! reads no environment. This module does I/O: it reads and writes
 //! that file.
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 
-use pathlamp_fs::{Kept, NotWritten, read_kept, write_kept};
+use pathlamp_fs::{Kept, Lock, NotWritten, lock_kept, read_kept, write_kept};
 use serde::{Deserialize, Serialize};
 
 /// One search as it was started.
@@ -51,10 +52,35 @@ pub fn push(entries: &mut Vec<Entry>, entry: Entry, cap: usize) {
     entries.truncate(cap.max(1));
 }
 
+/// The history `kept`, with the searches of `unwritten`, newest first,
+/// put in at their times: what was in neither list twice in a row stays
+/// so, and the list keeps at most `cap` entries (at least one). With
+/// nothing unwritten it is `kept` as it is.
+pub fn merge(mut kept: Vec<Entry>, unwritten: &[Entry], cap: usize) -> Vec<Entry> {
+    if unwritten.is_empty() {
+        return kept;
+    }
+    kept.splice(0..0, unwritten.iter().cloned());
+    // Stable: of two searches in one second the unwritten stays first.
+    kept.sort_by_key(|entry| Reverse(entry.at));
+    kept.dedup_by(|older, newer| newer.repeats(older));
+    kept.truncate(cap.max(1));
+    kept
+}
+
+/// The directory of the histories below a state directory.
+const KIND: &str = "search-history";
+
 /// The file that holds the history of the project `key` under the state
 /// directory `dir`.
 pub fn file(dir: &Path, key: &str) -> PathBuf {
-    dir.join("search-history").join(format!("{key}.json"))
+    dir.join(KIND).join(format!("{key}.json"))
+}
+
+/// The lock to hold from [`load`] to [`save`], as [`lock_kept`] gives
+/// it.
+pub fn lock(dir: &Path) -> Option<Lock> {
+    lock_kept(dir, KIND)
 }
 
 /// What is at the place of the history of the project `key`, newest
@@ -170,6 +196,15 @@ mod tests {
         push(&mut entries, entry("a", 1), 0);
         push(&mut entries, entry("b", 2), 0);
         assert_eq!(patterns(&entries), ["b"]);
+    }
+
+    #[test]
+    fn the_unwritten_are_put_in_at_their_times_within_the_cap_without_a_repeat() {
+        let kept = vec![entry("c", 5), entry("a", 1)];
+        let unwritten = [entry("d", 7), entry("c", 3), entry("b", 2)];
+        let merged = merge(kept.clone(), &unwritten, 3);
+        assert_eq!(merged, [entry("d", 7), entry("c", 5), entry("b", 2)]);
+        assert_eq!(merge(kept.clone(), &[], 1), kept);
     }
 
     #[test]

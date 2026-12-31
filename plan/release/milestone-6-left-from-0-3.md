@@ -14,6 +14,9 @@ earlier if that comes out.
 
 Demo: a record taller than the screen is scrolled, and its formulas are drawn.
 
+**New findings go here** from 2026-12-31, but for those that 0.3 must
+have (P138, in [milestone 5](milestone-5-after-0-2.md)).
+
 More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 
 ## Stories
@@ -27,5 +30,21 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [A reload of a large markdown file with many formulas does not hold the viewer](milestone-6-left-from-0-3/large-markdown-reload-beside-the-loop.md) — 3 pts (from the backlog; measured first)
 * [ ] [The crates 0.3 did not wait for get a mutation test in bounds](milestone-6-left-from-0-3/mutants-of-the-other-crates.md) — 5 pts (Andreas, 2026-12-31: after 0.3)
 * [ ] [Backslashes in inline HTML have their own places](milestone-6-left-from-0-3/backslashes-in-inline-html.md) — 2 pts (found 2026-12-31 by the review of nul-is-no-white-space; older; split roles)
+* [ ] [A reload of a very long line that changed does not hold the viewer](milestone-6-left-from-0-3/long-line-reload-cost.md) — 5 pts (found 2026-12-24 by the second review of typed-place-after-resize; partly older; split roles)
+* [ ] [The parsed markdown comes without a stop for a reader who has scrolled](milestone-6-left-from-0-3/exchange-in-scrolled-markdown.md) — 5 pts (found by the review of large-file-parsed-beside-the-loop 2026-12-29: the exchange takes 1 to 2 s for a reader far down in 10 MB of markdown)
+* [ ] [A page down in a large markdown file takes no longer than a frame](milestone-6-left-from-0-3/page-down-in-a-large-markdown.md) — 3 pts (found 2026-12-26 by the same review; older; split roles)
+* [ ] [A long line of JSON is formatted in less memory](milestone-6-left-from-0-3/long-line-formatted-in-less-memory.md) — 3 pts (found 2026-12-28 by a demo; older; split roles)
+* [ ] [Going to the end of a long list of results does not hold the viewer](milestone-6-left-from-0-3/long-list-measured.md) — 3 pts (found 2026-12-26 by wrap-off-in-results; older; split roles)
+* [ ] [Code with long lines has its colours soon and holds no key](milestone-6-left-from-0-3/code-with-long-lines-coloured.md) — 2 pts (found 2026-12-27 by tex-colours; older; split roles)
+* [ ] [The change marks of a wholly changed file come at once](milestone-6-left-from-0-3/marks-of-a-wholly-changed-file.md) — 1 pts (found by the review of 2026-12-30 of merges that had none; older)
+* [ ] [Escape after several reloads gives the place the view would have](milestone-6-left-from-0-3/prompt-over-several-reloads.md) — 2 pts (found 2026-12-24 by the second review of typed-place-after-resize; split roles)
+* [ ] [A lower screen scrolls instead of moving the cursor](milestone-6-left-from-0-3/lower-screen-keeps-cursor.md) — 2 pts (found 2026-12-24 by resize-keeps-match; as vim; split roles)
+* [ ] [Back goes to the row left also when the file changed above it](milestone-6-left-from-0-3/back-to-the-row-in-a-changed-file.md) — 3 pts (found 2026-12-24 by the review of resize-keeps-match; partly older; split roles)
+* [ ] [The record view marks a changed field](milestone-6-left-from-0-3/marks-in-the-record-view.md) — 2 pts (found by the test writer of record-of-empty-cells 2026-12-30)
+* [ ] [`search.matches` has a limit and says so](milestone-6-left-from-0-3/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
+* [ ] [The check `opened-files` sees the rest of the ways to open a file](milestone-6-left-from-0-3/opened-files-more-forms.md) — 2 pts (found 2026-12-27 by the same review; after tags-and-ignores-in-bounds; split roles)
+* [ ] [A test program that dies says how, and the one on macOS is explained](milestone-6-left-from-0-3/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles); first criterion done 2026-12-26
+* [ ] [A program that codegraph leaves behind does not hold the answer](milestone-6-left-from-0-3/codegraph-output-kept-open.md) — 1 pts (found 2026-12-31 by the review of the system before 0.3; older)
+* [ ] [No program and no settings are taken from the folder one stands in](milestone-6-left-from-0-3/nothing-found-by-the-folder.md) — 2 pts (found 2026-12-31 by the review of the system before 0.3; older; security, low)
 
-Total: 24 pts
+Total: 65 pts

@@ -139,6 +139,12 @@ every `bookmark.*` command, `data.path` the file, and it is not written over.
 One that cannot be parsed counts as empty, and is copied beside itself before
 the first write. A write that fails otherwise is told of and is no error: the
 session keeps its list (release 5, damaged-state-is-kept).
+
+The bookmarks, visited files and search history of a project are read from the
+state directory at every command that lists or changes them, and a write adds
+only the session's own change: what another session set, deleted, visited or
+searched is there at the next command. Of one bookmark name set in two sessions
+the last stands (release 5, sessions-keep-each-others-state).
 `/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-` too.
 A path that somebody typed and that leads to a pipe (a named one, or
 `/dev/fd/N`, as a shell gives it for `<(command)`) is read as `-` is: in a
@@ -248,7 +254,7 @@ document, wherever the client draws it (P29).
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
-| `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line. In a list (a `results` or `directory` document) `unit=line` steps whole entries and shows the entry gone to whole; one taller than the view is scrolled through first (P105) | tui 1, motions; release 2, list-cursor-by-entry |
+| `view.scroll` | `unit=line\|half_page\|page`, `count=1`, `keep_selection=false` | top line. With `keep_selection` and something selected the text only scrolls: the selection stays, and the place of the cursor of the cursor mode, or without it of the free end of the selection, is remembered. The next motion, or change of the selection, shows that place first and goes on from there; in the cursor mode `view.cursor` and `session.info` tell it meanwhile. In the record view nothing scrolls then. With nothing selected the parameter changes nothing. The wheel scrolls this way (P133). In a list (a `results` or `directory` document) `unit=line` steps whole entries and shows the entry gone to whole; one taller than the view is scrolled through first (P105) | tui 1, motions; release 2, list-cursor-by-entry |
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position; for `target=result` (a jump to the next or previous match of the project search, through `nav.goto`) the location, error 1002 `view.no_result` | tui 1, motions; tui 7, results-view |
 | `view.follow` | — | the location; with no focused link, or in a directory or `results` document with one of which nothing is on the screen (P121), a directory document enters the entry under the cursor and a `results` document follows the first link on the cursor line (P72); error 1002 if no link is focused and there is none to fall back to | tui 2, link-focus; tui 7, results-enter |
 | `view.send` | `template?` | the send job's handle (`job`, `target`), or nothing when it opened the list of panes. Sends the selection as `user.send` does, to the pane that is paired (with several and none used yet, that of the multiplexer the viewer runs in); with none paired it opens `prompt.open kind=panes` with the same `template`. When the send is refused because the pane is gone or changed (`send.pane_gone`, `send.pane_changed`) nothing was pasted, and that list opens with the reason on the status line, no row selected, and the text rendered at the call. A call less than a second after one that sent or opened the list, or after another dropped one, is dropped (a key held down): it returns nothing and leaves the message on the status line; so is one while its send is under way (not for a declared `user.send`, which may run for long). 1002 `sel.none`, `sel.no_document`; 1001 `send.no_pane_list` with none paired and no list to be had; else the errors of `user.send`. A declared `user.send` is run instead, and the answer has no `target` then. With nothing selected it is `sel.none` whatever else is wrong. `S` in every shipped profile (P119) | release 5, send-key |
