@@ -136,6 +136,7 @@ pub fn loop_event(input: Input) -> Option<Event> {
         Input::PasteCut(text) => Some(Event::PasteCut(text)),
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
+        Input::FocusIn | Input::FocusOut => None,
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),
             params: json!({}),

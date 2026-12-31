@@ -141,6 +141,10 @@ pub enum Input {
     /// as the terminal counts them. What is shown there is the caller's
     /// to know.
     Mouse(MouseEvent),
+    /// The terminal, or its pane, has got the focus.
+    FocusIn,
+    /// It has lost the focus.
+    FocusOut,
 }
 
 enum Chunk {
@@ -316,7 +320,7 @@ fn take(token: Token, dropped: bool) -> Option<Input> {
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::PasteCut(text) => Some(Input::PasteCut(text)),
         Token::Mouse(event) => Some(Input::Mouse(event)),
-        Token::Ignored => None,
+        Token::FocusIn | Token::FocusOut | Token::Ignored => None,
     }
 }
 

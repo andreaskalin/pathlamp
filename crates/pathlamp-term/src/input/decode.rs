@@ -95,6 +95,10 @@ pub enum Token {
     Reply(Reply),
     /// A click, a drag or a wheel turn.
     Mouse(crate::input::MouseEvent),
+    /// `ESC [ I`: the terminal, or its pane, has got the focus (mode 1004).
+    FocusIn,
+    /// `ESC [ O`: it has lost it.
+    FocusOut,
     /// A sequence that is neither: swallowed.
     Ignored,
 }
