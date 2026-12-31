@@ -49,7 +49,8 @@ use serde_json::{Value, json};
 
 use crate::aside::drop_aside;
 use crate::commands::{
-    Compared, Open, Reloaded, exchange, note_unread, other_view, parse_text, reload_parsed,
+    Compared, Open, Reloaded, exchange, is_no_reload, note_unread, other_view, parse_text,
+    reload_parsed,
 };
 use crate::format::INLINE_BYTES;
 use crate::jobs::{Jobs, Outcome, State, Work, number};
@@ -451,6 +452,9 @@ fn take_in(registry: &mut Registry, path: &str, job: &Running, made: Made) -> Op
         (By::Reload(job.asker), reloaded)
     };
     let Reloaded { revision, answer } = reloaded?;
+    if by == By::Opening {
+        is_no_reload(registry, path, revision);
+    }
     let headings = Some(made.headings);
     note_exchanged(registry, path, revision, by, headings);
     drop_aside(old);

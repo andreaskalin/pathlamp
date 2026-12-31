@@ -12,7 +12,9 @@
 //! **A large file.** A `doc.opened` of a file that a job still parses
 //! (`crate::reading`) is held until that job has ended, however it ends,
 //! and its hook starts then, told of the file that was opened
-//! ([`Opened`]). It is dropped when the document has been closed.
+//! ([`Opened`]). It is dropped when the document has been closed. The
+//! `doc.reloaded` by which the parsed document takes the place of its text
+//! runs no hook ([`is_no_reload`]).
 //!
 //! **The guard.** Each event carries the hooks it was caused by. An
 //! event published while a hook's `commands` follow-up runs is caused
@@ -278,6 +280,20 @@ fn let_go(registry: &mut Registry) {
     for pending in ready.into_iter().rev() {
         hooks.pending.push_front(pending);
     }
+}
+
+/// The `doc.reloaded` just published, by which the document at `path` came
+/// to `revision`, runs no hook: a large file was parsed and has not changed.
+pub(crate) fn is_no_reload(registry: &mut Registry, path: &str, revision: u64) {
+    take_in(registry);
+    let Some(hooks) = registry.state_mut::<Hooks>() else {
+        return;
+    };
+    hooks.pending.retain(|Pending { event, .. }| {
+        event.name != "doc.reloaded"
+            || event.data["path"] != path
+            || event.data["revision"] != revision
+    });
 }
 
 /// Tells the clients that the hook on `event` could not run because its
