@@ -373,7 +373,7 @@ fn a_triple_click_dragged_on_in_the_cursor_mode_takes_whole_lines() {
 }
 
 #[test]
-fn a_triple_click_whose_free_end_moves_is_by_rows_as_v_is() {
+fn a_triple_click_extended_by_a_motion_still_leaves_the_line_end_out() {
     let (mut view, _dir, at, _) = clicked();
     ok(&mut view, "view.column", json!({ "enabled": true }));
     clicks(&mut view, at, 3);
@@ -384,7 +384,27 @@ fn a_triple_click_whose_free_end_moves_is_by_rows_as_v_is() {
             json!({ "target": "row", "direction": "next" }),
         );
     }
-    assert_eq!(yanked(&mut view), format!("{LONG}\nthird\n"));
+    assert_eq!(yanked(&mut view), format!("{LONG}\nthird"));
+}
+
+#[test]
+fn a_resize_after_a_triple_click_does_not_bring_the_line_end_back() {
+    for width in [25, 200] {
+        let (mut view, _dir, at, _) = clicked();
+        clicks(&mut view, at, 3);
+        let size = Size { width, height: 20 };
+        view.sender().send(Event::Resize(size)).unwrap();
+        view.turn().unwrap();
+        assert_eq!(yanked(&mut view), LONG, "{width} columns");
+    }
+}
+
+#[test]
+fn v_on_what_a_triple_click_selected_keeps_the_line_end() {
+    let (mut view, _dir, at, _) = clicked();
+    clicks(&mut view, at, 3);
+    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+    assert_eq!(yanked(&mut view), format!("{LONG}\n"));
 }
 
 #[test]
