@@ -6,7 +6,7 @@
 mod common;
 
 use std::fs;
-use std::io::Write as _;
+use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -233,10 +233,60 @@ fn two_sessions_that_write_at_once_lose_neither_file() {
     }
 }
 
+/// One session over `run --batch`, asked one line at a time.
+#[test]
+fn a_file_mended_while_the_session_runs_is_read_and_kept() {
+    for (kind, again) in [
+        (
+            &BOOKMARKS,
+            r#""bookmark.set","params":{"name":"b","path":"b.md"}"#,
+        ),
+        (&VISITED, r#""doc.open","params":{"path":"b.md"}"#),
+        (&HISTORY, r#""search.tree","params":{"pattern":"other"}"#),
+    ] {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(kind);
+        let mended = fs::read(&file).unwrap();
+        fs::write(&file, "not json").unwrap();
+        let mut batch = sandbox
+            .command(&["--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = batch.stdin.take().unwrap();
+        let mut stdout = BufReader::new(batch.stdout.take().unwrap());
+        let mut ask = |request: &str| {
+            writeln!(stdin, r#"{{"jsonrpc":"2.0","id":1,"method":{request}}}"#).unwrap();
+            let mut line = String::new();
+            stdout.read_line(&mut line).unwrap();
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()["result"].clone()
+        };
+        let read = format!(r#""{}""#, kind.read[0]);
+        let count = |result: serde_json::Value| {
+            let list = result.as_object().unwrap().values().next().unwrap();
+            list.as_array().unwrap().len()
+        };
+        assert_eq!(count(ask(&read)), 0, "{}", kind.dir);
+        fs::write(&file, &mended).unwrap();
+        ask(again);
+        assert_eq!(count(ask(&read)), 2, "{}", kind.dir);
+        drop(stdin);
+        let output = batch.wait_with_output().unwrap();
+        assert_eq!(said(&output), "");
+        assert_eq!(others(&file), Vec::<PathBuf>::new());
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use std::fs::Permissions;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use std::time::Duration;
+
+    use pathlamp_ptytest::{Harness, Options, Size};
 
     use super::*;
 
@@ -361,5 +411,45 @@ mod unix {
         let kept = beside(&file, ".damaged");
         assert_eq!(fs::read_to_string(&kept).unwrap(), "not json");
         assert!(pathlamp_platform::private::is_private(&kept).unwrap());
+    }
+
+    #[test]
+    fn the_status_line_of_the_viewer_says_that_a_file_is_kept_aside() {
+        let sandbox = Sandbox::new();
+        let file = sandbox.file(&VISITED);
+        fs::write(&file, "not json").unwrap();
+        let root = sandbox.root.display();
+        let line = format!(
+            "cd '{root}/project' && exec env -i PATH=/usr/bin:/bin TERM=xterm-256color \
+             HOME='{root}/home' XDG_STATE_HOME='{root}/state' XDG_CACHE_HOME='{root}/cache' \
+             XDG_RUNTIME_DIR='{root}/run' '{}' --no-query a.md",
+            env!("CARGO_BIN_EXE_pathlamp"),
+        );
+        let size = Size {
+            cols: 200,
+            rows: 24,
+        };
+        let options = Options {
+            no_query: false,
+            ..Options::default()
+        };
+        let viewer = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], size, options).unwrap();
+        let limit = Duration::from_secs(20);
+        let shown = viewer.wait_for(
+            |screen| {
+                screen
+                    .rows()
+                    .last()
+                    .is_some_and(|row| row.contains(".json.damaged is kept aside"))
+            },
+            limit,
+        );
+        assert!(shown.is_ok(), "{:#?}", viewer.screen().rows());
+        viewer.send_keys("q").unwrap();
+        assert_eq!(viewer.wait_exit(limit).unwrap().exit_code(), 0);
+        assert_eq!(
+            fs::read_to_string(beside(&file, ".damaged")).unwrap(),
+            "not json"
+        );
     }
 }
