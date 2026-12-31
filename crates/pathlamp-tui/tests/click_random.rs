@@ -192,8 +192,8 @@ fn step() -> impl Strategy<Value = Step> {
     let place = 0..PLACES.len();
     let right = prop::bool::weighted(0.25);
     prop_oneof![
-        3 => (right.clone(), place.clone()).prop_map(|(right, at)| Step::Press { right, at }),
-        2 => (right.clone(), place.clone()).prop_map(|(right, to)| Step::Motion { right, to }),
+        3 => (right, place.clone()).prop_map(|(right, at)| Step::Press { right, at }),
+        2 => (right, place.clone()).prop_map(|(right, to)| Step::Motion { right, to }),
         2 => (right, place.clone()).prop_map(|(right, at)| Step::Release { right, at }),
         3 => place.prop_map(|at| Step::Click { at }),
         3 => prop::bool::weighted(0.7).prop_map(Step::Focus),
@@ -272,6 +272,20 @@ fn a_click_while_the_button_that_brought_the_focus_is_held_is_an_ordinary_one() 
         Step::Click { at: 3 },
         Step::Release { right: true, at: 0 },
         Step::Click { at: 2 },
+    ];
+    check(false, &steps).unwrap();
+}
+
+#[test]
+fn a_click_after_a_press_that_another_button_s_release_ended_is_an_ordinary_one() {
+    let steps = [
+        Step::Focus(true),
+        Step::Press {
+            right: false,
+            at: 0,
+        },
+        Step::Release { right: true, at: 0 },
+        Step::Click { at: 1 },
     ];
     check(false, &steps).unwrap();
 }

@@ -67,3 +67,12 @@ fn a_press_while_another_button_is_held_is_told() {
         [right, pressed(), clicked()]
     );
 }
+
+/// The release of another button ends what was held, and nothing comes of it.
+#[test]
+fn a_press_after_one_that_another_button_s_release_ended_is_told() {
+    assert_eq!(
+        mice(&format!("\x1b[I\x1b[<0;5;3M\x1b[<2;5;3m{CLICK}{CLICK}")),
+        [pressed(), pressed(), clicked(), clicked()]
+    );
+}
