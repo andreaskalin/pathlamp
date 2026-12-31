@@ -74,7 +74,7 @@ published moves on in the same way, to
 * [ ] [A footnote's reference is shown however deep it is](milestone-5-after-0-2/footnote-in-deep-emphasis-is-shown.md) — 1 pts (found 2026-12-30 by the review of comrak-1; older)
 * [ ] [A NUL in markdown is no white space](milestone-5-after-0-2/nul-is-no-white-space.md) — 2 pts (found 2026-12-30 by the review of comrak-1; older; split roles)
 * [ ] [A test that waits for the drawings waits for the last one too](milestone-5-after-0-2/settled-means-nothing-is-left.md) — 1 pt (found 2026-12-31: a test of the pictures failed once; done by the 0.4 session)
-* [ ] [The test that takes a lease waits for a program that is being started](milestone-5-after-0-2/lease-test-beside-a-new-program.md) — 1 pts (found 2026-12-31 by a red check of the 0.5 session; a test's helper)
+* [x] [The test that takes a lease waits for a program that is being started](milestone-5-after-0-2/lease-test-beside-a-new-program.md) — 1 pts (found 2026-12-31 by a red check of the 0.5 session; a test's helper)
 * [ ] [What 0.2.2 left behind is read by 0.3, and 0.3 is no slower](milestone-5-after-0-2/upgrade-from-0-2-2.md) — 2 pts (found 2026-12-31, asked what stands before 0.3)
 * [ ] [The cursor line is seen on an empty line too](milestone-5-after-0-2/cursor-line-seen-on-an-empty-line.md) — 1 pts (found by Andreas in the demos 2026-12-30)
 * [ ] [An empty entry at the end of a selection is marked](milestone-5-after-0-2/empty-entry-seen-in-a-selection.md) — 1 pts (found by Andreas in the demos 2026-12-30)

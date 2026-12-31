@@ -723,9 +723,24 @@ mod tests {
             const F_SETSIG: i32 = 10;
             let file = File::options().read(true).write(true).open(path).unwrap();
             for (command, value) in [(F_SETSIG, libc::SIGURG), (libc::F_SETLEASE, libc::F_WRLCK)] {
-                // SAFETY: fcntl with integer arguments on an open descriptor.
-                let set = unsafe { libc::fcntl(file.as_raw_fd(), command, value) };
-                assert_eq!(set, 0, "{}", io::Error::last_os_error());
+                let set = || {
+                    // SAFETY: fcntl with integer arguments on an open descriptor.
+                    let set = unsafe { libc::fcntl(file.as_raw_fd(), command, value) };
+                    (set == 0)
+                        .then_some(())
+                        .ok_or_else(io::Error::last_os_error)
+                };
+                // A program that a test beside this one starts has the file
+                // open too until it runs, and as long there is no lease.
+                let began = Instant::now();
+                let mut done = set();
+                while began.elapsed() < Duration::from_secs(10)
+                    && matches!(&done, Err(error) if error.kind() == io::ErrorKind::WouldBlock)
+                {
+                    std::thread::sleep(Duration::from_millis(1));
+                    done = set();
+                }
+                done.unwrap();
             }
             let Some(held) = held else {
                 return Some(file);

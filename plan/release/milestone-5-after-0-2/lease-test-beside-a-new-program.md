@@ -12,9 +12,11 @@ so that a red run means something.
 
 ## Acceptance criteria
 
-- [ ] With programs started all the time beside it, the test passes many times in a row; without the mend it fails.
+- [x] With programs started all the time beside it, the test passes many times in a row; without the mend it fails.
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform (a test's helper only; no red commit, `--allow-none`).
 * **Points:** 1. **Model:** opus (the orchestrator).
+
+**Verified 2026-12-31:** with six threads that start programs beside it (a probe, not kept) the helper was refused 6 of 400 times before, and 0 of 20,000 after.
