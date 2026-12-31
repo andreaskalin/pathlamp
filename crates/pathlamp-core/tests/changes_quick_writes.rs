@@ -448,6 +448,40 @@ fn a_second_write_that_the_look_of_an_unwatched_file_does_not_show() {
     }
 }
 
+/// A reload of the same text keeps the line that was told too, when nothing
+/// was written to the file between the two.
+#[test]
+fn a_reload_of_the_same_text_keeps_the_line_that_was_told() {
+    for size in SIZES {
+        let mut follower = Follower::on(size);
+        follower.write(300);
+        follower.reload();
+        follower.tell();
+        follower.reload();
+        follower.tell();
+        assert_eq!(follower.told(), [json!(300), json!(300)], "{size} lines");
+    }
+}
+
+/// And the line that was not told, though the file looks otherwise by now: it
+/// was touched.
+#[test]
+fn a_reload_of_a_touched_file_keeps_the_line_that_was_not_told() {
+    for size in SIZES {
+        let mut follower = Follower::on(size);
+        follower.write(300);
+        follower.reload();
+        set_time(
+            &follower.file.path,
+            SystemTime::now() + Duration::from_secs(1),
+        );
+        follower.reload();
+        follower.tell();
+        assert_eq!(follower.told(), [json!(300)], "{size} lines");
+        follower.ends_at(300);
+    }
+}
+
 /// What happens to a followed file.
 #[derive(Debug, Clone)]
 enum Step {
