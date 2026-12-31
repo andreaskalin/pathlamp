@@ -142,16 +142,21 @@ fn a_turn_takes_as_long_with_five_hundred_pictures_in_lines_as_without() {
         let mut view = viewer(pictures);
         view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
         view.draw().unwrap();
-        let mut quiet = 0;
+        let (mut quiet, mut before) = (0, Vec::new());
         while quiet < 2 {
             let jobs = view.session_mut().jobs_as_known();
-            if jobs.iter().any(|(.., state)| *state == State::Running) {
+            let was_busy = jobs.iter().any(|(.., state)| *state == State::Running);
+            if was_busy {
                 view.turn().unwrap();
-                quiet = 0;
             } else {
                 run(&mut view, "view.info", json!({}));
-                quiet += 1;
             }
+            // A job may begin and end within one turn, and what it draws is
+            // taken later: a turn that brings a new job is not quiet.
+            let jobs = view.session_mut().jobs_as_known().into_iter();
+            let ids: Vec<String> = jobs.map(|(id, ..)| id).collect();
+            let is_new = std::mem::replace(&mut before, ids) != before;
+            quiet = if was_busy || is_new { 0 } else { quiet + 1 };
         }
         let steps = |view: &mut EventLoop| {
             for n in 0..40 {

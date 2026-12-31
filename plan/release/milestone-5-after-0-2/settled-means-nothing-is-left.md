@@ -16,12 +16,20 @@ so that a busy machine fails no test.
 
 ## Acceptance criteria
 
-- [ ] With the pause the test named above fails without the change and passes with it; both runs are noted here. The pause is not committed.
-- [ ] The test of the long paragraph fails when its job is held until the other document is done, and passes with the change; both runs are noted here.
-- [ ] All five helpers count so, and their comments say why.
-- [ ] The test programs that use them pass, with the pause and without.
+- [x] With the pause the test named above fails without the change and passes with it; both runs are noted here. The pause is not committed.
+- [x] The test of the long paragraph fails when its job is held until the other document is done, and passes with the change; both runs are noted here.
+- [x] All five helpers count so, and their comments say why.
+- [x] The test programs that use them pass, with the pause and without.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui, tests only (`cargo xtask red --allow-none`).
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* **Reproduced as the fault of the tests, not of the viewer.** The place is inside a turn of the main loop: the end of one job is applied and begins the next, which ends before `job.list` in the same turn is answered; its drawing is taken a turn later. A pause between the looks hides it. With 30 ms before each command is applied `green.png` was missing as in the failure; with the mend the test passed 6 of 6 there.
+* The long paragraph: its held job has to end during the turn of `nav.back`, after the command has laid out the view. With 300 ms in the worker and 500 ms in that turn it failed ("60, 62 wait"); `Long::finish` now waits until no drawing job runs, and it passes.
+* Eight helpers compare the ids of the jobs: the five named, and `mathematics_budget.rs`, `document_shared_guards.rs` and `mathematics/many.rs`, which were not made to fail first.
+* **Left as they are**, with the same loop but other jobs than drawings: `list_fill_index.rs`, `outline_reload_guards.rs`, `links_reload_common/mod.rs` and `document_held_once.rs`. If one fails under load, look here first.
+* **Verified:** the 88 programs that use the five helpers with and without the pause (680 tests), `ci --affected` at the merge with `main`. No behaviour changed, so no red commits.

@@ -41,3 +41,6 @@ so that the agent never gets half a line because my window is narrow.
 drawings' tests by reading (the 0.4 session has it); its test program passed whole when run again (445). The steps of `ci` after the tests were run one by one.
 
 Seen on the way, not changed: a resize can change which lines a `V` selection covers, when its rows wrap otherwise (`> $$x^2$$` joined with the line below: 0 to 22 at 80 columns, 0 to 16 at 12).
+
+**After the merge, 2026-12-31:** the 0.4 session's `ci` found a random case in which `further_rows_property.rs` failed: rows of a table record that is written over several lines of the file. `V` takes the lines that the marked rows show, there as elsewhere, so part of such a record
+can be copied without the rest of it. That is the rule (P130), and the test now compares each copy with the lines of its own file.

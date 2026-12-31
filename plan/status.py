@@ -21,7 +21,7 @@ for t in sorted(os.listdir(P)):
 readme=open(os.path.join(P,'README.md')).read()
 phase={}
 for line in readme.splitlines():
-    m=re.match(r"\| (\d) \| ((?:[a-z]+ \d+, )*[a-z]+ \d+) \|$",line)
+    m=re.match(r"\| (\d+) \| ((?:[a-z]+ \d+, )*[a-z]+ \d+) \|$",line)
     if m:
         for k in m.group(2).split(', '): phase[k]=int(m.group(1))
 def bar(a,b,w=20):
@@ -35,19 +35,20 @@ def row(label,keys):
 missing=[k for k in ms if k not in phase]
 if missing: print("milestones with no phase:",missing)
 REL_FIRST=True
-names={1:'1 First light',2:'2 Navigator',3:'3 Daily driver = 0.1',4:'4 Pager+project = 0.2',5:'5 Code+agents = 0.3',6:'6 Diagrams+reading = 0.4',7:'7 Lang. servers = 0.5',8:'8 Own keys = 0.6',9:'9 Plugins and web'}
-for p in range(1,10): row("Phase "+names[p],[k for k in ms if phase.get(k)==p])
+names={1:'1 First light',2:'2 Navigator',3:'3 Daily driver = 0.1',4:'4 Pager+project = 0.2',5:'5 Code+agents = 0.3',6:'6 Diagrams+reading = 0.4',7:'7 Lang. servers = 0.5',8:'8 Own keys = 0.6',9:'9 Installing+rest = 0.7',10:'10 Plugins and web'}
+for p in range(1,11): row("Phase "+names[p],[k for k in ms if phase.get(k)==p])
 print()
 tracks=sorted({k.split()[0] for k in ms})
 for t in tracks: row("Track "+t,[k for k in ms if k.split()[0]==t])
 print()
-row("v0.1 (phases 1-3)",[k for k in ms if phase.get(k,9)<=3])
-row("v0.2 (phases 1-4)",[k for k in ms if phase.get(k,9)<=4])
-row("v0.3 (phases 1-5)",[k for k in ms if phase.get(k,9)<=5])
-row("v0.4 (phases 1-6)",[k for k in ms if phase.get(k,9)<=6])
-row("v0.5 (phases 1-7)",[k for k in ms if phase.get(k,9)<=7])
-row("v0.6 (phases 1-8)",[k for k in ms if phase.get(k,9)<=8])
+row("v0.1 (phases 1-3)",[k for k in ms if phase.get(k,99)<=3])
+row("v0.2 (phases 1-4)",[k for k in ms if phase.get(k,99)<=4])
+row("v0.3 (phases 1-5)",[k for k in ms if phase.get(k,99)<=5])
+row("v0.4 (phases 1-6)",[k for k in ms if phase.get(k,99)<=6])
+row("v0.5 (phases 1-7)",[k for k in ms if phase.get(k,99)<=7])
+row("v0.6 (phases 1-8)",[k for k in ms if phase.get(k,99)<=8])
+row("v0.7 (phases 1-9)",[k for k in ms if phase.get(k,99)<=9])
 row("All",list(ms))
 print()
-for p in range(3,10):
+for p in range(3,11):
     print("phase",p,"open:",", ".join(f"{k} ({sum(1 for d,_ in ms[k]['stories'] if not d)} open)" for k in ms if phase.get(k)==p and not ms[k]['done']))

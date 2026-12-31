@@ -203,13 +203,19 @@ pub fn never_drawn(text: &str) -> Vec<String> {
     ))
 }
 
+/// The drawing jobs there have been, oldest first, as `job.list` has them.
+fn draw_jobs(view: &mut EventLoop) -> Vec<Value> {
+    let jobs = ok(view, "job.list", json!({}))["jobs"].clone();
+    let jobs = jobs.as_array().unwrap().iter();
+    jobs.filter(|job| job["command"] == "doc.draw")
+        .cloned()
+        .collect()
+}
+
 /// The states of the drawing jobs there have been, oldest first.
 pub fn drawings(view: &mut EventLoop) -> Vec<String> {
-    let jobs = ok(view, "job.list", json!({}))["jobs"].clone();
-    jobs.as_array()
-        .unwrap()
+    draw_jobs(view)
         .iter()
-        .filter(|job| job["command"] == "doc.draw")
         .map(|job| job["state"].as_str().unwrap().to_owned())
         .collect()
 }
@@ -264,10 +270,15 @@ const GIVE_UP: Duration = Duration::from_secs(60);
 /// was started by what the last one left.
 pub fn settle(view: &mut EventLoop) {
     let started = Instant::now();
-    let mut quiet = 0;
+    let (mut quiet, mut before) = (0, Vec::new());
     while quiet < 2 {
         assert!(started.elapsed() < GIVE_UP, "a drawing never ended");
-        if running(view) > 0 {
+        let jobs = draw_jobs(view);
+        // A job may begin and end within the turns of one look, and what it
+        // draws is taken later: a look that has a new job is not quiet.
+        let ids: Vec<Value> = jobs.iter().map(|job| job["job"].clone()).collect();
+        let is_new = std::mem::replace(&mut before, ids) != before;
+        if is_new || jobs.iter().any(|job| job["state"] == "running") {
             quiet = 0;
             thread::yield_now();
         } else {
