@@ -249,6 +249,23 @@ impl Output {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .0)
     }
+
+    /// Waits until the child has written more than `seen` bytes or closed
+    /// the terminal, which may have happened already; `None` once
+    /// `deadline` has passed. For who looked, let go of the lock, and has
+    /// seen the terminal open: nothing that came meanwhile is missed.
+    fn wait_past(&self, seen: usize, deadline: Instant) -> Option<MutexGuard<'_, State>> {
+        let mut state = self.lock();
+        loop {
+            if Instant::now() >= deadline {
+                return None;
+            }
+            if state.closed || state.bytes.len() > seen {
+                return Some(state);
+            }
+            state = self.wait(state, deadline).ok()?;
+        }
+    }
 }
 
 impl Harness {
@@ -496,6 +513,10 @@ impl Harness {
     /// Waits until `predicate` holds for the screen, and returns that
     /// screen. Fails as soon as the timeout elapses or the child closes
     /// the terminal without the predicate holding.
+    ///
+    /// The terminal is read while the predicate is asked, so it may wait
+    /// for the child. The timeout is looked at between two questions, and
+    /// the predicate is asked again only once the child has written more.
     pub fn wait_for(
         &self,
         predicate: impl Fn(&Screen) -> bool,
@@ -505,16 +526,18 @@ impl Harness {
         let mut state = self.output.lock();
         loop {
             let screen = Screen::of(state.parser.screen());
+            let (seen, closed) = (state.bytes.len(), state.closed);
+            drop(state);
             if predicate(&screen) {
                 return Ok(screen);
             }
-            if state.closed {
+            if closed {
                 return Err(Error::Exited { screen });
             }
             state = self
                 .output
-                .wait(state, deadline)
-                .map_err(|_| Error::Timeout {
+                .wait_past(seen, deadline)
+                .ok_or(Error::Timeout {
                     waited: timeout,
                     screen,
                 })?;
@@ -528,30 +551,36 @@ impl Harness {
     }
 
     /// Waits until `predicate` holds for every byte the child has
-    /// written so far, and returns them. Fails as [`Harness::wait_for`]
-    /// does.
+    /// written so far, and returns them. Fails, and reads the terminal
+    /// meanwhile, as [`Harness::wait_for`] does.
     pub fn wait_for_output(
         &self,
         predicate: impl Fn(&[u8]) -> bool,
         timeout: Duration,
     ) -> Result<Vec<u8>, Error> {
         let deadline = Instant::now() + timeout;
+        // What the predicate is asked about, outside the lock; only what
+        // is new is copied to it.
+        let mut bytes = Vec::new();
         let mut state = self.output.lock();
         loop {
-            if predicate(&state.bytes) {
-                return Ok(state.bytes.clone());
+            bytes.extend_from_slice(&state.bytes[bytes.len()..]);
+            let closed = state.closed;
+            drop(state);
+            if predicate(&bytes) {
+                return Ok(bytes);
             }
-            if state.closed {
+            if closed {
                 return Err(Error::Exited {
-                    screen: Screen::of(state.parser.screen()),
+                    screen: self.screen(),
                 });
             }
             state = self
                 .output
-                .wait(state, deadline)
-                .map_err(|state| Error::Timeout {
+                .wait_past(bytes.len(), deadline)
+                .ok_or_else(|| Error::Timeout {
                     waited: timeout,
-                    screen: Screen::of(state.parser.screen()),
+                    screen: self.screen(),
                 })?;
         }
     }
