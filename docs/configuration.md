@@ -129,6 +129,11 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
+A link selected with `view.goto target=link` stays selected until a
+motion or a jump, also one that moves nothing; `view.clear_link` and
+`search.clear` end it too. A scroll with `keep_selection`, which is what
+the wheel does, leaves it.
+
 `link` is in effect in the document while `view.follow` has something to
 follow: a selected link of which something is on the screen (one beside
 the screen, in a table or a line scrolled sideways, is not), or, with none

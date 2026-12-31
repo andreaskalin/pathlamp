@@ -197,6 +197,14 @@ that its text names (`\\server\share\x.md`); following a link to one does.
 The document's own server, the project root's, and a drive letter you have
 mapped count as yours.
 
+The link you choose with `tab` (or `F`) stays chosen until you go
+somewhere else. A key or a click that moves the cursor, the page or the
+document ends the choice, also when there was nowhere to move, and so
+does `esc`; `enter` then does what it does with nothing chosen, and in a
+list it opens the entry you are on. The wheel leaves the choice, as do
+scrolling sideways, copying and opening a prompt or the help. A new width
+of the window, a change of wrapping and a reload of the file end it.
+
 A link can lead to a named pipe, a socket or a device. Reading one might
 never end, so it is not opened, and pathlamp says which it is. The same
 goes for such an entry in a directory list. A step to the next file
@@ -727,7 +735,9 @@ with an empty line gives the whole file back, at the line you are on;
 `left` returns to the list. With a selection, as you make one with the
 mouse, `y` copies it and `esc` ends it; without one `y` is a line up.
 With a selection `esc` only ends it; `esc u`, `esc v` and the others work
-once there is none. `v` opens the file in your editor, as `E` does in every
+once there is none. With no selection a lone `esc` ends the choice of a
+link, and `esc u`, `esc v` and the others work as before; a key after
+`esc` that goes on with none of them is itself. `v` opens the file in your editor, as `E` does in every
 profile; in the cursor mode it starts a selection. In the emacs profile, `ctrl-n` and `ctrl-p` are aliases of the
 vi motions, and `D` and `R` are the definition and the references.
 The full tables of the three profiles are in the [key sheet](keys.md).

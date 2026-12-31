@@ -38,6 +38,12 @@ What a user notices in each version of pathlamp, newest first.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
   links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.
+* **A link you chose with `tab` is let go when you move on**, in every profile, so that `enter` never follows a link
+  you have left behind. After `tab` and `j` in a list, `enter` opens the entry you are on; it opened the one chosen. A key
+  or a click that moves the cursor, the page or the document ends the choice, and so does `esc`. The wheel leaves it. In
+  less, a lone `esc` now does that, and a key after it that begins no `esc` sequence acts as itself: `esc` then `tab`
+  chooses a link. A script ends the choice with `view.clear_link`; `search.clear` ends it too, and `view.scroll` keeps it
+  with `keep_selection`.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
   `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it
   again for `esc u`, `esc v` and the other `esc` keys. `v` opens the editor, as in `less`.
