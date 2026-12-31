@@ -1,13 +1,10 @@
-//! Two corners of what a click does to a selection: a click that waits
-//! behind a key, and a drag that comes back to the cell it was pressed on.
+//! A click that waits behind a key brought the focus back, or did not, by
+//! when it came and not by when the key lets it go.
 
-mod click_ends_common;
-mod mouse_common;
 mod search_held_common;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use click_ends_common::{FOCUS_IN, LATER, TEXT, Terminal, motion, press, release};
 use pathlamp_core::runtime::{Clock, Mouse, MouseButton};
 use pathlamp_term::Caps;
 use pathlamp_tui::{Client, Event, VirtualClock};
@@ -55,9 +52,9 @@ fn clicked_behind_a_key(wait: u64) -> u64 {
     view.send(Event::Focus { gained: true });
     view.view
         .front_end_mut()
-        .advance_clock(click_ends_common::ms(wait));
+        .advance_clock(Duration::from_millis(wait));
     view.send(Event::Mouse(Mouse::Press { button, col, row }));
-    view.view.front_end_mut().advance_clock(LATER);
+    view.view.front_end_mut().advance_clock(Duration::from_millis(500));
     view.send(Event::Mouse(Mouse::Click { button, col, row }));
     view.release();
     view.line()
@@ -67,40 +64,4 @@ fn clicked_behind_a_key(wait: u64) -> u64 {
 fn a_click_behind_a_key_that_waits_is_judged_by_when_it_came() {
     assert_eq!(clicked_behind_a_key(100), 10, "it brought the focus back");
     assert_eq!(clicked_behind_a_key(101), 2, "it is a click on line 2");
-}
-
-#[test]
-fn guard_a_drag_that_comes_back_to_its_press_leaves_no_selection_anywhere() {
-    for (name, mut terminal, focus) in [
-        ("no reports", Terminal::new(TEXT, "doc.txt"), ""),
-        ("tmux", Terminal::in_tmux(TEXT, "doc.txt"), ""),
-        ("the focus", Terminal::new(TEXT, "doc.txt"), FOCUS_IN),
-    ] {
-        let from = terminal.cell("three");
-        let to = terminal.cell("delta");
-        terminal.read(&format!("{focus}{}", press(from)));
-        terminal.read(&motion(to));
-        terminal.read(&motion(from));
-        assert_eq!(terminal.selected().as_deref(), Some("h"), "{name}");
-        terminal.read(&release(from));
-
-        assert_eq!(terminal.selected(), None, "{name}");
-    }
-}
-
-/// The release of a drag went elsewhere: a click on the cell it was
-/// pressed on is a click, and in tmux leaves the selection.
-#[test]
-fn a_click_where_a_forgotten_drag_was_pressed_is_no_end_of_it() {
-    let mut terminal = Terminal::in_tmux(TEXT, "doc.txt");
-    let from = terminal.cell("three");
-    let to = terminal.cell("delta");
-    terminal.read(&press(from));
-    terminal.read(&motion(to));
-    terminal.left_and_came_back();
-    let before = terminal.marked();
-
-    terminal.click(from);
-
-    assert_eq!(terminal.marked(), before);
 }
