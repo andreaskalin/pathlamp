@@ -73,13 +73,13 @@ Design stances:
   the user guide's install section.
   Demo: an Arch package; a Debian package; a static binary copied to a
   fresh remote host runs.
-* [ ] **Milestone 5 — After 0.2.0** ([milestone-5-after-0-2.md](milestone-5-after-0-2.md)) — 310 pts
+* [ ] **Milestone 5 — After 0.2.0** ([milestone-5-after-0-2.md](milestone-5-after-0-2.md)) — 328 pts
   The bugs and small findings open when 0.2.0 was published, mended
   before 0.3.
-* [ ] **Milestone 6 — Left from 0.3** ([milestone-6-left-from-0-3.md](milestone-6-left-from-0-3.md)) — 17 pts
+* [ ] **Milestone 6 — Left from 0.3** ([milestone-6-left-from-0-3.md](milestone-6-left-from-0-3.md)) — 22 pts
   What 0.3 did not wait for, and what is open when it is published
   (0.7, P136).
   Demo: a record taller than the screen is scrolled, and its formulas
   are drawn.
 
-Total: 1010 pts across 6 milestones.
+Total: 1033 pts across 6 milestones.
