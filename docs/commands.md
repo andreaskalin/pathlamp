@@ -650,7 +650,7 @@ Result: object {command, error, job, result, state}
 
 Layer: session · Stability: unstable
 
-Waits for a job and returns its result; its error if it failed; 1005 if it was cancelled (`job.cancelled`) or `timeout_ms` ran out (`job.timeout`). On a socket the connection waits, and the session goes on serving everyone else. Elsewhere a running job is 1004: use `--wait` on `pathlamp run` or `pathlamp ctl`.
+Waits for a job and returns its result; its error if it failed; 1005 if it was cancelled (`job.cancelled`) or `timeout_ms` ran out (`job.timeout`). On a socket the connection waits, and the session goes on serving everyone else. In `pathlamp run --batch` the process waits, and the requests after it wait their turn. Elsewhere (a request in an array on a socket, a key) a running job is 1004.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

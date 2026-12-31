@@ -20,6 +20,9 @@ What a user notices in each version of pathlamp, newest first.
   turns off the images alone. 0.2.2 knows neither setting and says so if you go back to it.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`; see
   `docs/configuration.md`). A key of your own on `S` stays yours.
+* **A batch of `pathlamp run --batch` can wait for a job.** `job.wait` for a job that is running was error 1004
+  there; now it waits and answers with the result, and keeps `timeout_ms`. So `search.tree` and `job.wait` in one batch
+  give the result every time.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
   links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.

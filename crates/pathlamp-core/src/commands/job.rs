@@ -5,8 +5,8 @@
 //! never holds up the loop. Registered here so that `rpc.discover`
 //! lists it; a call that reaches the dispatcher answers at once: the
 //! outcome of a finished job, and 1004 for a running one, since only a
-//! connection thread or a process with no loop (`pathlamp run --wait`)
-//! may wait.
+//! connection thread or a process with no loop (`pathlamp run`, by
+//! `--wait` or [`crate::wire::handle_line_waiting`]) may wait.
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use schemars::JsonSchema;
@@ -117,8 +117,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Waits for a job and returns its result; its error if it failed; \
              1005 if it was cancelled (`job.cancelled`) or `timeout_ms` ran \
              out (`job.timeout`). On a socket the connection waits, and the \
-             session goes on serving everyone else. Elsewhere a running job \
-             is 1004: use `--wait` on `pathlamp run` or `pathlamp ctl`.",
+             session goes on serving everyone else. In `pathlamp run --batch` \
+             the process waits, and the requests after it wait their turn. \
+             Elsewhere (a request in an array on a socket, a key) a running \
+             job is 1004.",
         ),
         |jobs: &mut Jobs, p: WaitParams| {
             jobs.collect();

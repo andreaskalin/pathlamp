@@ -353,8 +353,18 @@ impl Jobs {
     /// Applies every outcome, and every collected progress, workers
     /// have reported.
     pub(crate) fn collect(&mut self) {
+        self.collect_until(None);
+    }
+
+    /// [`collect`](Jobs::collect), but takes nothing more once `deadline`
+    /// has passed and one report is applied: progress may come faster
+    /// than it is applied.
+    fn collect_until(&mut self, deadline: Option<Instant>) {
         while let Ok(report) = self.completions.try_recv() {
             self.apply(report);
+            if deadline.is_some_and(passed) {
+                return;
+            }
         }
     }
 
@@ -430,7 +440,7 @@ impl Jobs {
             Err(error) => return Some(Err(error)),
         };
         loop {
-            self.collect();
+            self.collect_until(deadline);
             if self.ready.iter().any(|(ready, ..)| *ready == number) {
                 return None;
             }
@@ -439,6 +449,9 @@ impl Jobs {
             };
             if let Some(outcome) = outcome(&status) {
                 return Some(outcome);
+            }
+            if deadline.is_some_and(passed) {
+                return Some(Err(timed_out(job)));
             }
             let report = match deadline {
                 None => self.completions.recv().map_err(|_| timed_out(job)),
@@ -457,6 +470,10 @@ impl Jobs {
             }
         }
     }
+}
+
+fn passed(deadline: Instant) -> bool {
+    Instant::now() >= deadline
 }
 
 /// The namespace a job of `command` publishes its `progressed` and

@@ -954,7 +954,7 @@ impl Session {
     /// `timeout` (`None`: no limit), and returns what `job.wait` would:
     /// its result, its error, or 1005 when it was cancelled or time ran
     /// out; 1001 for an unknown job. Only for an owner with no loop to
-    /// keep serving, such as `pathlamp run --wait`.
+    /// keep serving, such as `pathlamp run --wait` and `run --batch`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
         let deadline = timeout.map(|t| Instant::now() + t);
         let outcome = loop {

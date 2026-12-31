@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use pathlamp_command::MAX_REQUEST_LINE;
 use pathlamp_core::Session;
 use pathlamp_core::jobs::handle_job;
-use pathlamp_core::wire::{encode, handle_line};
+use pathlamp_core::wire::{encode, handle_line_waiting};
 use pathlamp_layout::Glyphs;
 use pathlamp_platform::signals::{Signal, before_an_end_by, is_ending, wait_for_an_end};
 use pathlamp_platform::spawn::end_listed;
@@ -887,7 +887,7 @@ fn batch() -> io::Result<i32> {
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        if let Some(response) = handle_line(&mut session, &line) {
+        if let Some(response) = handle_line_waiting(&mut session, &line) {
             writeln!(stdout, "{response}")?;
             stdout.flush()?;
         }
