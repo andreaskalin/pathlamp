@@ -782,11 +782,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     crate::motion::scroll_lines(view, count)?;
                 }
             }
-            let shown = view.active();
-            Ok::<_, Error>(StepResult {
-                row: shown.cursor_row(),
-                line: shown.cursor_source_line().unwrap_or(1),
-            })
+            Ok::<_, Error>(view.at_place(|view| {
+                let shown = view.active();
+                StepResult {
+                    row: shown.cursor_row(),
+                    line: shown.cursor_source_line().unwrap_or(1),
+                }
+            }))
         },
     )
 }

@@ -11,7 +11,8 @@
 //! * **While it is remembered** the selection covers what it did
 //!   ([`DocView::free_is_remembered`]). In the cursor mode the place is what
 //!   the session, the status line and `view.cursor` are told ([`Told`]), and
-//!   where the cursor is drawn.
+//!   where the cursor is drawn. A command that acts on the line of the cursor
+//!   and moves nothing asks at that place ([`ViewState::at_place`]).
 //! * **A motion, or a command that changes the selection, goes back first**
 //!   ([`ViewState::go_back`]), as a jump there would: it costs what that does,
 //!   however far the wheel went. So does a jump of the session
