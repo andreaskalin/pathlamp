@@ -89,6 +89,51 @@ fn a_path_through_a_link_that_leads_away_is_not_looked_at_for_the_text() {
     }
 }
 
+#[test]
+fn guard_a_path_the_reader_asks_for_is_looked_at() {
+    let project = Project::new();
+    for target in ["l/x.md", "m/x.md", "deep/n/x.md", "w/x.md", "top/x.md"] {
+        let resolved = project.resolve(Ask::Reader, target);
+        assert!(resolved.exists, "{target}: {resolved:?}");
+        assert!(!resolved.unchecked, "{target}: {resolved:?}");
+        assert!(!project.watched.contacts().is_empty(), "{target}");
+    }
+}
+
+#[test]
+fn guard_a_path_through_a_link_that_stays_is_found() {
+    let project = Project::new();
+    for ask in [Ask::Text, Ask::Reader] {
+        for (target, exists) in [
+            ("near/x.md", true),
+            ("near", true),
+            ("b.md", true),
+            ("docs/b.md", true),
+            ("../real/x.md", true),
+            ("near/none.md", false),
+            ("none/x.md", false),
+        ] {
+            let resolved = project.resolve(ask, target);
+            assert_eq!(resolved.exists, exists, "{target}: {resolved:?}");
+            assert!(!resolved.unchecked, "{target}: {resolved:?}");
+            assert!(!resolved.outside_root, "{target}: {resolved:?}");
+        }
+    }
+    project.watched.assert_no_contact("a link that stays");
+}
+
+/// The reader opened it, so its own directory is the reader's, with what
+/// is beside it.
+#[test]
+fn guard_a_document_behind_such_a_link_finds_its_neighbours() {
+    let project = Project::new();
+    let real = project.place.dir.join("docs").join(SHARE);
+    let sight = project.watched.sight();
+    let from = real.join("a.md");
+    let resolved = resolve_in(&sight, Ask::Text, "x.md", &from, &project.place.dir);
+    assert!(resolved.exists && !resolved.unchecked, "{resolved:?}");
+}
+
 // Where the project is.
 
 /// What is at the link's end is not known; that a `.git` is there is.
@@ -124,6 +169,19 @@ fn a_git_that_cannot_be_read_still_says_where_the_project_is() {
     let found = project_root_in(&watched.sight(), &file, &place.dir);
     watched.assert_no_contact("the project");
     assert_eq!(found, place.dir.join("p"));
+}
+
+#[test]
+fn guard_a_git_that_stays_says_where_the_project_is_when_it_is_there() {
+    let place = Place::new();
+    let file = place.write("p/a.md", "a\n");
+    let git = place.dir.join("p/.git");
+    link_to(&git, "../store");
+    let watched = Arc::new(Watched::default());
+    let found = || project_root_in(&watched.sight(), &file, &place.dir);
+    assert_eq!(found(), place.dir);
+    place.directory("store");
+    assert_eq!(found(), place.dir.join("p"));
 }
 
 // `.editorconfig`.
@@ -190,6 +248,21 @@ fn an_editorconfig_that_is_a_link_nobody_can_read_is_left_out_and_told_apart() {
     let (tab_width, told) = settings.read(watched);
     assert_eq!(tab_width, Some(5));
     assert_eq!(told, settings.left_out(Why::Untold));
+}
+
+#[test]
+fn guard_an_editorconfig_that_stays_is_read() {
+    let settings = Settings::new();
+    settings.place.write("p/real", THREE);
+    link_to(&settings.link, "real");
+    assert_eq!(settings.read(Watched::default()), (Some(3), Vec::new()));
+}
+
+#[test]
+fn guard_a_link_to_nothing_is_no_editorconfig_and_not_told() {
+    let settings = Settings::new();
+    link_to(&settings.link, "nothing");
+    assert_eq!(settings.read(Watched::default()), (Some(5), Vec::new()));
 }
 
 // What the reader is told.
