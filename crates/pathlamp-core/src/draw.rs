@@ -22,6 +22,12 @@
 //! was started for, so two blocks have two jobs; they share the
 //! [`OnceLock`] of the answer, and the drawing is made once.
 //!
+//! **What a job tells.** That of a command tells the rows as JSON, which take
+//! many times the memory of the drawing. A client's own tells nothing: it takes
+//! its drawing from the answer. So no command is given such a job: while one is
+//! under way, a command has a job of its own, which waits for the same answer
+//! and tells it. Which of the two a job is, is settled when it is started.
+//!
 //! **What a client starts.** At most one drawing of a text is under way,
 //! whoever started it, and [`MAX_RUNNING`] of all: a drawing cannot be
 //! stopped halfway, so of the widths a window is dragged over only the
@@ -499,11 +505,11 @@ impl Drawings {
             let (_, at) = blocks.find(|(id, _)| *id == block.id)?;
             let text = &mut diagrams.texts[*at];
             let same = || text.running.iter().filter(|r| r.size == size);
-            if let Some(running) = same().find(|r| r.block == block.id) {
-                jobs.hand_out(running.number);
+            if let Some(running) = same().find(|r| r.block == block.id && !r.for_view) {
                 return Some(running.job.clone());
             }
-            // The job of another block with this text draws it for both.
+            // The job of the client, or of another block with this text, draws
+            // it for both.
             let shared = same().next().map(|r| Arc::clone(&r.answer));
             let answer = shared.unwrap_or_else(|| {
                 let known = text.answer(size).map(OnceLock::from);
@@ -1165,8 +1171,9 @@ impl Text {
     }
 }
 
-/// Starts a job that tells of `block` what `answer` holds; when that is
-/// nothing yet, it draws `source` first, or waits for the job that does.
+/// Starts a job that tells of `block` what `answer` holds, or nothing when it
+/// is `for_view`. While the answer holds nothing, the job draws `source` first,
+/// or waits for the job that does.
 fn spawn(
     jobs: &mut Jobs,
     begin: Begin,
@@ -1188,7 +1195,11 @@ fn spawn(
                 }
                 mermaid_text(&source, size.width, size.glyphs).map(Arc::new)
             });
-            Ok(told(&block, answer))
+            Ok(if for_view {
+                Value::Null
+            } else {
+                told(&block, answer)
+            })
         })
     };
     let job = if for_view {

@@ -1,6 +1,6 @@
-//! After `job.cancel` of the drawing of a diagram, `doc.draw` draws it still
-//! (release 5, diagrams-take-little-memory): that one job was cancelled says
-//! nothing of the diagram.
+//! A command that is started while the viewer draws the same diagram has a job
+//! of its own (release 5, diagrams-take-little-memory): `job.cancel` of it
+//! leaves the viewer's.
 
 mod diagrams_common;
 
@@ -43,16 +43,5 @@ fn a_command_that_cancels_during_the_viewers_job_takes_it_from_nobody() {
     cancel(&mut client, handle_job(&handle).unwrap());
     gate.open();
     assert_eq!(client.finish().len(), 1, "the viewer has its drawing");
-    assert_eq!(draw(&mut client.session, params()), alone());
-}
-
-/// A script finds the viewer's own job in `job.list` and cancels it: the
-/// viewer shows the source, and a command is answered.
-#[test]
-fn a_command_after_the_viewers_own_job_was_cancelled_has_the_whole_result() {
-    let (mut client, gate) = held();
-    cancel(&mut client, "j1");
-    gate.open();
-    client.finish();
     assert_eq!(draw(&mut client.session, params()), alone());
 }

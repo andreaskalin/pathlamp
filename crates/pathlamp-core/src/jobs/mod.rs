@@ -263,11 +263,6 @@ impl Jobs {
         self.start(command, work, false, started)
     }
 
-    /// Somebody is told of the client's own job `number`.
-    pub(crate) fn hand_out(&mut self, number: u64) {
-        self.table.hand_out(number);
-    }
-
     /// Starts `work` as [`spawn`](Jobs::spawn) does, but its progress is
     /// collected like its completion: published on the main thread,
     /// after the hook [`on_progress`](Jobs::on_progress) leaves.
