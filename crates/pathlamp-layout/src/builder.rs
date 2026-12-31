@@ -1094,8 +1094,8 @@ impl<'a> Builder<'a> {
     /// source runs from `start` to `end`.
     fn emit(&mut self, block: &str, before: &Drawn, items: Vec<Item>, start: usize, end: usize) {
         let mut runs: Vec<Run> = Vec::with_capacity(run_count(&items));
-        // Few rows have more units, as a stretch of plain text is one.
-        let mut units = Vec::with_capacity(1 + items.len().min(2));
+        // As much room as a list takes at first, less for a short row.
+        let mut units = Vec::with_capacity(1 + items.len().min(3));
         let mut col = before.width;
         if col > 0 {
             units.push(Unit::single(0, col, None));
