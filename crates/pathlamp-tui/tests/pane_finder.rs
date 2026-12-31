@@ -2703,10 +2703,12 @@ fn a_wide_screen_cuts_no_command_or_directory() {
     });
 }
 
+/// Panes that part in one place. Those that part in several, or by little
+/// in a long text, can still look alike: their ids tell them apart.
 #[test]
-fn panes_that_differ_are_not_shown_alike_on_a_narrow_screen() {
+fn panes_that_part_in_one_place_are_not_shown_alike_on_a_narrow_screen() {
     isolated(
-        "panes_that_differ_are_not_shown_alike_on_a_narrow_screen",
+        "panes_that_part_in_one_place_are_not_shown_alike_on_a_narrow_screen",
         |s| {
             let tree = |name: &str| {
                 format!(

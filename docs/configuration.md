@@ -2661,10 +2661,14 @@ another pane. Each row has the id, `(paired)` for the pane the sends go to
 now, the command, the directory and the title, in columns that a heading
 names: `pane`, `command`, `directory`, `title`. A command and a directory
 are whole where the screen has room. Where it has not, a command is cut at
-its end and a directory at its beginning; a command that `node`, `python`
-and the like run keeps the program's name and the end of the script's path,
-and panes that would then look alike show where they part. The titles keep
-12 columns, as long as the command and the directory can give them up.
+its end and a directory at its beginning. A command that runs a script with
+`node`, `python` and the like keeps the program's name, the end of the
+script's path and what fits of the arguments; after `-m`, `-c`, `-e` or an
+option that may take a value, it is cut at its end. Commands and panes that
+would then look alike show where they part; those that part in several
+places, or by little in a long text, can still look alike, and the id tells
+them apart. The titles keep 12 columns, as long as the command and the
+directory can give them up.
 
 * Type to narrow the list: `cl` leaves `claude`. Each word you type is
   looked for in all that a row shows, the title and `paired` too, also in

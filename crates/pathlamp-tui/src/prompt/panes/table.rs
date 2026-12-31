@@ -6,10 +6,16 @@
 //! not they are cut, no further than to [`COMMAND_LIMIT`] and
 //! [`DIRECTORY_LIMIT`] unless the titles would have less than
 //! [`TITLE_LEAST`] columns: then the directory gives way first, then the
-//! command, to [`LEAST`] each. A command is cut at its end, one that an
-//! interpreter runs after the interpreter's name, so that the end of the
-//! script's path stays, and a directory at its beginning. Where that would
-//! show two panes alike that differ, the place where they part is shown.
+//! command, to [`LEAST`] each. A command is cut at its end and a directory
+//! at its beginning. A command that an interpreter runs keeps the
+//! interpreter's name, the end of the script's path and then what fits of
+//! the arguments, where the script is known: the first word after the
+//! interpreter and the flags that take no value.
+//!
+//! Where that would show alike two commands that differ, or two panes, the
+//! place where they part is shown. It is one place in the columns there
+//! are: panes that part in several places, or by little in a long text, can
+//! still look alike, and their ids tell them apart.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -150,17 +156,95 @@ fn tail(whole: &[char], room: usize) -> usize {
     start
 }
 
-/// The name of the program that `command` runs, with the blank after it,
-/// when it is one that runs a script.
-fn interpreter(command: &[char]) -> Option<Range<usize>> {
-    let blank = command.iter().position(|&c| c == ' ')?;
-    let name = command[..blank]
+/// Where the file name of the program that `command` begins with starts,
+/// and where its first word ends.
+fn program(command: &[char]) -> Range<usize> {
+    let end = command
+        .iter()
+        .position(|&c| c == ' ')
+        .unwrap_or(command.len());
+    let name = command[..end]
         .iter()
         .rposition(|&c| c == '/')
         .map_or(0, |at| at + 1);
-    let word: String = command[name..blank].iter().collect();
+    name..end
+}
+
+/// The name of the program that `command` runs, with the blank after it,
+/// when it is one that runs a script.
+fn interpreter(command: &[char]) -> Option<Range<usize>> {
+    let name = program(command);
+    let word: String = command[name.clone()].iter().collect();
     let runs = INTERPRETERS.contains(&word.as_str()) || word.starts_with("python");
-    runs.then_some(name..blank + 1)
+    (runs && name.end < command.len()).then_some(name.start..name.end + 1)
+}
+
+/// Whether `option` of the interpreter `name` is known to take no word
+/// after it, so that the script is not that word.
+fn stands_alone(name: &str, option: &str) -> bool {
+    if option.starts_with("--") && option.contains('=') {
+        return true;
+    }
+    if name.starts_with("python") {
+        return ["-u", "-B", "-E", "-I", "-O", "-OO", "-s", "-S"].contains(&option);
+    }
+    ["--no-warnings", "--no-deprecation", "--enable-source-maps"].contains(&option)
+}
+
+/// The path of the script that the interpreter at `program` runs: the first
+/// word after it that is no option. None where that is not certain: after
+/// an option that may take a value, as `-m`, `-c` and `-e` do, or where the
+/// path may hold a blank.
+fn script(command: &[char], program: &Range<usize>) -> Option<Range<usize>> {
+    let text = |range: Range<usize>| -> String { command[range].iter().collect() };
+    let name = text(program.start..program.end - 1);
+    let mut words = Vec::new();
+    let mut start = program.end;
+    for word in command[program.end..].split(|&c| c == ' ') {
+        words.push(start..start + word.len());
+        start += word.len() + 1;
+    }
+    let mut words = words.into_iter().filter(|word| !word.is_empty()).peekable();
+    while let Some(word) = words.next() {
+        let said = text(word.clone());
+        if said.starts_with('-') {
+            if !stands_alone(&name, &said) {
+                return None;
+            }
+        } else if !(said == "run" && (name == "bun" || name == "deno")) {
+            // A path with no suffix, and a path after it: one path, maybe,
+            // with a blank in it.
+            let file = said.rsplit('/').next().unwrap_or(&said);
+            let goes_on = words.peek().is_some_and(|next| {
+                let next = text(next.clone());
+                !next.starts_with('-') && next.contains('/')
+            });
+            return (file.contains('.') || !goes_on).then_some(word);
+        }
+    }
+    None
+}
+
+/// What is kept of a script's command in `room` columns: the interpreter's
+/// name, the script's path or its end, and what fits of the arguments.
+fn cut_script(command: &[char], room: usize, dots: usize) -> Option<Kept> {
+    let program = interpreter(command)?;
+    let script = script(command, &program)?;
+    let taken = |range: Range<usize>| -> usize { command[range].iter().map(|&c| cell(c)).sum() };
+    let lead = if program.start > 0 { dots } else { 0 };
+    let before = if script.start > program.end { dots } else { 0 };
+    let after = if script.end < command.len() { dots } else { 0 };
+    let room = room.checked_sub(lead + taken(program.clone()))?;
+    let path = taken(script.clone());
+    let kept = if path + before + taken(script.end..command.len()) <= room {
+        script.start..command.len()
+    } else if let Some(more) = room.checked_sub(before + path + after) {
+        script.start..head(command, script.end, more)
+    } else {
+        let left = room.checked_sub(dots + after).filter(|&left| left > 0)?;
+        tail(&command[..script.end], left).max(script.start)..script.end
+    };
+    Some(vec![program, kept])
 }
 
 /// What is kept of a command in `room` columns.
@@ -168,16 +252,8 @@ fn cut_command(command: &[char], room: usize, dots: usize) -> Kept {
     if head(command, 0, room) == command.len() {
         return all(command.len());
     }
-    if let Some(program) = interpreter(command) {
-        let lead = if program.start > 0 { dots } else { 0 };
-        let taken: usize = command[program.clone()].iter().map(|&c| cell(c)).sum();
-        let left = room.saturating_sub(lead + taken + dots);
-        if left > 0 {
-            let start = tail(command, left).max(program.end);
-            return vec![program, start..command.len()];
-        }
-    }
-    all(head(command, 0, room.saturating_sub(dots)))
+    cut_script(command, room, dots)
+        .unwrap_or_else(|| all(head(command, 0, room.saturating_sub(dots))))
 }
 
 /// What is kept of a directory in `room` columns.
@@ -207,21 +283,26 @@ fn before(whole: &[char], at: usize, room: usize) -> usize {
 
 /// What is kept of the command or the directory `whole`, the field
 /// `field`, to show its character `at` in `room` columns: a command keeps
-/// its first word, a directory its end.
+/// the name of its program, or the head of a long one, and a directory its
+/// end.
 fn cut_apart(whole: &[char], field: usize, at: usize, room: usize, dots: usize) -> Kept {
-    let room = room.saturating_sub(2 * dots);
     if field == COMMAND {
-        let blank = whole.iter().position(|&c| c == ' ').map_or(0, |b| b + 1);
-        let program = interpreter(whole).unwrap_or(0..blank);
-        let program = if program.len() < room / 2 {
-            program
+        let name = program(whole);
+        let lead = if name.start > 0 { dots } else { 0 };
+        // Besides the program: an ellipsis before and after the place.
+        let room = room.saturating_sub(lead + 2 * dots);
+        let blank = (name.end + 1).min(whole.len());
+        let kept = if head(whole, name.start, room.saturating_sub(1)) >= blank {
+            name.start..blank
         } else {
-            0..0
+            name.start..head(whole, name.start, room / 2)
         };
-        let left = room.saturating_sub(program.len() + dots);
-        let start = before(whole, at, left).max(program.end);
-        vec![program, start..head(whole, start, left)]
+        let taken: usize = whole[kept.clone()].iter().map(|&c| cell(c)).sum();
+        let left = room.saturating_sub(taken);
+        let start = before(whole, at, left).max(kept.end);
+        vec![kept, start..head(whole, start, left)]
     } else {
+        let room = room.saturating_sub(2 * dots);
         let end = room / 3;
         let left = room - end;
         let start = before(whole, at, left);
@@ -341,19 +422,27 @@ impl Listed {
             let as_shown = (command.text.as_str(), directory.text.as_str());
             alike.entry(as_shown).or_default().push(pane);
         }
+        // Commands shown alike, in whatever directory, and directories
+        // of panes shown alike.
+        let mut commands: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (pane, [command, _]) in shown.iter().enumerate() {
+            commands.entry(&command.text).or_default().push(pane);
+        }
+        let groups = commands
+            .values()
+            .map(|panes| (0, COMMAND, panes))
+            .chain(alike.values().map(|panes| (1, DIRECTORY, panes)));
         let mut again = Vec::new();
-        for panes in alike.values().filter(|panes| panes.len() > 1) {
-            for (column, field) in [COMMAND, DIRECTORY].into_iter().enumerate() {
-                let mut group: Vec<(usize, &[char])> = panes
-                    .iter()
-                    .map(|&pane| (pane, wholes[pane][column].as_slice()))
-                    .collect();
-                for (pane, at) in partings(&mut group) {
-                    if shown[pane][column].from.contains(&None) {
-                        let whole = &wholes[pane][column];
-                        let kept = cut_apart(whole, field, at, limits[column], marks);
-                        again.push((pane, column, Shown::new(whole, &kept, dots)));
-                    }
+        for (column, field, panes) in groups.filter(|(.., panes)| panes.len() > 1) {
+            let mut group: Vec<(usize, &[char])> = panes
+                .iter()
+                .map(|&pane| (pane, wholes[pane][column].as_slice()))
+                .collect();
+            for (pane, at) in partings(&mut group) {
+                if shown[pane][column].from.contains(&None) {
+                    let whole = &wholes[pane][column];
+                    let kept = cut_apart(whole, field, at, limits[column], marks);
+                    again.push((pane, column, Shown::new(whole, &kept, dots)));
                 }
             }
         }
