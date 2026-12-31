@@ -619,6 +619,23 @@ fn an_async_rule_returns_a_running_handle_at_once_and_is_done_after_the_stub_end
     assert_eq!(status["state"], "done", "{status}");
 }
 
+/// What a rule asks for needs the pipe that the others do without.
+#[test]
+fn guard_a_rule_that_uses_the_output_or_is_a_filter_has_it_in_its_result() {
+    let config = Config::new("kept");
+    let stub = config.stub("viewer", 2, "echo out; echo err >&2");
+    for fields in [
+        "stdout = \"status\"",
+        "mode = \"filter\"\ntimeout = \"20s\"",
+    ] {
+        let mut session = config.session(&format!("[open_with.pdf]\nrun = \"{stub}\"\n{fields}\n"));
+        let file = config.file("a.pdf");
+        let result = open_with(&mut session, json!({"path": file})).unwrap();
+        assert_eq!(result["stdout"], "out\n", "{fields}: {result}");
+        assert_eq!(result["stderr"], "err\n", "{fields}: {result}");
+    }
+}
+
 // The command itself.
 
 #[test]

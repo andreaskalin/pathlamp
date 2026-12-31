@@ -135,6 +135,13 @@ fn an_application_that_the_opener_runs_itself_writes_on_when_a_signal_ended_the_
     }
 }
 
+#[test]
+fn the_program_of_an_async_rule_writes_on_when_the_viewer_has_quit() {
+    let scratch = Scratch::new("[open_with.txt]\nrun = \"app\"");
+    scratch.program("app", STAYS);
+    scratch.assert_writes_after(quit);
+}
+
 /// What it wrote is lost, and no process is left of it.
 #[test]
 fn guard_that_an_opener_failed_is_said_and_it_is_reaped() {
