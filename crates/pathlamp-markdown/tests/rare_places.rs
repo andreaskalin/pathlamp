@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{read_nul, verify_cell_ranges, verify_ranges};
+use common::{verify_cell_ranges, verify_ranges};
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
@@ -132,7 +132,7 @@ fn a_nul_between_two_emphases() {
         format!(
             r#"Emphasis {} "*a*" ""
  Text {} "a" "a"
-Text {} "\0" " "
+Text {} "\0" "\0"
 Emphasis {} "*b*" ""
  Text {} "b" "b"
 Text {} " c" " c"
@@ -155,10 +155,10 @@ fn nuls_between_and_after_emphasis_in_a_line() {
     let expected = r#"Text 0 "x " "x "
 Emphasis 2 "*a*" ""
  Text 3 "a" "a"
-Text 5 "\0" " "
+Text 5 "\0" "\0"
 Emphasis 6 "*b*" ""
  Text 7 "b" "b"
-Text 9 "\0c d" " c d"
+Text 9 "\0c d" "\0c d"
 "#;
     assert_eq!(paragraph("x *a*\0*b*\0c d\n"), expected);
 }
@@ -167,7 +167,7 @@ Text 9 "\0c d" " c d"
 fn a_nul_before_a_code_span() {
     let expected = r#"Emphasis 0 "*a*" ""
  Text 1 "a" "a"
-Text 3 "\0" " "
+Text 3 "\0" "\0"
 Code 4 "`b`" "b"
 Text 7 " c d" " c d"
 "#;
@@ -178,7 +178,7 @@ Text 7 " c d" " c d"
 fn a_nul_before_a_link_in_a_cell() {
     let expected = r#"Emphasis 14 "*a*" ""
  Text 15 "a" "a"
-Text 17 "\0" " "
+Text 17 "\0" "\0"
 Link 18 "[b](u)" ""
  Text 19 "b" "b"
 Text 24 " c" " c"
@@ -322,7 +322,7 @@ fn check_leaves(
 }
 
 fn read_cell(raw: &str) -> String {
-    read_nul(raw).replace("\\|", "|")
+    raw.replace("\\|", "|")
 }
 
 /// The spans of every paragraph and heading are exact.
@@ -332,7 +332,7 @@ fn check_blocks(doc: &Document, blocks: &[Block]) -> Result<(), TestCaseError> {
             let within = (b.source.start.offset, b.source.end.offset);
             let exact = verify_ranges(doc, &b.spans, within);
             prop_assert!(exact.is_ok(), "{:?}", exact);
-            check_leaves(doc, &b.spans, &read_nul)?;
+            check_leaves(doc, &b.spans, &str::to_string)?;
         }
         check_blocks(doc, &b.children)?;
     }

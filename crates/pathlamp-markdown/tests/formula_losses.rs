@@ -13,7 +13,7 @@ mod formulas;
 #[path = "../../../test-support/formulas.rs"]
 mod written;
 
-use common::{decode, read_nul, reduce_pipes};
+use common::{decode, reduce_pipes};
 use formulas::{doc, found, without_formulas};
 use pathlamp_markdown::{MAX_SPAN_DEPTH, outline, parse};
 use pathlamp_model::{Block, BlockKind, Document, Span, SpanKind};
@@ -150,7 +150,7 @@ impl Check<'_> {
                 }
             }
             if span.children.is_empty() {
-                self.leaf(span, at, in_image || depth >= MAX_SPAN_DEPTH);
+                self.leaf(span, at, in_image, depth >= MAX_SPAN_DEPTH);
             } else if span.kind == SpanKind::Image {
                 self.spans(&span.children, at, depth + 1, Within::Image);
             } else {
@@ -175,7 +175,7 @@ impl Check<'_> {
         let Some(gap) = self.text.get(from..to) else {
             return;
         };
-        let markup = |c: char| c.is_whitespace() || ">\0".contains(c);
+        let markup = |c: char| c.is_whitespace() || c == '>';
         if !gap.chars().all(markup) {
             self.fault("a gap", (from, to), gap);
         }
@@ -192,18 +192,19 @@ impl Check<'_> {
         let title = image.link.as_ref().and_then(|link| link.title.as_deref());
         let title = title.unwrap_or("");
         let own = self.text.get(at.0..at.1).unwrap_or("");
-        if title != shown || !shows(own, title, self.bars) {
+        if title != shown || !shows(own, title, self.bars, false) {
             self.fault("an alt text", at, (own, title, shown));
         }
     }
 
-    /// A leaf shows what stands at its place. It `can_hold_containers` in an
-    /// image, and where the model goes no deeper: then they are in it as text.
-    fn leaf(&mut self, leaf: &Span, at: (usize, usize), can_hold_containers: bool) {
+    /// A leaf shows what stands at its place. It can hold containers in an
+    /// image (`in_alt`), and where the model goes no deeper (`too_deep`): then
+    /// they are in it as text.
+    fn leaf(&mut self, leaf: &Span, at: (usize, usize), in_alt: bool, too_deep: bool) {
         let Some(raw) = self.text.get(at.0..at.1) else {
             return;
         };
-        let own = read_nul(raw);
+        let own = raw.to_string();
         let shown = leaf.text.as_str();
         let holds = match leaf.kind {
             // A tag has none of the marks before its later lines.
@@ -220,10 +221,9 @@ impl Check<'_> {
             }
             SpanKind::Text => {
                 let read = self.read(&own);
-                // A fence has a NUL as it is, other text a blank for it.
                 shown == raw
                     || [&own, &read, &decode(&own), &decode(&read)].contains(&&leaf.text)
-                    || can_hold_containers && shows(&own, shown, self.bars)
+                    || (in_alt || too_deep) && shows(&own, shown, self.bars, in_alt)
             }
             SpanKind::Link => shown.is_empty() || own == shown,
             SpanKind::Code => {
@@ -294,14 +294,15 @@ enum Within<'b> {
 /// `bars` for an escaped bar that is one.
 ///
 /// The rule: every character of `own` is shown, but for the marks of
-/// emphasis, links, images, code and addresses in angle brackets, the whole of
-/// a footnote reference, the backslash of an escape, the `&…;` of an entity,
-/// and what is round a line ending. Marks come in pairs: of `*`, `_` and `~`
+/// emphasis, links, images, code and addresses in angle brackets, the
+/// backslash of an escape, the `&…;` of an entity, what is round a line ending,
+/// and the whole of a footnote reference in an alternative text: in an image in
+/// `own`, or anywhere if `own` is `in_alt`. Marks come in pairs: of `*`, `_` and `~`
 /// an even number, for each `[` or `![` a `]` after it with its target or its
 /// label, for backticks as many, for `<` a `>`. So one sign that is lost, or
 /// one that is shown twice, is no mark that was taken off. Where a sign can be
 /// either, both are tried.
-fn shows(own: &str, shown: &str, bars: bool) -> bool {
+fn shows(own: &str, shown: &str, bars: bool, in_alt: bool) -> bool {
     #[derive(Clone, Copy, PartialEq, Eq, Hash)]
     struct State {
         /// What is read of `own` and of `shown`.
@@ -309,18 +310,19 @@ fn shows(own: &str, shown: &str, bars: bool) -> bool {
         shown: usize,
         /// The links and images that are open.
         links: usize,
+        /// How many were open with the outermost image among them, or 0.
+        image: usize,
         /// Whether the number of `*`, `_` and `~` so far is odd.
         odd: [bool; 3],
         angle: bool,
         /// The backticks of the code this is in, or 0.
         ticks: usize,
     }
-    let own = read_nul(own);
-    let own = own.as_str();
     let start = State {
         own: 0,
         shown: 0,
         links: 0,
+        image: 0,
         odd: [false; 3],
         angle: false,
         ticks: 0,
@@ -414,10 +416,16 @@ fn shows(own: &str, shown: &str, bars: bool) -> bool {
                 }
                 '<' if !state.angle => read(1, "", &|state| state.angle = true),
                 '>' if state.angle => read(1, "", &|state| state.angle = false),
-                '!' if rest.starts_with("![") => read(2, "", &|state| state.links += 1),
+                '!' if rest.starts_with("![") => read(2, "", &|state| {
+                    state.links += 1;
+                    if state.image == 0 {
+                        state.image = state.links;
+                    }
+                }),
                 '[' => {
                     read(1, "", &|state| state.links += 1);
-                    if rest.starts_with("[^")
+                    if (in_alt || state.image > 0)
+                        && rest.starts_with("[^")
                         && let Some(end) = label_end(&rest[1..])
                     {
                         read(1 + end, "", &same);
@@ -428,11 +436,17 @@ fn shows(own: &str, shown: &str, bars: bool) -> bool {
                     let target = after.strip_prefix('(').and_then(target_end);
                     let label = after.strip_prefix('[').and_then(label_end);
                     // With a target right after it, that is the mark's.
+                    let close = |state: &mut State| {
+                        state.links -= 1;
+                        if state.links < state.image {
+                            state.image = 0;
+                        }
+                    };
                     if target.is_none() {
-                        read(1, "", &|state| state.links -= 1);
+                        read(1, "", &close);
                     }
                     for end in [target, label].into_iter().flatten() {
-                        read(2 + end, "", &|state| state.links -= 1);
+                        read(2 + end, "", &close);
                     }
                 }
                 '\\' | '&' => {
@@ -537,7 +551,7 @@ fn target_end(rest: &str) -> Option<usize> {
 /// `text` without the characters that a line can begin or end with, which a
 /// span over many lines lacks: blanks and the mark of a quote.
 fn within_line(text: &str) -> String {
-    let own = |c: &char| !" \t\n\r>\0".contains(*c);
+    let own = |c: &char| !" \t\n\r>".contains(*c);
     text.chars().filter(own).collect()
 }
 
@@ -652,9 +666,19 @@ fn an_alt_text_is_what_is_written_without_the_marks_in_it() {
         ("![a `\nb\n` d](v)", "a b d", true),
         ("![a \\* b](v)", "a * b", true),
         ("![a $x$ b](v)", "a $\u{1}$ b", false),
+        ("*a[^n]*", "a[^n]", true),
+        ("*a[^n]*", "a", false),
+        ("![a[^n]](u)", "a", true),
+        ("![a ![b](u)[^n]](u) [^n]", "a b [^n]", true),
+        ("![a](u) [^n]", "a ", false),
     ] {
-        assert_eq!(shows(own, shown, false), is_so, "{own:?} as {shown:?}");
+        assert_eq!(
+            shows(own, shown, false, false),
+            is_so,
+            "{own:?} as {shown:?}"
+        );
     }
+    assert!(shows("a[^n]", "a", false, true));
 }
 
 /// The second parse must not find a definition where the first found none.
@@ -885,7 +909,15 @@ fn piece() -> impl Strategy<Value = String> {
         1 => Just("*a _b ".repeat(MAX_SPAN_DEPTH / 2 + 2)),
         1 => Just(" b_ a*".repeat(MAX_SPAN_DEPTH / 2 + 2)),
         1 => Just("```math\n".to_string()),
+        1 => Just(deep_footnote()),
     ]
+}
+
+/// A footnote and a reference to it that is deeper than the model goes.
+fn deep_footnote() -> String {
+    let open = "*a _b ".repeat(MAX_SPAN_DEPTH / 2 + 2);
+    let close = " b_ a*".repeat(MAX_SPAN_DEPTH / 2 + 2);
+    format!("\n\n{open}[^n]{close}\n\n[^n]: n\n\n")
 }
 
 /// Bytes at random, those of markdown more often.

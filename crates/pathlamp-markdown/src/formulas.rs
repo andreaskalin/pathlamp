@@ -1403,7 +1403,8 @@ mod tests {
                     title,
                 ];
                 for text in texts.into_iter().flatten() {
-                    let is_image = |c: char| c.is_control() && !c.is_whitespace();
+                    // A NUL is a character of the text, which is kept.
+                    let is_image = |c: char| c.is_control() && !c.is_whitespace() && c != '\0';
                     assert!(!text.contains(is_image), "{span:?}");
                 }
             }
@@ -1499,6 +1500,14 @@ mod tests {
         ] {
             let (tasks, _) = indents(md);
             assert_eq!(tasks.into_values().collect::<Vec<_>>(), [columns], "{md:?}");
+        }
+    }
+
+    #[test]
+    fn a_nul_in_an_address_does_not_end_it() {
+        for md in ["[a](\0$x$)", "[a](u\0 \"$x$\")", "<ab:\0$x$>"] {
+            assert_eq!(found(md), [], "{md:?}");
+            assert_eq!(shown(md).0, [], "{md:?}");
         }
     }
 

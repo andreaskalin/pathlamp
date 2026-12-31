@@ -75,10 +75,10 @@
 //! * Front matter: a first line of exactly `---` up to the next line of
 //!   exactly `---` is [`Document::front_matter`], delimiters included
 //!   (empty allowed), and is not a block. It starts after a byte order mark.
-//!   It is found here rather than by comrak, which drops or shifts positions
-//!   after it and picks a later closing line when line endings are mixed; the
-//!   front matter is blanked (same bytes, line endings kept) before comrak
-//!   sees the text.
+//!   It is found here and not by comrak, whose rule is another: comrak 1.4
+//!   lets blanks and tabs follow either `---`, and takes a blank line after
+//!   the second along. The front matter is blanked (same bytes, line endings
+//!   kept) before comrak sees the text.
 //!   An unclosed `---` is an ordinary thematic break.
 //!
 //! A range never includes a trailing line terminator or trailing blank
@@ -92,16 +92,14 @@
 //! * Positions are clamped to the text and moved to a character boundary,
 //!   and a child range is clamped into its parent's range, so no input
 //!   can produce an invalid range.
-//! * NUL bytes are replaced by a space before parsing: comrak would
-//!   substitute the three-byte U+FFFD and shift every later column of
-//!   the line. The text in the store is untouched.
 //! * comrak ends a cell at the pipe of a `\\|`, and what is then a cell too
 //!   many is not shown. It is given one other character of three bytes for a
 //!   `\\|`, which is put back in what it reads.
-//! * comrak panics on a footnote that refers to itself if its label starts or
-//!   ends with white space other than a blank, a tab or a line end. It is
-//!   given other characters of the same length for that white space, which
-//!   are put back in what it reads (see the `labels` module).
+//! * comrak panics on a footnote that refers to itself and that nothing before
+//!   it refers to, if its label starts or ends with white space other than a
+//!   blank, a tab or a line end. It is given other characters of the same
+//!   length for that white space, which are put back in what it reads (see the
+//!   `labels` module).
 //! * comrak takes the link reference definitions at the start of a paragraph
 //!   or a setext heading out of it. It is asked to leave them in the tree, and
 //!   the block starts at the first of them; its spans start after the last. It

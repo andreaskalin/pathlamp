@@ -1,7 +1,8 @@
 //! Link records for the link-carrying inline nodes.
 //!
 //! comrak reports every link, reference link and autolink (angle or bare)
-//! as one `Link` node, without saying which. The kind is read from the
+//! as one `Link` node. comrak 1.4 gives a reference link its label, but does
+//! not tell an inline link from an autolink. All kinds are read from the
 //! node's source text (`raw`, its exact range):
 //!
 //! * starts with `[` and ends with `)`: `explicit`, `[text](url "t")`;

@@ -14,11 +14,18 @@ so that nothing is dropped without a word.
 
 ## Acceptance criteria
 
-- [ ] The reference is shown at 15, 16, 17 and 40 levels, with the exact source range of its text.
-- [ ] The property test finds the fault when the mend is taken out.
-- [ ] The comments named say what 1.4 does.
+- [x] The reference is shown at 15, 16, 17 and 40 levels, with the exact source range of its text.
+- [x] The property test finds the fault when the mend is taken out.
+- [x] The comments named say what 1.4 does.
 
 ## Execution notes
 
 * **Crates:** pathlamp-markdown. One implementer, test-first.
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* `plain_text` writes a reference as it stands, unless an image is around the flattened node, is that node or is in it. `red` proven for 3230a725d.
+* The property finds the fault when the mend is taken out; it got a piece of its own for it, since random pieces hardly ever nest so deep.
+* **Verified:** a fresh review ("join it"; 185,000 deep documents without a panic; 4,394 files without a NUL parsed and laid out as on `main`), `ci --affected` with nul-is-no-white-space (11,311 passed).
+* Not measured: the cost of a very deep or wide node. By reading, a flattened node is walked once.
