@@ -77,12 +77,39 @@ impl Sight {
         leads_on(self.os, path, base, &mut |path| self.look.node(path))
     }
 
+    /// Where `path` leads, looked at from the top of its drive or share: for
+    /// a path of the reader's own that was looked at before, on the way to
+    /// which something may have been replaced since.
+    pub fn leads_by_now(&self, path: &Path) -> Leads {
+        if self.os != Os::Windows {
+            return Leads::Here;
+        }
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let top = path.ancestors().last().unwrap_or(&path);
+        self.leads(&path, top)
+    }
+
+    /// Where the entry `path` of a directory leads that is listed, which is
+    /// the reader's own as it is written, and may have links in it.
+    pub fn entry_leads(&self, path: &Path) -> Leads {
+        if self.os != Os::Windows {
+            return Leads::Here;
+        }
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Leads::Here;
+        };
+        // The directory is being looked into, so this contacts nobody new.
+        let dir = paths::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        self.leads(&paths::literal(&dir).join(name), &dir)
+    }
+
     /// The canonical path of `path`, when it is there and under the
     /// canonical directory `root`, with every symbolic link followed. A
-    /// path on another server than `root` is not looked at
-    /// ([`paths::other_server_on`]): on Windows a look alone contacts it.
+    /// path that leads away from `root` ([`leads_on`]) is not looked at: on
+    /// Windows a look alone contacts another server.
     pub fn canonical_under(&self, root: &Path, path: &Path) -> Option<PathBuf> {
-        if paths::other_server_on(self.os, path, root) {
+        if self.leads(path, root).away().is_some() {
             return None;
         }
         let path = self.canonical(path).ok()?;

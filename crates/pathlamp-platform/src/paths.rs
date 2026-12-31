@@ -60,7 +60,7 @@ fn plain_of(rest: &str) -> Option<String> {
 /// written. It drops dots and spaces at the end, takes `/` for a
 /// separator and `.` and `..` for directories, and gives a device for its
 /// name, whatever extension follows.
-fn is_literal(name: &str) -> bool {
+pub(crate) fn is_literal(name: &str) -> bool {
     !name.is_empty() && !name.ends_with(['.', ' ']) && !name.contains('/') && !is_device(name)
 }
 
@@ -322,7 +322,7 @@ fn host_of(path: &Path) -> Host {
 }
 
 /// Whether `name` is a drive's, `C:`.
-fn is_drive(name: &str) -> bool {
+pub(crate) fn is_drive(name: &str) -> bool {
     matches!(name.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
 }
 

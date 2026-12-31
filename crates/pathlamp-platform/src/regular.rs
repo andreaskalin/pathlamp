@@ -68,7 +68,7 @@ impl fmt::Display for Refusal {
                 f.write_str("is leased by another program, which does not give it back")
             }
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
-            Refusal::LeadsAway(_) => f.write_str("leads away"),
+            Refusal::LeadsAway(why) => why.fmt(f),
             Refusal::InPart(what) => f.write_str(what),
         }
     }
