@@ -98,7 +98,10 @@ pub(crate) struct Asked {
     path: Vec<u8>,
     /// Where its last name begins.
     last: usize,
+    /// The last name and the whole path as rules with wildcards are
+    /// matched with them, for all ignore files, once one is.
     name: OnceCell<Name>,
+    whole: OnceCell<Name>,
 }
 
 impl Asked {
@@ -109,13 +112,15 @@ impl Asked {
             last: last.map_or(0, |slash| slash + 1),
             path,
             name: OnceCell::new(),
+            whole: OnceCell::new(),
         }
     }
 
-    /// What of the path is below `dir`, which has the form of [`bytes_of`].
-    fn below(&self, dir: &[u8]) -> &[u8] {
+    /// Where what is below `dir`, which has the form of [`bytes_of`], begins
+    /// in the path.
+    fn below(&self, dir: &[u8]) -> usize {
         let below = self.path.strip_prefix(dir).unwrap_or(&self.path);
-        below.strip_prefix(b"/").unwrap_or(below)
+        self.path.len() - below.strip_prefix(b"/").unwrap_or(below).len()
     }
 }
 
@@ -132,7 +137,9 @@ pub(super) fn bytes_of(path: &Path) -> Vec<u8> {
     bytes
 }
 
-/// A name or a path as wildcards are matched with it.
+/// A name or a path as wildcards are matched with it, from one of its
+/// places to its end. A set of places that is matched begins with the word which that
+/// place is in, the `first`: what is before costs nothing.
 struct Name {
     /// How many bytes it has.
     length: usize,
@@ -183,17 +190,17 @@ impl Name {
     }
 
     /// The places of `byte`, when there are any.
-    fn of(&self, byte: u8) -> Option<&[u64]> {
+    fn of(&self, byte: u8, first: usize) -> Option<&[u64]> {
         let row = self.distinct.binary_search(&byte).ok()?;
-        Some(&self.of_each[row * self.words..][..self.words])
+        Some(&self.of_each[row * self.words..][first..self.words])
     }
 
-    /// Adds the places of the bytes `first` to `last` to `places`.
-    fn add(&self, places: &mut [u64], first: u8, last: u8) {
-        let from = self.distinct.partition_point(|byte| *byte < first);
-        let to = self.distinct.partition_point(|byte| *byte <= last);
+    /// Adds the places of the bytes of `range` to `places`.
+    fn add(&self, places: &mut [u64], range: (u8, u8), first: usize) {
+        let from = self.distinct.partition_point(|byte| *byte < range.0);
+        let to = self.distinct.partition_point(|byte| *byte <= range.1);
         if from < to {
-            let row = |n: usize| &self.of_first[n * self.words..][..self.words];
+            let row = |n: usize| &self.of_first[n * self.words..][first..self.words];
             for ((place, to), from) in places.iter_mut().zip(row(to)).zip(row(from)) {
                 *place |= to & !from;
             }
@@ -201,9 +208,9 @@ impl Name {
     }
 
     /// Goes from each place in `now` over any bytes but a slash.
-    fn pass_others(&self, now: &mut [u64]) {
+    fn pass_others(&self, now: &mut [u64], first: usize) {
         let mut carry = false;
-        for (now, others) in now.iter_mut().zip(&self.others) {
+        for (now, others) in now.iter_mut().zip(&self.others[first..]) {
             // The sum carries from a place to the end of its run, and
             // turns over every bit on the way but those of other places.
             let (sum, over) = (*now & others).overflowing_add(*others);
@@ -227,9 +234,9 @@ impl Name {
         }
     }
 
-    /// Whether the end of the name is one of the places `now`.
-    fn has_end(&self, now: &[u64]) -> bool {
-        now[self.length / 64] >> (self.length % 64) & 1 == 1
+    /// Whether the end of the path is one of the places `now`.
+    fn has_end(&self, now: &[u64], first: usize) -> bool {
+        now[self.length / 64 - first] >> (self.length % 64) & 1 == 1
     }
 }
 
@@ -451,12 +458,12 @@ impl Patterns {
     /// What the last rule for what is `asked` says, if there is one. The
     /// ignore file is in `dir`, which has the form of [`bytes_of`].
     pub(super) fn decide(&self, asked: &Asked, dir: &[u8], is_dir: bool) -> Option<Decision> {
-        let name = &asked.path[asked.last..];
-        let look_up = |rules: &Plain, name: &[u8]| -> Verdict {
+        let name = asked.last;
+        let look_up = |rules: &Plain, from: usize| -> Verdict {
             if rules.is_empty() {
                 return None;
             }
-            let last = rules.get(name)?;
+            let last = rules.get(&asked.path[from..])?;
             let directory = last.directory.filter(|_| is_dir);
             last.any.max(directory)
         };
@@ -468,7 +475,6 @@ impl Patterns {
             true => plain,
             false => plain.max(look_up(&self.paths, below())),
         };
-        let mut path = None;
         let mut scratch = Scratch::default();
         let last = self
             .wildcards
@@ -477,16 +483,17 @@ impl Patterns {
             .take_while(|rule| plain.is_none_or(|(at, _)| rule.at > at))
             .filter(|rule| is_dir || !rule.only_directories)
             .find(|rule| {
-                let bytes = if rule.whole { below() } else { name };
+                let from = if rule.whole { below() } else { name };
+                let bytes = &asked.path[from..];
                 let parts = &self.parts[rule.from..rule.to];
                 if bytes.len() < rule.least || !has_ends(parts, bytes) {
                     return false;
                 }
-                let name = match rule.whole {
-                    true => &*path.get_or_insert_with(|| Name::new(bytes)),
-                    false => asked.name.get_or_init(|| Name::new(bytes)),
+                let (name, from) = match rule.whole {
+                    true => (asked.whole.get_or_init(|| Name::new(&asked.path)), from),
+                    false => (asked.name.get_or_init(|| Name::new(bytes)), 0),
                 };
-                self.is_for(parts, name, &mut scratch)
+                self.is_for(parts, name, from, &mut scratch)
             });
         let verdict = last.map(|rule| (rule.at, rule.keep)).or(plain);
         verdict.map(|(_, keep)| match keep {
@@ -495,28 +502,31 @@ impl Patterns {
         })
     }
 
-    fn is_for(&self, parts: &[Part], name: &Name, scratch: &mut Scratch) -> bool {
+    /// Whether `parts` are for the `name` from its place `from` on.
+    fn is_for(&self, parts: &[Part], name: &Name, from: usize, scratch: &mut Scratch) -> bool {
         let Scratch { now, class } = scratch;
+        let first = from / 64;
+        let words = name.words - first;
         now.clear();
-        now.resize(name.words, 0);
-        now[0] = 1;
+        now.resize(words, 0);
+        now[0] = 1 << (from % 64);
         for part in parts {
             match *part {
-                Part::Byte(byte) => match name.of(byte) {
+                Part::Byte(byte) => match name.of(byte, first) {
                     Some(places) => step(now, places),
                     None => return false,
                 },
-                Part::One => step(now, &name.others),
-                Part::Star => name.pass_others(now),
-                Part::Directories => name.pass_all(now, |word| name.after_slash[word]),
+                Part::One => step(now, &name.others[first..]),
+                Part::Star => name.pass_others(now, first),
+                Part::Directories => name.pass_all(now, |word| name.after_slash[first + word]),
                 Part::All => name.pass_all(now, |_| u64::MAX),
                 Part::Class { from, to, not } => {
                     class.clear();
-                    class.resize(name.words, 0);
-                    for (first, last) in &self.ranges[from..to] {
-                        name.add(class, *first, *last);
+                    class.resize(words, 0);
+                    for range in &self.ranges[from..to] {
+                        name.add(class, *range, first);
                     }
-                    for (class, others) in class.iter_mut().zip(&name.others) {
+                    for (class, others) in class.iter_mut().zip(&name.others[first..]) {
                         *class = if not { !*class } else { *class } & others;
                     }
                     step(now, class);
@@ -526,7 +536,7 @@ impl Patterns {
                 return false;
             }
         }
-        name.has_end(now)
+        name.has_end(now, first)
     }
 }
 
@@ -601,6 +611,10 @@ mod tests {
                 (format!("?{}*", &long[1..]), true),
                 ("*a*a*a*a".to_owned(), true),
                 ("*[[:upper:]]*".to_owned(), false),
+                // Over a word that is whole between two others.
+                ("a*".to_owned(), true),
+                ("a*[!b]".to_owned(), true),
+                ("a*b".to_owned(), false),
             ] {
                 assert_eq!(is_for(&rule, &long), matches, "{rule}");
                 assert_eq!(is_for(&rule, &format!("d/{long}")), matches, "{rule}");
@@ -609,6 +623,59 @@ mod tests {
                 assert_eq!(is_for(&below, &path), matches, "{below}");
             }
         }
+    }
+
+    /// The path is prepared once for the ignore files of all directories
+    /// above, whatever word their part of it begins in.
+    #[test]
+    fn a_path_is_matched_from_any_of_its_places() {
+        let path = "abc/".repeat(60) + "end";
+        let asked = Asked::new(Path::new(&path));
+        for depth in 0..60 {
+            let decide = |rule: &str| {
+                let mut patterns = Patterns::default();
+                patterns.add(&Rule::of(rule.as_bytes()));
+                let dir = path[..4 * depth].trim_end_matches('/');
+                patterns.decide(&asked, dir.as_bytes(), false).is_some()
+            };
+            let left = 60 - depth;
+            assert!(decide(&format!("/{}e?d", "a?c/".repeat(left))), "{depth}");
+            assert!(!decide(&format!("/{}e?d", "a?c/".repeat(left + 1))));
+            assert!(!decide(&format!("/{}e?d", "a?c/".repeat(left - 1))));
+            assert!(decide("**/a*/e[n]d"));
+            assert!(decide("**/*[!a]"));
+            assert!(decide("e*"));
+            assert!(!decide("a*"));
+        }
+    }
+
+    /// Each class has the characters that `is` says, and no byte that is
+    /// not ASCII.
+    #[test]
+    fn a_named_class_has_its_characters_and_no_others() {
+        type Is = fn(&u8) -> bool;
+        let classes: [(&str, Is); 12] = [
+            ("alnum", u8::is_ascii_alphanumeric),
+            ("alpha", u8::is_ascii_alphabetic),
+            ("blank", |byte| b" \t".contains(byte)),
+            ("cntrl", u8::is_ascii_control),
+            ("digit", u8::is_ascii_digit),
+            ("graph", u8::is_ascii_graphic),
+            ("lower", u8::is_ascii_lowercase),
+            ("print", |byte| *byte == b' ' || byte.is_ascii_graphic()),
+            ("punct", u8::is_ascii_punctuation),
+            ("space", |byte| b" \t\n\r".contains(byte)),
+            ("upper", u8::is_ascii_uppercase),
+            ("xdigit", u8::is_ascii_hexdigit),
+        ];
+        for (name, is) in classes {
+            let ranges = named(name.as_bytes()).unwrap();
+            for byte in 0..=u8::MAX {
+                let has = ranges.iter().any(|(from, to)| (from..=to).contains(&&byte));
+                assert_eq!(has, is(&byte), "{name}: {byte:#x}");
+            }
+        }
+        assert!(named(b"word").is_none());
     }
 
     /// One place that is not carried over a word would do.

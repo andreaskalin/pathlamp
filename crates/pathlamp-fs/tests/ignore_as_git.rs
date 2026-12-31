@@ -1,6 +1,7 @@
 //! An ignore file means what it means to git: for any ignore files and
 //! names a walk finds what `git check-ignore --no-index` does not name.
-//! Where there is no git the property is passed over. Not on Windows,
+//! Where there is no git the property is passed over, and so are the rules
+//! that git before 2.52 reads another way ([`git_reads`]). Not on Windows,
 //! where few of the names can be made. Story ignore-rules-as-git-reads-them.
 #![cfg(unix)]
 
@@ -11,6 +12,7 @@ use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use pathlamp_fs::{WalkOptions, walk};
 use proptest::prelude::*;
@@ -34,12 +36,35 @@ fn git(home: &Path) -> Command {
     command
 }
 
-fn there_is_git() -> bool {
-    let version = git(Path::new("/"))
-        .arg("--version")
-        .stdout(Stdio::null())
-        .status();
-    version.is_ok_and(|status| status.success())
+/// The version of git, its first two numbers, when there is one.
+fn git_version() -> Option<(u32, u32)> {
+    static VERSION: OnceLock<Option<(u32, u32)>> = OnceLock::new();
+    *VERSION.get_or_init(|| {
+        let output = git(Path::new("/")).arg("--version").output().ok()?;
+        let text = String::from_utf8(output.stdout).ok()?;
+        let mut numbers = text.split_whitespace().nth(2)?.split('.');
+        let mut number = || numbers.next()?.parse().ok();
+        Some((number()?, number()?))
+    })
+}
+
+/// Whether there is a git that reads the ignore file `text` as pathlamp
+/// does. In a rule by the path, git before 2.52 took two stars after plain
+/// characters, as in `x**/b`, for two that stand alone.
+fn git_reads(text: &[u8]) -> bool {
+    let is_another_way = |line: &[u8]| {
+        let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
+        let line = line.strip_prefix(b"!").unwrap_or(line);
+        let by_the_path = line.contains(&b'/');
+        let line = line.strip_prefix(b"/").unwrap_or(line);
+        let wildcard = line.iter().position(|byte| b"*?[\\".contains(byte));
+        wildcard.is_some_and(|at| {
+            by_the_path && at > 0 && line[at - 1] != b'/' && line[at..].starts_with(b"**")
+        })
+    };
+    git_version().is_some_and(|version| {
+        version >= (2, 52) || !text.split(|byte| *byte == b'\n').any(is_another_way)
+    })
 }
 
 /// Those of `files`, paths in the repository `root`, that git ignores.
@@ -409,11 +434,14 @@ fn shown(bytes: &[u8]) -> String {
 
 #[test]
 fn a_walk_finds_what_git_does_not_ignore() {
-    if !there_is_git() {
+    if git_version().is_none() {
         eprintln!("passed over: there is no git");
         return;
     }
     proptest!(cases(400), |((files, ignore_files) in case())| {
+        if !ignore_files.iter().all(|(_, text)| git_reads(text)) {
+            return Ok(());
+        }
         let tree = Tree::new(&files, &ignore_files);
         let all = tree.walked(false);
         let ignored = ignored_by_git(&tree.root, &all);
@@ -438,12 +466,13 @@ fn assert_leaves_out(rule: &[u8], path: &[u8], left_out: bool) {
     let relative = PathBuf::from(OsStr::from_bytes(path));
     for file in [".gitignore", ".ignore", ".git/info/exclude"] {
         let text = [rule, b"\n"].concat();
+        let is_for_git = file != ".ignore" && git_reads(&text);
         let tree = Tree::new(&[path.to_vec()], &[(file.into(), text)]);
         let all = tree.walked(false);
         assert!(all.contains(&relative), "{} was not made", shown(path));
         let what = format!("{} for {} in {file}", shown(rule), shown(path));
         assert_eq!(!tree.walked(true).contains(&relative), left_out, "{what}");
-        if file != ".ignore" && there_is_git() {
+        if is_for_git {
             let ignored = ignored_by_git(&tree.root, &all);
             assert_eq!(ignored.contains(&relative), left_out, "git: {what}");
         }
@@ -494,6 +523,20 @@ fn a_class_is_read_as_git_reads_it() {
     assert_leaves_out(b"[[:space:]]x", b"\tx", true);
     assert_leaves_out(b"[[:space:]]x", b"\x0bx", false);
     assert_leaves_out(b"[[:d]", b"[", true);
+    assert_leaves_out(b"[[:]", b"[", true);
+    assert_leaves_out(b"[!]a]", b"]", false);
+    assert_leaves_out(b"[\\a-\\c]", b"b", true);
+}
+
+/// The end of a range begins no other, and neither does a named class.
+#[test]
+fn a_hyphen_after_a_range_or_a_named_class_is_a_character() {
+    assert_leaves_out(b"[a-c-e]", b"-", true);
+    assert_leaves_out(b"[a-c-e]", b"e", true);
+    assert_leaves_out(b"[a-c-e]", b"d", false);
+    assert_leaves_out(b"[[:digit:]-a]", b"-", true);
+    assert_leaves_out(b"[[:digit:]-a]", b"_", false);
+    assert_leaves_out(b"[[:digit:]-]", b"-", true);
 }
 
 #[test]
@@ -520,6 +563,24 @@ fn the_end_of_a_line_is_read_as_git_reads_it() {
     assert_leaves_out(b"a \r", b"a", true);
     assert_leaves_out(b"a\\", b"a", false);
     assert_leaves_out(b"a\0b", b"a", true);
+    assert_leaves_out(b"a\r\0b", b"a\r", true);
+    assert_leaves_out(b"a\r\0b", b"a", false);
+}
+
+#[test]
+fn one_byte_order_mark_is_none_of_the_text() {
+    assert_leaves_out(b"\xef\xbb\xbfa", b"a", true);
+    assert_leaves_out(b"\xef\xbb\xbf#a", b"#a", false);
+    assert_leaves_out(b"\xef\xbb\xbf\xef\xbb\xbfa", b"a", false);
+}
+
+/// Only one before the end makes a rule be for the path.
+#[test]
+fn a_slash_makes_a_rule_be_for_the_path() {
+    assert_leaves_out(b"a/", b"x/a/b", true);
+    assert_leaves_out(b"/a/", b"x/a/b", false);
+    assert_leaves_out(b"a/b", b"x/a/b", false);
+    assert_leaves_out(b"b", b"x/a/b", true);
 }
 
 #[test]
