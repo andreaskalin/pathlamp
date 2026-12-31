@@ -27,8 +27,8 @@ The daily run is at 04:17 UTC.
 ## Now
 
 * **Left of release 5 (0.3):**
-  * requests-never-hold-the-viewer (5) and rows-share-their-prefixes (3, `rel5-rows`): the 0.4 session, from `main` as it is now; pathlamp-tui is free for them.
-  * ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them (`rel5-ignore`), diagrams-take-little-memory (`rel5-diagrams`), highlighting-stops-when-cancelled (`rel5-highlight`): the 0.4 session, in work.
+  * The 0.4 session's: ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them (`rel5-ignore`, in review), highlighting-stops-when-cancelled (`rel5-highlight`, built, review next), diagrams-take-little-memory (`rel5-diagrams`) and rows-share-their-prefixes (`rel5-rows`), both on their final tests.
+  * requests-never-hold-the-viewer: some 20 points by its design of 12-31, not 5, and 0.2.2 has the fault too. **Andreas decides** whether it leaves 0.3 (recommended); a part is new in 0.3, `&` in the less profile, which filters on the loop (3 points).
   * mutants-gaps-in-term (8; its 51 known survivors are done, 8 parts and the run over the changed lines are left), -platform (5), -fs-and-text (5): the 0.5 session; platform after no-contact-through-links, fs and text after `rel5-ignore`.
   * github-run-is-green (3): the first run of today's `main` is the daily one of 2027-01-01, with the mends for both Macs and Windows. Tick it when every job that a publish needs is green. Watch `the_message_says_how_the_place_was_found` (pathlamp-tui, `large_again_reading.rs`): on the Intel Mac `doc.highlight` had not ended after 78 s in run 52982913740, slow or stuck is not known.
   * daily-ci-only-after-a-change (2): needs to be seen skipping once, after a day without a push.
@@ -41,14 +41,14 @@ The daily run is at 04:17 UTC.
 
 ## For Andreas
 
-* **To try:** `untracked/demos-wheel-2026-12-31.md` (the wheel, the list of panes), `demos-whole-lines-2026-12-31.md` and `demos-click-2026-12-31.md`; of the older ones see `demos-progress-2026-12-30.md`.
+* **To try:** `untracked/demos-links-2026-12-31.md` (the chosen link, the help, the empty line), `demos-wheel-2026-12-31.md` (the wheel, the list of panes), `demos-whole-lines-2026-12-31.md` and `demos-click-2026-12-31.md`; of the older ones see `demos-progress-2026-12-30.md`.
 * **To look at:** Ptyxis (vte-terminals), and the viewer in zellij after `ctrl-z` and `fg` (continued-without-a-stop).
 * **To decide:** the bugs to triage.
 
 ## Next
 
 1. The four points about GitHub's runs above, then what the other sessions hand over: join, one full `ci`, push.
-2. A demo for Andreas of the chosen link, own key sequences and copying in the help, tried first (`probes/demo_wheel.py` in the tools folder drives a viewer on a virtual terminal).
+2. What Andreas says of the demos (above).
 3. What the 0.5 session hands over: `untracked/next-2027-01-01.md`.
 4. An opus review of the day's merges that had none: nothing is left from 12-31.
 5. `cargo mutants` over what 0.3 changed (the 0.5 session has the parts); the weekly stress is due 2027-01-06, in the afternoon. Watch `format_large_job.rs`, which stalled once under load on 12-27, unexplained, and
