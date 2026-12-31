@@ -37,8 +37,8 @@
 //! quote bar) at the start of every physical line: the *first* prefix on
 //! the first line of the block, the *next* prefix on all others,
 //! including the first line after a `break`. Prefix text is a run of its
-//! own class, is counted in the width, and is one unit whose source is
-//! `None`: its cells map to no source offset. Tabs are expanded by column
+//! own class and is counted in the width. All the prefixes of a line are
+//! one unit whose source is `None`: their cells map to no source offset. Tabs are expanded by column
 //! from the start of the text, after the prefix.
 //!
 //! What the containers put before a line, the builder's *context*, leaves the
@@ -930,12 +930,9 @@ impl<'a> Builder<'a> {
     ) -> usize {
         debug_assert!(self.open.is_none(), "a line is open");
         let prefix = self.context_prefixes(true);
-        let (mut all_runs, mut all_units, offset) = self.prefix_parts(&prefix);
+        let (mut all_runs, offset) = self.prefix_parts(&prefix);
         all_runs.append(&mut runs);
-        all_units.extend(units.into_iter().map(|u| Unit {
-            col: u.col + offset,
-            ..u
-        }));
+        let all_units = behind(offset, units);
         self.lines.push(Line {
             runs: all_runs,
             source: self.range(start, end.max(start)),
@@ -996,10 +993,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The runs and units of `prefix`, and its width.
-    fn prefix_parts(&self, prefix: &[Prefix]) -> (Vec<Run>, Vec<Unit>, usize) {
-        let mut runs = Vec::new();
-        let mut units = Vec::new();
+    /// The runs of `prefix`, and its width.
+    fn prefix_parts(&self, prefix: &[Prefix]) -> (Vec<Run>, usize) {
+        let mut runs = Vec::with_capacity(prefix.len());
         let mut col = 0;
         for p in prefix {
             let text = sanitise(&p.text).into_owned();
@@ -1013,10 +1009,9 @@ impl<'a> Builder<'a> {
                 link: None,
                 style: None,
             });
-            units.push(Unit::single(col, width, None));
             col += width;
         }
-        (runs, units, col)
+        (runs, col)
     }
 
     fn prefix_width(&self, prefix: &[Prefix]) -> usize {
@@ -1029,7 +1024,8 @@ impl<'a> Builder<'a> {
     /// Add one physical line: `prefix`, then `items`, whose source runs
     /// from `start` to `end`.
     fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
-        let (mut runs, mut units, mut col) = self.prefix_parts(prefix);
+        let (mut runs, mut col) = self.prefix_parts(prefix);
+        let mut units = behind(col, Vec::new());
         // The class, link and style of the last text run, by id.
         let mut last = None;
         let mut inline = Vec::new();
@@ -1107,6 +1103,22 @@ impl<'a> Builder<'a> {
         self.last_pos.set(Some((o, pos.line, pos.col)));
         pos
     }
+}
+
+/// The units of a row: one for the `cells` cells of all that is drawn before
+/// its text, if there are any, then `units`, whose columns are counted from
+/// the end of it.
+fn behind(cells: usize, units: Vec<Unit>) -> Vec<Unit> {
+    if cells == 0 {
+        return units;
+    }
+    let mut all = Vec::with_capacity(1 + units.len());
+    all.push(Unit::single(0, cells, None));
+    all.extend(units.into_iter().map(|unit| Unit {
+        col: unit.col + cells,
+        ..unit
+    }));
+    all
 }
 
 /// `cells` cells of `glyph`, as many glyphs as fit when it is wider than
