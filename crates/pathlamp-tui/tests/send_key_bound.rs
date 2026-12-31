@@ -100,6 +100,8 @@ fn a_key_that_also_begins_a_sequence_types_nothing_into_the_list() {
             for refused in [false, true] {
                 let mut v = s.viewer();
                 bind(&mut v, "document", "S x", "sel.clear");
+                // Without a key of its own `S` would only wait for the x.
+                bind(&mut v, "document", "S", "view.send");
                 if refused {
                     v.pair(&s, "zellij", "terminal_4");
                     let mut left = panes();
