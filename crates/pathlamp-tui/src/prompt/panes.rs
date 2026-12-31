@@ -4,9 +4,11 @@
 //! Opening makes the text of the send ([`PaneSend::prepare`]) and starts
 //! the job that lists the panes; the prompt is there at once and the rows
 //! come in under what is typed. Each word typed has to match in one field
-//! of a pane, its command, its directory or its id, as `text.fuzzy`
-//! matches. The title is shown and never matched: any program in a pane
-//! can set it.
+//! of a pane, as `text.fuzzy` matches: all that the row shows, its id,
+//! `(paired)`, its command, its directory and its title. Any program in a
+//! pane can set the title, so the rows that match by their command come
+//! first, then those that match by the id, `(paired)` or the directory,
+//! and those that match by the title alone last.
 //!
 //! `prompt.accept` starts the job that sends to the pane of the row
 //! ([`PaneSend::send_to`]), and the prompt stays until it has ended
@@ -36,7 +38,7 @@ use serde_json::{Value, json};
 use super::finder::Candidate;
 use super::{Accepted, PromptKind, PromptState, begin, leave, mirror, refused};
 use crate::repeats::{Repeats, drop_held};
-use crate::status::{ellipsis, text_width, truncate_left, truncate_right};
+use crate::status::{clean, ellipsis, text_width, truncate_left, truncate_right};
 use crate::view::{ViewState, view_state};
 
 /// The most columns of a command and of a directory in a row, so that a
@@ -130,33 +132,58 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Finished(events))
 }
 
-/// The fields of a pane that are matched, in the order they are shown.
-const FIELDS: usize = 3;
+/// The fields of a pane, all of them shown and matched, in the order they
+/// are shown.
+const FIELDS: usize = 5;
 
-fn fields(pane: &PaneRow) -> [&str; FIELDS] {
-    [&pane.id, &pane.command, &pane.directory]
+/// The fields of `pane` as the list draws them, whole.
+fn fields(pane: &PaneRow) -> [String; FIELDS] {
+    let paired = if pane.paired { "(paired)" } else { "" };
+    [
+        &pane.id,
+        paired,
+        &pane.command,
+        &pane.directory,
+        &pane.title,
+    ]
+    .map(clean)
 }
 
-/// A pane that matched: its index, and the characters that matched of
-/// each of its [`fields`].
+/// How much a match of the field at `field` of [`fields`] says for its
+/// pane, the lowest the most: the command is what runs there, and the
+/// title whatever a program there has set.
+fn rank(field: usize) -> u8 {
+    match field {
+        2 => 0,
+        4 => 2,
+        _ => 1,
+    }
+}
+
+/// A pane that matched: its index, the best [`rank`] of the fields its
+/// words matched, and the characters that matched of each of its
+/// [`fields`].
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Hit {
     pane: usize,
+    rank: u8,
     score: i64,
     positions: [Vec<usize>; FIELDS],
 }
 
-/// The `panes` that every word of `line` matches in one field, best
-/// first, ties in the order of `panes`. `dispatch` runs a command.
+/// The `panes` that every word of `line` matches in one field: by the best
+/// rank of what matched, then best first, ties in the order of `panes`.
+/// `dispatch` runs a command.
 fn hits(
     panes: &[PaneRow],
     line: &str,
     mut dispatch: impl FnMut(&str, Value) -> Result<Value, Error>,
 ) -> Result<Vec<Hit>, Error> {
-    let candidates: Vec<&str> = panes.iter().flat_map(fields).collect();
+    let candidates: Vec<String> = panes.iter().flat_map(fields).collect();
     let mut hits: Vec<Hit> = (0..panes.len())
         .map(|pane| Hit {
             pane,
+            rank: u8::MAX,
             ..Hit::default()
         })
         .collect();
@@ -166,18 +193,22 @@ fn hits(
             json!({ "pattern": word, "candidates": candidates }),
         )?;
         let found = found["matches"].as_array().cloned().unwrap_or_default();
-        // Best first: the first of a pane's fields is its best.
+        // Best first: the first of a rank's fields is its best.
         let mut best: Vec<Option<(usize, &Value)>> = vec![None; panes.len()];
         for m in &found {
             let at = m["index"].as_u64().and_then(|at| usize::try_from(at).ok());
             if let Some((at, slot)) = at.and_then(|at| Some((at, best.get_mut(at / FIELDS)?))) {
-                slot.get_or_insert((at % FIELDS, m));
+                let field = at % FIELDS;
+                if slot.is_none_or(|(kept, _)| rank(field) < rank(kept)) {
+                    *slot = Some((field, m));
+                }
             }
         }
         hits.retain_mut(|hit| {
             let Some((field, m)) = best[hit.pane] else {
                 return false;
             };
+            hit.rank = hit.rank.min(rank(field));
             hit.score += m["score"].as_i64().unwrap_or(0);
             let positions = m["positions"].as_array().into_iter().flatten();
             hit.positions[field]
@@ -185,23 +216,24 @@ fn hits(
             true
         });
     }
-    hits.sort_by_key(|hit| std::cmp::Reverse(hit.score));
+    hits.sort_by_key(|hit| (hit.rank, std::cmp::Reverse(hit.score)));
     Ok(hits)
 }
 
-/// The mark beside the id of the pane the sends go to.
-fn mark(pane: &PaneRow) -> &'static str {
-    if pane.paired { " (paired)" } else { "" }
-}
-
-/// The command and the directory of `pane` as its row shows them, a long
+/// The command and the directory of `fields` as a row shows them, a long
 /// command cut at its end and a long directory at its beginning.
-fn cut(pane: &PaneRow, glyphs: Glyphs) -> [String; 2] {
+fn cut(fields: &[String; FIELDS], glyphs: Glyphs) -> [String; 2] {
     let dots = ellipsis(glyphs);
     [
-        truncate_right(&pane.command, COMMAND_LIMIT, dots),
-        truncate_left(&pane.directory, DIRECTORY_LIMIT, dots),
+        truncate_right(&fields[2], COMMAND_LIMIT, dots),
+        truncate_left(&fields[3], DIRECTORY_LIMIT, dots),
     ]
+}
+
+/// What the column of the id takes: the id, and `(paired)` after it.
+fn id_cells(fields: &[String; FIELDS]) -> usize {
+    let mark = &fields[1];
+    cells(&fields[0]) + if mark.is_empty() { 0 } else { 1 + cells(mark) }
 }
 
 /// The columns `text` takes in the list, which draws one character after
@@ -222,12 +254,9 @@ impl Widths {
     fn of(panes: &[PaneRow], glyphs: Glyphs) -> Widths {
         let mut widths = [0, 1, 2].map(|column| cells(HEADINGS[column]));
         for pane in panes {
-            let [command, directory] = cut(pane, glyphs);
-            let taken = [
-                cells(&pane.id) + cells(mark(pane)),
-                cells(&command),
-                cells(&directory),
-            ];
+            let fields = fields(pane);
+            let [command, directory] = cut(&fields, glyphs);
+            let taken = [id_cells(&fields), cells(&command), cells(&directory)];
             for (width, taken) in widths.iter_mut().zip(taken) {
                 *width = (*width).max(taken);
             }
@@ -280,19 +309,23 @@ fn row(
             }
         }));
     };
-    let [command, directory] = cut(pane, glyphs);
-    let mark = mark(pane);
-    add(&pane.id, &pane.id, false, &positions[0]);
-    add(mark, mark, false, &[]);
-    let gap = widths.after(0, cells(&pane.id) + cells(mark));
+    let fields = fields(pane);
+    let [command, directory] = cut(&fields, glyphs);
+    let [id, mark, whole_command, whole_directory, title] = &fields;
+    add(id, id, false, &positions[0]);
+    if !mark.is_empty() {
+        add(" ", " ", false, &[]);
+        add(mark, mark, false, &positions[1]);
+    }
+    let gap = widths.after(0, id_cells(&fields));
     add(&gap, &gap, false, &[]);
-    add(&pane.command, &command, false, &positions[1]);
+    add(whole_command, &command, false, &positions[2]);
     let gap = widths.after(1, cells(&command));
     add(&gap, &gap, false, &[]);
-    add(&pane.directory, &directory, true, &positions[2]);
+    add(whole_directory, &directory, true, &positions[3]);
     let gap = widths.after(2, cells(&directory));
     add(&gap, &gap, false, &[]);
-    add(&pane.title, &pane.title, false, &[]);
+    add(title, title, false, &positions[4]);
     // Blanks at the end would have a row cut that shows all it has.
     row.text.truncate(row.text.trim_end().len());
     row
@@ -598,11 +631,15 @@ mod tests {
             paired: true,
             ..pane("terminal_2", "claude", "/srv/a")
         }];
-        let hit = &matched(&panes, "cl _2")[0];
+        let hit = &matched(&panes, "cl _2 pair titl")[0];
         let widths = Widths::of(&panes, Glyphs::Unicode);
         let row = row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
         assert_eq!(row.text, "terminal_2 (paired)  claude   /srv/a     title");
-        assert_eq!(row.positions, [8, 9, 21, 22]);
+        assert_eq!(
+            row.positions,
+            // The id, `(paired)`, the command and the title.
+            [8, 9, 12, 13, 14, 15, 21, 22, 41, 42, 43, 44]
+        );
     }
 
     #[test]

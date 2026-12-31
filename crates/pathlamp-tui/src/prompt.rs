@@ -513,8 +513,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              keeps that text until the prompt closes, and lists the panes \
              of the multiplexer the viewer runs in as `user.send_panes` \
              does, in a job, without a document. What is typed is matched \
-             against the command, the directory and the id, each word \
-             within one of them, never against the title. `prompt.accept` \
+             against all that a row shows, its id, `(paired)`, command, \
+             directory and title, each word within one of them; the rows \
+             that match by the command come first, those that match by \
+             the title alone last. `prompt.accept` \
              pairs with the selected pane as `user.send_pane` does and \
              pastes the text there. Refused, with nothing opened: 1002 \
              `sel.none`, `sel.no_document` and `send.empty`; 1003 \

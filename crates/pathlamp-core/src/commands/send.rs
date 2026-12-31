@@ -734,7 +734,7 @@ pub(super) fn register_panes(registry: &mut Registry) -> Result<(), RegisterErro
              `tab` and `paired`; with `open=false` no document is opened and the result is \
              `panes` alone. Everything the tool reports is untrusted text: it is made safe \
              as `doc.text` makes text, and the title, which any program in the pane can set, \
-             is cut to 60 characters and never matched on. `tool` defaults to the multiplexer \
+             is cut to 60 characters. `tool` defaults to the multiplexer \
              the viewer runs in (`ZELLIJ` set, zellij; else `TMUX` set, tmux). Error 1001 \
              `send.no_pane_list` (a tool that cannot list, kitty and wezterm, or no tool and \
              none detected, or both `ZELLIJ` and `TMUX` set; data: `tools`, the tools that can \

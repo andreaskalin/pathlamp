@@ -2658,12 +2658,16 @@ Inside zellij or tmux, with something selected, `S` with no pane paired
 lists the panes over the document, in the order of `user.send_panes`: the
 agents first. `:prompt.open kind=panes` does so at any time, to pick
 another pane. Each row has the id, `(paired)` for the pane the sends go to
-now, the command, the directory and the title.
+now, the command, the directory and the title, in columns that a heading
+names: `pane`, `command`, `directory`, `title`. A command is cut at 24
+columns and a directory at 32.
 
 * Type to narrow the list: `cl` leaves `claude`. Each word you type is
-  looked for in the command, the directory and the id, never in the title,
-  which any program in a pane can set. `up` and `down` (or `ctrl-p` and
-  `ctrl-n`) move.
+  looked for in all that a row shows, the title and `paired` too, also in
+  what is cut off. Any program in a pane can set its title, so the rows that
+  match by their command come first, then those that match by the id,
+  `paired` or the directory, and those that match by their title alone
+  last. `up` and `down` (or `ctrl-p` and `ctrl-n`) move.
 * `enter` pairs with the pane, as `user.send_pane` does, and sends the
   selection there. Later sends (`S`, `user.send`) go to that pane without the
   list. Nothing is sent before you pick, also when there is one pane only.

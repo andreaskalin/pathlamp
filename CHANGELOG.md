@@ -19,7 +19,8 @@ What a user notices in each version of pathlamp, newest first.
   text and need no more than any terminal). To see the source as before, set `view.draw = false`; `view.images = false`
   turns off the images alone. 0.2.2 knows neither setting and says so if you go back to it.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`; see
-  `docs/configuration.md`). A key of your own on `S` stays yours.
+  `docs/configuration.md`). A key of your own on `S` stays yours. With no pane paired it lists the panes, with a
+  heading over the columns, and what you type is looked for in all that a row shows.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
   links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.
