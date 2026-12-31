@@ -77,8 +77,19 @@ read (no permission, an I/O error) is not written over: the
 visited files and the search history, which are written by the way, the
 status line or standard error says it. A write that fails (a full disk,
 say) is told of in the same place, once for each file and reason; the
-command succeeds and the session keeps what it could not write. Reading
-alone changes nothing.
+command succeeds and the session keeps what it could not write, and
+adds it at the next write that succeeds. Reading alone changes nothing.
+
+Several sessions in one project share these lists. A command reads the
+file anew, and a write adds only what its own session has done: a
+bookmark set or deleted, a visit, a search. A session therefore shows
+what another did at its next command; of one bookmark name set in two
+sessions the last stands. While a session writes, it holds a lock on
+`bookmarks.lock`, `visited.lock` or `search-history.lock` in the state
+directory. Another waits 50 ms for it at most and then writes without
+it, as it does at once where the file system refuses locks (some network
+home directories): two writes at the same moment may then lose one. The
+lock files are empty and stay.
 
 ## Key bindings
 
