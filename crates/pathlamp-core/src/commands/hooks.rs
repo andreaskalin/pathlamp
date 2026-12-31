@@ -41,13 +41,13 @@ use std::time::Instant;
 use pathlamp_command::{Context, Error, Event, RegisterError, Registry};
 use pathlamp_ext::Declaration;
 use pathlamp_ext::hooks::{Causes, Guard, RateLimit, job_command, may_run, parse};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::open::{Edition, Open};
 use super::user::{declared_by, run_declaration};
 use super::user_context::Opened;
 use crate::config_files::ConfigLoad;
-use crate::jobs::{FollowUp, Jobs, id};
+use crate::jobs::{Jobs, Next, Step, id};
 
 /// The hooks in effect, and what running them keeps.
 pub(crate) struct Hooks {
@@ -314,15 +314,22 @@ fn report_missing(registry: &mut Registry, event: &str, error: &Error) {
     );
 }
 
-/// `follow`, with what it causes attributed to `chain`.
-fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
-    Box::new(move |registry: &mut Registry, result: Value| {
+/// `follow`, with what it causes attributed to `chain`, in each of its
+/// steps and not between them.
+fn attributed<A: 'static>(follow: Next<A>, chain: Causes) -> Next<A> {
+    Box::new(move |registry: &mut Registry, given: A| {
         let outer = rest(registry);
-        act(registry, Some(chain));
-        let result = follow(registry, result);
+        act(registry, Some(chain.clone()));
+        let step = follow(registry, given);
         rest(registry);
         act(registry, outer);
-        result
+        match step {
+            Step::Waits { on, next } => Step::Waits {
+                on,
+                next: attributed(next, chain),
+            },
+            ended => ended,
+        }
     })
 }
 

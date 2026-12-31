@@ -29,7 +29,7 @@ use super::fs::home_dir;
 use super::user_context::Opened;
 use super::{Register, editor, open_with, refresh_discovery, send, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::{FollowUp, Handle, Jobs, Worker, number};
+use crate::jobs::{Handle, Jobs, StepFollowUp, Worker, number};
 
 /// How long a worker waits for its program before it looks at the
 /// cancellation flag and the clock again.
@@ -260,7 +260,7 @@ pub(super) fn run_declaration(
     declaration: &Declaration,
     command: &str,
     opened: Option<Opened>,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
     let declared = Run {
         opened,
@@ -345,7 +345,7 @@ impl Run {
 
     /// How the program's output is handled, as for a declaration with
     /// this run's mode and `stdout`.
-    fn output(&self) -> (user_output::Interpreter, Option<FollowUp>) {
+    fn output(&self) -> (user_output::Interpreter, Option<StepFollowUp>) {
         user_output::prepare(&Declaration {
             name: String::new(),
             run: String::new(),
@@ -383,7 +383,7 @@ fn run(
     registry: &mut Registry,
     run: &Run,
     command: &str,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
     match run.mode {
         Mode::Async | Mode::Filter => start(registry, run, command, wrap),
@@ -588,7 +588,7 @@ fn start(
     registry: &mut Registry,
     run: &Run,
     command: &str,
-    wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
+    wrap: impl FnOnce(u64, StepFollowUp) -> StepFollowUp,
 ) -> Result<Handle, Error> {
     let name = command.to_owned();
     let (resolved, args) = program(run, &name)?;
@@ -626,7 +626,7 @@ fn start(
         }),
     );
     if let (Some(follow), Some(number)) = (follow, number(&handle.job)) {
-        jobs.after(number, wrap(number, follow));
+        jobs.after_steps(number, wrap(number, follow));
     }
     Ok(handle)
 }
