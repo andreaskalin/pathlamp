@@ -170,6 +170,18 @@ a sequence with it, as in the less profile's document: there it runs at
 once when pressed and still begins the sequences, yours among them, and a
 key after it that goes on with none of them does what it does by itself.
 
+A key that got its binding after version 0.2.2 takes nothing from a
+sequence of your own that begins with it. These are `S` (send the
+selection) in all three profiles, and `v`, `tab` and `shift-tab` in the
+less profile, each in `document`. With `"S a"` under `[keys.document]`
+and no `"S"` of your own, the shipped `S` gives way: it waits for the `a`
+however long it takes, and `S` alone does nothing. To have both, bind the
+key too: with `"S" = "view.send"` beside `"S a"`, `S` runs after the key
+timeout if nothing follows. `keys.lint` lists each shipped key that gives
+way, as information, and `keys.effective` no longer lists it. Every other
+shipped key stays: with `"g s"` in the less profile, `g` alone is still
+the first line, after the key timeout.
+
 `pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
 map as a cheat sheet, a table per context. The bindings are read when the

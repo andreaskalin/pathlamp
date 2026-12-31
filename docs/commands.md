@@ -705,7 +705,7 @@ Result: object {dispatched}
 
 Layer: primitive · Stability: unstable
 
-Checks the shipped profiles, each layered on `base`, against the key rules: every command has a path without Ctrl or Alt, the movements one off the navigation cluster, no forbidden chord as a sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, and every bound command string has a label in the label table (no unused label, no unknown group). Returns the informational list of chords zellij and tmux take; fails with kind `keys.lint_failed` and the report in `data` when there are errors.
+Checks the shipped profiles, each layered on `base`, against the key rules: every command has a path without Ctrl or Alt, the movements one off the navigation cluster, no forbidden chord as a sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, every key of a `give_way` list bound where it is listed, and every bound command string has a label in the label table (no unused label but those the table keeps for a reader's own keys, no unknown group). Returns a list for information: the chords zellij and tmux take, and each shipped key that gives way to a sequence of the `user` layer that begins with it, among others; fails with kind `keys.lint_failed` and the report in `data` when there are errors.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
