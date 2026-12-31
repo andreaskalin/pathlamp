@@ -436,6 +436,13 @@ by characters (`v`, or a drag with the mouse) is taken as it is marked,
 and so are the rows of [a formatted file](#formatted-json-and-xml),
 since the file may be one long line.
 
+You can go to another pane and come back with the mouse without losing the
+selection: a click that only brings you back to the viewer does nothing else.
+The next click ends the selection. Inside tmux, and in a terminal that does
+not tell the viewer when its pane has the focus, a click never ends it; there
+`esc` does. More about the mouse is in
+[Mouse](configuration.md#mouse).
+
 A diagram that is shown as a drawing is selected as a whole. As soon as the
 selection touches it, by keys or with the mouse, it is highlighted with its
 frame, and what is copied is the text it was drawn from, the lines with the

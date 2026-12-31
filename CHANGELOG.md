@@ -4,6 +4,26 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.3.0 (not released)
 
+* **Your settings, bookmarks, visited files and search history from 0.2.2 are read as they are.** No setting and no
+  command is renamed or gone. The symbol index is made anew: until `sym.index` has run again,
+  `pathlamp run sym.search` answers from nothing, with `complete: false`. The viewer indexes by itself when you ask for a
+  definition. What follows is what works differently with the same files.
+* **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
+  parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
+  the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and
+  replaced it, and said nothing of a write that failed.
+* **The diagrams, formulas and images of a markdown file are drawn**, where the terminal can show them (diagrams are
+  text and need no more than any terminal). To see the source as before, set `view.draw = false`; `view.images = false`
+  turns off the images alone. 0.2.2 knows neither setting and says so if you go back to it.
+* **`S` sends what is selected to another pane**, in all three key profiles (`view.send`; see
+  `docs/configuration.md`). A key of your own on `S` stays yours.
+* **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
+  links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
+  `"enter" = "view.scroll unit=line"` under `[keys.link]`.
+* **A list of search results is wrapped also with `view.wrap = false`** (`-S`). `W` cuts it to one row for each result.
+* **A send template gets `{selection}` without its last line end where the template goes on with one**, so that whole
+  lines are followed by one blank line and not two. A template of your own that relied on the second blank line needs
+  one more `\n` after `{selection}`.
 * **Lines selected with `V` are sent and copied whole.** In a narrow window `V` marks one row of a long line, and `S` or
   `y` took only that row, cut in the middle of a word. Now they take every line of the file that a marked row shows a
   part of, from its start to its end. In the record view they take each value marked whole. A triple click counts as
@@ -11,6 +31,12 @@ What a user notices in each version of pathlamp, newest first.
   itself (`sel.set` takes a `mode` for a script to do the same). A selection by characters,
   a double click or a drag is taken as marked, and so are the rows of a formatted JSON or XML file. A script finds the
   lines at `taken` in what `sel.get` answers; a declared command with `stdin = "selection"` gets them too.
+* **A click that only brings you back to the viewer leaves your selection as it is.** When you marked lines, went to
+  another pane and came back with a click, the selection could reach to where you had clicked, and the next `S` sent
+  something else than you had marked. Now such a click does nothing else than bring you back, also when nothing is
+  selected. The click after it ends the selection, also one made with `v` or `V`, which it used to extend; the
+  cursor then goes where you clicked. Inside tmux, and in a terminal that does not tell which pane has the focus, a
+  click leaves the selection as it is; `esc` ends it.
 * **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
   Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
   `left` goes back to the list. The entries of a list filtered twice now open the file too.

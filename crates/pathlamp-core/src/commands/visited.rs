@@ -15,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use pathlamp_command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_fs::Kept;
 use pathlamp_nav::{Visit, Visited};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,15 @@ const KIND: &str = "visited";
 /// project key.
 #[derive(Default)]
 pub(crate) struct Lists {
-    lists: HashMap<String, Visited>,
+    lists: HashMap<String, Held>,
+}
+
+/// The visited list of one project.
+#[derive(Default)]
+struct Held {
+    visited: Visited,
+    /// What the state directory held is in it.
+    loaded: bool,
 }
 
 /// One entry as kept in the state file.
@@ -51,16 +60,29 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// The list of project `key`, with what the state directory holds once
+/// that can be read and parsed, behind what the session has visited.
 fn list<'a>(lists: &'a mut Lists, dir: Option<&Path>, key: &str) -> &'a mut Visited {
-    lists.lists.entry(key.to_owned()).or_insert_with(|| {
-        let kept: Vec<Entry> = dir
-            .map(|dir| state::read(dir, KIND, key))
-            .unwrap_or_default();
-        Visited::from_entries(kept.into_iter().map(|entry| Visit {
-            path: entry.path,
-            at: entry.last_visited_at,
-        }))
-    })
+    let held = lists.lists.entry(key.to_owned()).or_default();
+    if !held.loaded
+        && let Some(dir) = dir
+    {
+        let kept: Option<Vec<Entry>> = match state::read(dir, KIND, key) {
+            Kept::Missing => Some(Vec::new()),
+            Kept::Read(kept) => Some(kept),
+            Kept::Damaged(_) | Kept::Unreadable(_) => None,
+        };
+        if let Some(kept) = kept {
+            let kept = kept.into_iter().map(|entry| Visit {
+                path: entry.path,
+                at: entry.last_visited_at,
+            });
+            let here = held.visited.entries().iter().cloned();
+            held.visited = Visited::from_entries(here.chain(kept));
+            held.loaded = true;
+        }
+    }
+    &mut held.visited
 }
 
 fn save(list: &Visited, dir: Option<&Path>, key: &str) {
@@ -68,7 +90,9 @@ fn save(list: &Visited, dir: Option<&Path>, key: &str) {
         return;
     };
     let kept: Vec<Entry> = entries(list);
-    let _ = state::write(dir, KIND, key, &kept);
+    if let Err(not_written) = state::write(dir, KIND, key, &kept) {
+        not_written.tell();
+    }
 }
 
 fn entries(list: &Visited) -> Vec<Entry> {

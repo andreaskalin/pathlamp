@@ -76,14 +76,19 @@
 //!   document: a pane's entry is clicked, not counted.
 //! * **A click while a selection is active** is `sel.clear`, wherever
 //!   it is, and nothing else: it copies nothing, follows no link and
-//!   moves no cursor.
+//!   moves no cursor. Whether it ends the selection at all is asked of
+//!   [`crate::ends`]: not inside tmux, nor before the terminal has told of
+//!   the focus. There it does nothing.
+//! * **A click that brings the focus back** to the viewer's pane does
+//!   nothing else, and is not the first of a multi-click. The loop tells of
+//!   its press ([`Mouse::Press`]); dragged on, it selects as any drag.
 //! * **In the cursor mode** (the column cursor is on,
 //!   [`crate::column`]) a click on a line of the document is
 //!   `view.cursor` with the line and the column of the character
 //!   clicked ([`cursor_target`]); a cell that shows none takes the
 //!   nearest one of its row, and a row that draws no text its line's
-//!   column 1. It follows no link, ends no selection and leaves the
-//!   mode: with an anchor the selection reaches the cursor. A double
+//!   column 1. It follows no link and leaves the mode on; a selection it
+//!   ends first. A double
 //!   or triple click selects as outside the mode, the cursor going to
 //!   the end of the range; a drag selects as it does, and at its
 //!   release anchors the selection at the press and puts the cursor
@@ -100,13 +105,14 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use pathlamp_core::runtime::{FrontEnd, Mouse, MouseButton};
-use pathlamp_core::{Ran, Session};
+use pathlamp_core::{Ran, SendEnv, Session};
 use pathlamp_layout::{Cell, Line, LineUnit};
 use pathlamp_term::mouse::Reporting;
 use serde_json::{Value, json};
 
 use crate::Client;
 use crate::client::LastClick;
+use crate::ends::{Did, Effect, effect};
 use crate::record::record_places;
 use crate::selection::{Mode, Source};
 use crate::view::{DocView, Position, ViewState, line_width};
@@ -621,7 +627,27 @@ fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
             button == MouseButton::Left
         }
         Mouse::Wheel { .. } => true,
+        // Told by what becomes of it.
+        Mouse::Press { .. } => false,
     }
+}
+
+/// The terminal told of the focus: a button held is not held any more, and
+/// no drag goes on.
+pub(crate) fn focus_told(client: &mut Client, session: &mut Session) {
+    client.tells_focus = true;
+    client.brings_focus = false;
+    client.row_drag = None;
+    view_of(session).area_mut().press = None;
+}
+
+/// Whether the terminal can be relied on to tell of the focus. Inside tmux
+/// nobody knows: whether it does is an option of its own.
+fn knows_focus(client: &Client, session: &mut Session) -> bool {
+    let in_tmux = session
+        .state_mut::<SendEnv>()
+        .is_some_and(|env| env.get("TMUX").is_some());
+    client.tells_focus && !in_tmux
 }
 
 /// Does what `gesture` stands for on `client`'s screen, by dispatching
@@ -631,7 +657,31 @@ fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
 pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse) -> Option<bool> {
     // Any gesture but a motion ends the drag.
     let press = view_of(session).area_mut().press.take();
+    let brings_focus = match gesture {
+        Mouse::Press { brings_focus, .. } => {
+            client.brings_focus = brings_focus;
+            return None;
+        }
+        Mouse::Click { .. } | Mouse::Drag { .. } => std::mem::take(&mut client.brings_focus),
+        Mouse::Motion { .. } | Mouse::Wheel { .. } => false,
+    };
     if !allowed(view_of(session), client.mouse(), gesture) {
+        return None;
+    }
+    let clicked = match gesture {
+        Mouse::Click { col, row, .. } => {
+            let dragged = press.is_some_and(|press| press.cell == (col, row));
+            let did = Did::Click {
+                brings_focus,
+                dragged,
+            };
+            let selected = view_of(session).area().selection.is_some();
+            effect(did, selected, knows_focus(client, session))
+        }
+        _ => Effect::Leaves,
+    };
+    if brings_focus && clicked == Effect::Nothing {
+        client.last_click = None;
         return None;
     }
     let mut run = Gesture {
@@ -655,13 +705,22 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
     };
     match gesture {
         Mouse::Click { col, row, .. } if count > 1 => multi_click(&mut run, (col, row), count),
-        Mouse::Click { .. }
-            if run.view().area().selection.is_some() && run.view().area().column.is_none() =>
-        {
-            run.run("sel.clear", json!({}));
+        Mouse::Click { col, row, .. } => {
+            if clicked == Effect::Ends {
+                run.run("sel.clear", json!({}));
+            }
+            let goes_on = match clicked {
+                Effect::Leaves => true,
+                // The cursor of the mode goes where the click was made.
+                Effect::Ends => run.view().area().column.is_some(),
+                Effect::Nothing => false,
+            };
+            if goes_on {
+                click(&mut run, col, row);
+            }
         }
-        Mouse::Click { col, row, .. } => click(&mut run, col, row),
         Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
+        Mouse::Press { .. } => {}
         Mouse::Motion { from, to, .. } => {
             let kept = press.filter(|press| press.kept && press.cell == from);
             let dragged = select(&mut run, from, to, kept, lines);

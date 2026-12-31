@@ -201,7 +201,7 @@ impl SendEnv {
     }
 
     /// The variable `name`, when it is set, UTF-8 and not empty.
-    fn get(&self, name: &str) -> Option<String> {
+    pub fn get(&self, name: &str) -> Option<String> {
         (self.0)(name)
             .and_then(|value| value.into_string().ok())
             .filter(|value| !value.is_empty())

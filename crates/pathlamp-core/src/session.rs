@@ -277,8 +277,9 @@ impl Session {
 
     /// The settings files of a project (`.editorconfig`, the ignore files,
     /// `tags`) that were left out since the last call because they are no
-    /// regular files or too large, each told once in a session. For a
-    /// client that shows them; none once there is a teller
+    /// regular files or too large, each told once in a session; so are the
+    /// files of the state directory that are kept aside or not written
+    /// over. For a client that shows them; none once there is a teller
     /// ([`Session::set_left_out_teller`]). Not a command.
     pub fn take_left_out(&mut self) -> Vec<LeftOut> {
         self.left_out().untold.take()
@@ -305,7 +306,9 @@ impl Session {
             return;
         };
         for file in files.untold.take() {
-            if files.named < MOST_LEFT_OUT_NAMED {
+            if file.of_state() {
+                teller(&file.to_string());
+            } else if files.named < MOST_LEFT_OUT_NAMED {
                 files.named += 1;
                 teller(&file.to_string());
             } else {

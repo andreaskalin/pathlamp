@@ -6,11 +6,9 @@
 //! reads no environment. This module does I/O: it reads and writes
 //! that file.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
-use pathlamp_platform::private;
+use pathlamp_fs::{Kept, NotWritten, read_kept, write_kept};
 use serde::{Deserialize, Serialize};
 
 /// One search as it was started.
@@ -59,34 +57,41 @@ pub fn file(dir: &Path, key: &str) -> PathBuf {
     dir.join("search-history").join(format!("{key}.json"))
 }
 
-/// The history of the project `key`, newest first; a missing or
-/// malformed file is an empty history, not an error.
-pub fn load(dir: &Path, key: &str) -> Vec<Entry> {
-    fs::read(file(dir, key))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// What is at the place of the history of the project `key`, newest
+/// first.
+pub fn load(dir: &Path, key: &str) -> Kept<Vec<Entry>> {
+    read_kept(&file(dir, key), parse)
 }
 
-/// Writes `entries` as the history of the project `key`, creating the
-/// directories private to the reader, in place of what was there: the file is whole or absent
-/// at every moment, since it is written beside itself, under a name of
-/// this write's own, and renamed.
-pub fn save(dir: &Path, key: &str, entries: &[Entry]) -> io::Result<()> {
+/// Writes `entries` as the history of the project `key`, in place of what
+/// was there, as [`write_kept`] does.
+pub fn save(dir: &Path, key: &str, entries: &[Entry]) -> Result<(), NotWritten> {
     let file = file(dir, key);
-    private::private_dir_all(dir)?;
-    if let Some(parent) = file.parent() {
-        private::private_dir_all(parent)?;
-    }
-    let bytes = serde_json::to_vec(entries).map_err(io::Error::other)?;
-    private::write_private_atomic(&file, &bytes)
+    let bytes = serde_json::to_vec(entries).map_err(|error| NotWritten::Failed {
+        file: file.clone(),
+        error: std::io::Error::other(error),
+    })?;
+    write_kept(dir, &file, &bytes, |there| parse(there).is_some())
+}
+
+fn parse(bytes: &[u8]) -> Option<Vec<Entry>> {
+    serde_json::from_slice(bytes).ok()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use proptest::prelude::*;
 
     use super::*;
+
+    fn loaded(dir: &Path, key: &str) -> Vec<Entry> {
+        match load(dir, key) {
+            Kept::Read(entries) => entries,
+            other => panic!("{other:?}"),
+        }
+    }
 
     fn entry(pattern: &str, at: u64) -> Entry {
         Entry {
@@ -175,7 +180,7 @@ mod tests {
         with_options.types = Some(vec!["rust".into()]);
         let entries = vec![with_options, entry("a", 1)];
         save(&dir, "key", &entries).unwrap();
-        assert_eq!(load(&dir, "key"), entries);
+        assert_eq!(loaded(&dir, "key"), entries);
         assert_eq!(file(&dir, "key"), dir.join("search-history/key.json"));
     }
 
@@ -183,17 +188,17 @@ mod tests {
     fn a_project_has_its_own_file() {
         let (_tmp, dir) = scratch("keys");
         save(&dir, "one", &[entry("a", 1)]).unwrap();
-        assert!(load(&dir, "two").is_empty());
+        assert!(matches!(load(&dir, "two"), Kept::Missing));
     }
 
     #[test]
-    fn a_missing_or_malformed_file_is_an_empty_list() {
+    fn a_missing_file_and_a_malformed_one_are_told_apart() {
         let (_tmp, dir) = scratch("broken");
-        assert!(load(&dir, "key").is_empty());
+        assert!(matches!(load(&dir, "key"), Kept::Missing));
         fs::create_dir_all(dir.join("search-history")).unwrap();
         for text in ["", "not json", "{\"pattern\": 1}", "[{\"pattern\": 1}]"] {
             fs::write(file(&dir, "key"), text).unwrap();
-            assert!(load(&dir, "key").is_empty(), "{text:?}");
+            assert!(matches!(load(&dir, "key"), Kept::Damaged(_)), "{text:?}");
         }
     }
 

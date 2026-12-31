@@ -709,6 +709,7 @@ fn a_click_while_a_selection_is_active_clears_it_and_does_nothing_else() {
     assert_eq!(current(&mut free), "other.md");
 
     let mut view = viewer(&path);
+    focus_lost(&mut view);
     // A selection outside the cursor mode, as a drag makes it:
     // `sel.start` would enter the mode (P48).
     let range = json!({"start": {"offset": 0}, "end": {"offset": 3}});

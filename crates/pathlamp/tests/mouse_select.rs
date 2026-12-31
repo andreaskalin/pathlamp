@@ -196,6 +196,8 @@ fn a_click_on_one_cell_clears_a_selection_and_copies_nothing() {
     );
     assert_eq!(scratch.selected("s3").as_deref(), Some("alpha"));
 
+    // The terminal has told of the focus: else the click leaves it.
+    send(&harness, "\x1b[O");
     send(&harness, "\x1b[<0;3;3M\x1b[<0;3;3m");
 
     scratch.until(|| scratch.selected("s3").is_none(), "the click clears it");

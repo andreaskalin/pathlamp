@@ -94,6 +94,10 @@ pub fn mouse(event: MouseEvent) -> Mouse {
         Button::Right => MouseButton::Right,
     };
     match event {
+        MouseEvent::Press { .. } => Mouse::Press {
+            at: None,
+            brings_focus: false,
+        },
         MouseEvent::Click {
             button: pressed,
             at,
@@ -133,7 +137,7 @@ fn loop_event(input: Input) -> Option<Event> {
     match input {
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
-        Input::PasteCut(_) => None,
+        Input::PasteCut(_) | Input::FocusIn | Input::FocusOut => None,
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),
             params: json!({}),

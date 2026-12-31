@@ -37,6 +37,7 @@ fn a_motion_that_leaves_the_selection_as_it_is_draws_nothing() {
 #[test]
 fn a_click_with_a_selection_clears_it_wherever_it_is_and_the_next_click_navigates_again() {
     let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
+    focus_lost(&mut view);
     for at in [(5, 1), (5, 12), (5, 9)] {
         set(&mut view, 0, 5);
         click(&mut view, at.0, at.1);

@@ -1,0 +1,7 @@
+[[definition]]
+scope = "entity.name.function"
+kind = "function"
+after = ["function", "func"]
+
+[ignore]
+names = ["if", "print"]

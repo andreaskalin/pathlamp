@@ -36,6 +36,10 @@ const PUSH: &str = "\x1b[22;2t";
 const POP: &str = "\x1b[23;2t";
 const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
+/// Focus reports (mode 1004), asked for after the mouse modes and given
+/// back before them.
+const FOCUS_ON: &str = "\x1b[?1004h";
+const FOCUS_OFF: &str = "\x1b[?1004l";
 const PASTE_ON: &str = "\x1b[?2004h";
 const TITLE: &str = "\x1b]2;review\x1b\\";
 const CLEAR: &str = "\x1b[2J";
@@ -110,16 +114,18 @@ fn sessions() -> [Session; 2] {
     [
         Session {
             steps: "mouse title-allow title=review enter hold leave",
-            taken: format!("{ENTER}\x1b[?25l{PASTE_ON}{MOUSE_ON}{PUSH}{TITLE}"),
-            given_back: format!("{MOUSE_OFF}{POP}\x1b[?2004l\x1b[0m{LEAVE}\x1b[?25h"),
+            taken: format!("{ENTER}\x1b[?25l{PASTE_ON}{MOUSE_ON}{FOCUS_ON}{PUSH}{TITLE}"),
+            given_back: format!("{FOCUS_OFF}{MOUSE_OFF}{POP}\x1b[?2004l\x1b[0m{LEAVE}\x1b[?25h"),
         },
         Session {
             steps: "in-place mouse title-allow title=review enter hold leave",
             taken: format!(
-                "{}\x1b[1;1H\x1b[?25l{PASTE_ON}{MOUSE_ON}{PUSH}{TITLE}",
+                "{}\x1b[1;1H\x1b[?25l{PASTE_ON}{MOUSE_ON}{FOCUS_ON}{PUSH}{TITLE}",
                 "\r\n".repeat(24)
             ),
-            given_back: format!("{MOUSE_OFF}{POP}\x1b[?2004l\x1b[0m\x1b[24;1H\x1b[2K\x1b[?25h"),
+            given_back: format!(
+                "{FOCUS_OFF}{MOUSE_OFF}{POP}\x1b[?2004l\x1b[0m\x1b[24;1H\x1b[2K\x1b[?25h"
+            ),
         },
     ]
 }

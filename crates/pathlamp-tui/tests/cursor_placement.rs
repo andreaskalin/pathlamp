@@ -1,7 +1,7 @@
 //! Where the cursor mode starts: on the first search mark of the cursor
 //! line when a search is active, and where the reader clicks; and what
 //! the mouse does while the mode is on. A click places the column
-//! cursor and follows nothing; with a selection anchored it extends it;
+//! cursor and follows nothing; with a selection anchored it ends it;
 //! a double or a triple click and a drag select as they do outside the
 //! mode, and the selection is then the mode's, its free end the
 //! cursor's. A click outside the mode is `mouse_nav.rs`'s.
@@ -177,19 +177,19 @@ fn a_click_on_a_link_in_the_mode_follows_nothing() {
 }
 
 #[test]
-fn a_click_with_an_anchor_extends_the_selection_to_the_clicked_unit_and_y_copies_it() {
+fn a_click_with_an_anchor_ends_the_selection() {
     let (mut view, _tmp) = words();
+    focus_lost(&mut view);
     place(&mut view, 1, 7);
     ok(&mut view, "sel.start", json!({ "mode": "char" }));
     let at = cell_of(&mut view, "gamma_1", 4);
 
     click(&mut view, at.0, at.1);
 
-    assert_eq!(selected(&mut view).as_deref(), Some("beta, gamma"));
-    assert!(is_on(&mut view));
-    key(&mut view, "y");
-    assert_eq!(copied(), ["beta, gamma"]);
-    assert!(!is_on(&mut view), "copying leaves the mode");
+    assert_eq!(selected(&mut view), None);
+    assert_eq!(here(&mut view), (1, 17), "the cursor is where it was made");
+    assert!(is_on(&mut view), "the mode stays");
+    assert!(copied().is_empty());
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //!
 //! [`enter`] turns on raw mode, the alternate screen, a hidden cursor,
 //! bracketed paste and, when the session uses the mouse
-//! ([`crate::mouse`]), mouse reporting. [`leave`] undoes them in the
+//! ([`crate::mouse`]), mouse and focus reports. [`leave`] undoes them in the
 //! exact reverse order, ending with raw mode off and the cursor shown.
 //!
 //! [`configure`] decides, before [`enter`], whether the alternate screen
@@ -523,7 +523,7 @@ fn take_modes(state: &mut State) -> io::Result<()> {
     if screen.bracketed_paste {
         queue!(out, EnableBracketedPaste)?;
     }
-    if let Some(on) = mouse::transition(false, state.mouse) {
+    if let Some(on) = mouse::switch(false, state.mouse) {
         out.write_all(on.as_bytes())?;
     }
     out.flush()?;
@@ -556,7 +556,7 @@ fn undo_to_take_again(state: &mut State) -> io::Result<()> {
     let Some(modes) = taken().modes.clone() else {
         return Ok(());
     };
-    if let Some(off) = mouse::transition(state.mouse, false) {
+    if let Some(off) = mouse::switch(state.mouse, false) {
         out.write_all(off.as_bytes())?;
     }
     // Popped by whoever takes it, whatever happens meanwhile: past the
@@ -640,7 +640,7 @@ fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
         stdout.write_all(sequence.as_bytes())?;
         stdout.flush()
     };
-    let mouse = mouse::transition(mouse, false).map_or(Ok(()), write);
+    let mouse = mouse::switch(mouse, false).map_or(Ok(()), |off| write(&off));
     let popped = if take_title_push() {
         write(title::POP)
     } else {
@@ -801,6 +801,7 @@ fn undo_modes(out: &mut impl Write, modes: &Modes) -> io::Result<()> {
     queue!(sequences, EndSynchronizedUpdate)?;
     sequences.extend(pictures::delete_unseen(&modes.pictures));
     if modes.mouse {
+        sequences.extend_from_slice(mouse::FOCUS_OFF.as_bytes());
         sequences.extend_from_slice(mouse::OFF.as_bytes());
     }
     if take_title_push() {

@@ -1,5 +1,13 @@
 # Notes of release 5
 
+## For the release of 0.3
+
+`CHANGELOG.md` names a known fault that remains in 0.2.2: a table with one very wide cell takes gigabytes. The section for 0.3 says that it is mended,
+and after the release so do the notice GHSA-9rq2-mxqr-fxr7 and the notes of 0.2.2 on GitHub (an added line; what is there stays).
+`pathlamp-draw` is a new crate: Andreas publishes it by hand first (`docs/releasing.md`).
+
+The section for 0.3 in `CHANGELOG.md` lacks much that is new for a user (the record view, for one; seen 2026-12-31). Before the release it is gone through against the ticked stories since 0.2.2.
+
 ## For the changelog
 
 `CHANGELOG.md` may get a section for 0.2.0 too: a viewer on Windows; `E` opens the

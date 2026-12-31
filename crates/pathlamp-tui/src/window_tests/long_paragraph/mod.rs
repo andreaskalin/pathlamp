@@ -253,11 +253,13 @@ impl Long {
         self.run("doc.reload", json!({}));
     }
 
-    /// The workers draw, and nothing is under way in the end.
+    /// The workers draw, and nothing is under way in the end. A job of a
+    /// document that is not shown is waited for too: should it end later, the
+    /// document shown when it was begun may still have pictures to come.
     #[track_caller]
     fn finish(&mut self) {
         self.door.open();
-        while self.is_under_way() {
+        while self.is_under_way() || self.is_busy() {
             self.go_on();
         }
         self.turn();

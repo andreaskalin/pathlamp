@@ -86,6 +86,7 @@ proptest! {
     ) {
         let height = 16;
         let (mut view, _tmp) = selecting(&doc, "doc.md", width, height);
+        focus_lost(&mut view);
         copy_on_select(&mut view, true);
         if numbers {
             toggle(&mut view, "view.code_line_numbers");
