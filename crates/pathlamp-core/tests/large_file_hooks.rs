@@ -1,5 +1,6 @@
 //! Hooks and a large file that is parsed beside the loop: the hook on
-//! `doc.opened` starts when the document is parsed (release 5,
+//! `doc.opened` starts when the document is parsed, and the exchange of the
+//! text for the parsed document is no reload to a hook (release 5,
 //! programs-wait-for-a-large-file).
 #![cfg(unix)]
 
@@ -13,6 +14,7 @@ use large_file_programs_common::*;
 use serde_json::json;
 
 const OPENED: &str = "hook:doc.opened";
+const RELOADED: &str = "hook:doc.reloaded";
 
 /// A program that writes the file it is told of, a line each run, in
 /// `told`, and the bytes of its standard input in `given`.
@@ -147,4 +149,39 @@ fn the_large_file_that_a_hook_opens_does_not_run_it_again() {
     reader.turn_often();
     assert_whole(&reader.info(&path), "markdown", 2);
     assert_eq!(reader.states(OPENED).len(), 1);
+}
+
+#[test]
+fn the_exchange_runs_no_hook_on_reloads_and_a_reload_does() {
+    let (_programs, mut reader) = told_of("doc.reloaded");
+    let project = Project::new();
+    let path = project.file("big.md", &markdown());
+    reader.open(&path);
+    reader.events("");
+    reader.release();
+    reader.turn_often();
+    assert_eq!(reader.events("doc.reloaded").len(), 1, "the event is there");
+    assert_eq!(reader.states(RELOADED), [""; 0], "of the exchange");
+    reader.call("doc.reload", json!({}));
+    reader.settle(READ);
+    reader.turn_often();
+    assert_eq!(reader.states(RELOADED).len(), 1, "of the reload");
+}
+
+/// The exchange and the reload that was waiting for it are one turn.
+#[test]
+fn a_reload_asked_for_while_the_file_is_read_runs_the_hook_once() {
+    // The new text is large too, or parsed at once.
+    for text in [format!("# New\n\n{}", markdown()), "# New\n".to_owned()] {
+        let (_programs, mut reader) = told_of("doc.reloaded");
+        let project = Project::new();
+        let path = project.file("big.md", &markdown());
+        reader.open(&path);
+        project.file("big.md", &text);
+        reader.call("doc.reload", json!({}));
+        reader.release();
+        reader.turn_often();
+        assert_whole(&reader.info(&path), "markdown", 3);
+        assert_eq!(reader.states(RELOADED).len(), 1);
+    }
 }
