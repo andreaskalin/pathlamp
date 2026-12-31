@@ -1179,10 +1179,11 @@ pathlamp: /home/you/clone/.gitignore is left out in part: it has more than 2000 
 ### What an ignore file means
 
 A rule in a `.gitignore`, an `.ignore` or a `.git/info/exclude` means what
-it means to git, as `git help gitignore` has it. There is one syntax for
-all of them, also for an `.ignore`, which git does not read: `{a,b}` is the
-name of a file and no choice, for example. As in git, a rule is bytes: it
-holds in whatever encoding the file is, for the names in the same
+it means to git 2.52 and later, as `git help gitignore` has it; before, git
+took the stars of `x**/b` for a `**/` that stands alone. There is one syntax
+for all of them, also for an `.ignore`, which git does not read: `{a,b}` is
+the name of a file and no choice, for example. As in git, a rule is bytes:
+it holds in whatever encoding the file is, for the names in the same
 encoding, and a `?` or a class in brackets is for one byte, so that `é` in
 UTF-8 is `??`.
 
@@ -1195,6 +1196,10 @@ Which files are left out differs from git in this:
   there `Build/` leaves out `build` for git and not for pathlamp. The
   setting can come from any of git's configuration files, which a walk
   does not read.
+* **An accented letter in a name can be written in two ways** in UTF-8, as
+  one character or as a letter and its accent. On macOS git makes the names
+  that it reads there into the first form (`core.precomposeUnicode`);
+  pathlamp compares the bytes of the name as the system gives them.
 * **Your own ignore file for all repositories** (`core.excludesFile`,
   `~/.config/git/ignore`) is not read, for the same reason. Its rules hold in
   a project when you put them in its `.git/info/exclude`.
@@ -1202,6 +1207,8 @@ Which files are left out differs from git in this:
   too, whether they are of a repository or not, and so does a
   `.git/info/exclude` in any directory. In a linked worktree or a submodule,
   where `.git` is a file, there is no `.git/info/exclude` to read.
+* **A `.gitignore` that is a symbolic link** to a file is read. Git does not
+  follow it.
 * **An `.ignore` wins** over every `.gitignore`.
 * **The limits above**: git has none of them.
 
