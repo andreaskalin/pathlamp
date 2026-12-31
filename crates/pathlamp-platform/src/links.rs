@@ -42,7 +42,7 @@ pub enum Leads {
     Nowhere,
     /// To this computer, or to the server that the base is on.
     Here,
-    /// Not there, or nobody can tell: it is not to be looked at unless the
+    /// Elsewhere, or nobody can tell: it is not to be looked at unless the
     /// reader asks for it.
     Away(Why),
 }
@@ -55,6 +55,8 @@ pub enum Why {
     /// Where it leads cannot be told: a link that cannot be read, or whose
     /// text says it in no way that is sure, or too many links.
     Untold,
+    /// The system does not let a part of it be looked at.
+    Unseen,
 }
 
 impl Leads {
@@ -73,6 +75,7 @@ impl fmt::Display for Why {
         f.write_str(match self {
             Why::Elsewhere => "leads to another server or to a device",
             Why::Untold => "goes through a link, and pathlamp cannot tell where it leads",
+            Why::Unseen => "goes through a part that could not be looked at",
         })
     }
 }
