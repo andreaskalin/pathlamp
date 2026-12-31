@@ -54,7 +54,9 @@ fn clicked_behind_a_key(wait: u64) -> u64 {
         .front_end_mut()
         .advance_clock(Duration::from_millis(wait));
     view.send(Event::Mouse(Mouse::Press { button, col, row }));
-    view.view.front_end_mut().advance_clock(Duration::from_millis(500));
+    view.view
+        .front_end_mut()
+        .advance_clock(Duration::from_millis(500));
     view.send(Event::Mouse(Mouse::Click { button, col, row }));
     view.release();
     view.line()
