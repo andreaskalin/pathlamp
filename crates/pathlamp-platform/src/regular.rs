@@ -46,6 +46,12 @@ pub enum Refusal {
     /// It was read, and a part of it does not hold: what its reader says
     /// of it, to go after "it".
     InPart(&'static str),
+    /// It was read and could not be parsed, and is kept under another
+    /// name than it had.
+    Unparsed,
+    /// It cannot be read, for this reason, and is therefore not written
+    /// over.
+    NotWritten(io::ErrorKind),
 }
 
 impl fmt::Display for Refusal {
@@ -70,6 +76,8 @@ impl fmt::Display for Refusal {
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
             Refusal::NoPipeNow => f.write_str("is no longer the named pipe that it was"),
             Refusal::InPart(what) => f.write_str(what),
+            Refusal::Unparsed => f.write_str("could not be parsed"),
+            Refusal::NotWritten(kind) => write!(f, "cannot be read: {kind}"),
         }
     }
 }

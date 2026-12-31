@@ -1,6 +1,7 @@
 //! The files of a project that are left out because they are not ones to
 //! read ([`Refusal`]): an `.editorconfig`, an ignore file, an index; and
-//! those of which a part does not hold.
+//! those of which a part does not hold. So are the files of the state
+//! directory that are kept aside or not written over ([`crate::kept`]).
 //!
 //! What reads them (a walk, a file being opened, on any thread) goes on
 //! as if they were not there and has no answer to put them in, so they
@@ -40,10 +41,12 @@ impl fmt::Display for LeftOut {
 
 impl LeftOut {
     /// What the file is, to go after its name: "is left out", or that
-    /// this is so for a part of it.
+    /// this is so for a part of it; or what became of a state file.
     pub fn how(&self) -> &'static str {
         match self.why {
             Refusal::InPart(_) => "is left out in part",
+            Refusal::Unparsed => "is kept aside",
+            Refusal::NotWritten(_) => "is not written over",
             _ => "is left out",
         }
     }

@@ -66,6 +66,17 @@ file left with wider permissions is tightened the next time pathlamp
 writes to it. On Windows the files inherit the permissions of your
 user profile.
 
+Only a file of these that is missing is taken as empty. One that is
+there and cannot be parsed (a full disk, another program, a newer
+pathlamp's format) is copied to `<name>.json.damaged` before the file
+is first written anew; an older one of that name stays, and the next is
+`<name>.json.damaged.2`, then `.3`. The status line says so, with the
+path, and `pathlamp run` says it on standard error. One that cannot be
+read (no permission, an I/O error) is not written over: `bookmark.set`
+and `bookmark.delete` fail with error 1003 `fs.unreadable`, and for the
+visited files and the search history, which are written by the way, the
+status line or standard error says it. Reading alone changes nothing.
+
 ## Key bindings
 
 The key profile is the option `keys.profile`: `vi` (the default),
