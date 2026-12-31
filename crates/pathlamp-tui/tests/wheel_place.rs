@@ -340,3 +340,81 @@ fn the_mode_ended_under_an_open_prompt_leaves_the_cursor_on_the_screen() {
     }
     assert_eq!(state(&mut view), state(&mut twin));
 }
+
+/// While the wheel has the screen the reader is told of the cursor of the mode,
+/// where it was left, and no line of the screen is drawn as the cursor's.
+#[test]
+fn the_place_of_the_cursor_is_told_while_the_wheel_has_the_screen() {
+    let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
+    by_lines(&mut view, 5, 6);
+    let info = |view: &mut EventLoop| ok(view, "session.info", json!({}))["location"].clone();
+    let before = (status(&mut view), info(&mut view));
+
+    ticks(&mut view, true, 40);
+
+    assert_eq!((status(&mut view), info(&mut view)), before);
+    assert!(before.0.contains("6/120"), "{}", before.0);
+    let first = view.front_end().style_at(0, 1).unwrap();
+    for y in 1..HEIGHT - 1 {
+        for x in 0..WIDTH {
+            let style = view.front_end().style_at(x, y).unwrap();
+            assert_eq!(style, first, "{x} {y}");
+        }
+    }
+}
+
+/// Outside the mode the cursor is the view's own, on the screen.
+#[test]
+fn outside_the_mode_the_cursor_on_the_screen_is_told() {
+    let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
+    let from = cell_of(&mut view, "003", 0);
+    drag(&mut view, from, (from.0 + 2, from.1 + 1));
+
+    ticks(&mut view, true, 40);
+
+    let line = ok(&mut view, "view.cursor", json!({}))["line"]
+        .as_u64()
+        .unwrap();
+    assert!((41..=50).contains(&line), "{line}");
+    let told = ok(&mut view, "session.info", json!({}))["location"]["pos"]["line"].clone();
+    assert_eq!(told, line);
+    assert!(status(&mut view).contains(&format!("{line}/120")));
+}
+
+/// A reload ends the selection and not the mode: the wheel goes on from the
+/// screen, and a key from the cursor.
+#[test]
+fn the_wheel_goes_on_from_the_screen_after_a_reload_in_the_mode() {
+    let viewers = wheeled(&text(), "log.txt", |view| by_lines(view, 5, 6), (true, 40));
+    let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+    for viewer in [&mut view, &mut twin] {
+        write_and_reload(viewer, |text| format!("new\n{text}"));
+    }
+    let rows = document_rows(&mut view);
+
+    ticks(&mut view, true, 1);
+
+    assert_eq!(document_rows(&mut view)[..9], rows[1..]);
+    for viewer in [&mut view, &mut twin] {
+        key(viewer, "j");
+    }
+    assert_eq!(state(&mut view), state(&mut twin));
+}
+
+/// A prompt that is given up leaves the screen that the wheel went to, and a
+/// search is made from the cursor.
+#[test]
+fn a_prompt_given_up_leaves_the_screen_and_a_search_begins_at_the_cursor() {
+    let viewers = wheeled(&text(), "log.txt", |view| by_lines(view, 5, 6), (true, 40));
+    let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+    let rows = document_rows(&mut view);
+    for chord in [":", "esc"] {
+        key(&mut view, chord);
+    }
+    assert_eq!(document_rows(&mut view), rows);
+    for chord in ["/", "0", "enter"] {
+        key(&mut view, chord);
+        key(&mut twin, chord);
+        assert_eq!(state(&mut view), state(&mut twin), "{chord}");
+    }
+}
