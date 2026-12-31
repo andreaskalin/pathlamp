@@ -70,6 +70,15 @@
 //! that entered, panic waits for that end instead (`ENDING`): nobody
 //! takes the terminal again or exits first with a status of its own.
 //!
+//! What holds, whatever the order of the threads:
+//!
+//! * Whoever enters and gets an error still leaves. A giving back that fails
+//!   keeps what it could not undo, and the next one tries that again.
+//! * The signal thread waits for nothing but signals: `SIGTSTP` and `SIGCONT`
+//!   are only noted there, for the thread that may wait for the lock.
+//! * A giving back that is for good (leave, a panic, the end) clears
+//!   `suspended`, so that a resume still on its way takes nothing.
+//!
 //! A frame that the terminal does not take holds the lock for as long as
 //! that lasts. The end waits for it with a limit ([`signals::END_LIMIT`]),
 //! after which the terminal is given back past the lock, by `force_back`. On
