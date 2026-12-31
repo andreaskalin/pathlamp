@@ -511,8 +511,79 @@ mod tests {
         let command = |name: &str| format!("cargo test -p tui --test pane_{name} -- --nocapture");
         let [a, b] = [command("finder"), command("filter")];
         let shown = cut(&[(&a, "/a"), (&b, "/a")], [24, 32]);
-        assert_eq!(shown[0][0], "cargo …pane_finder -- …");
-        assert_eq!(shown[1][0], "cargo …pane_filter -- …");
+        assert_eq!(shown[0][0], "cargo …pane_finder -- -…");
+        assert_eq!(shown[1][0], "cargo …pane_filter -- -…");
+    }
+
+    /// The command of one pane, cut within `limit`.
+    fn command(command: &str, limit: usize) -> String {
+        cut(&[(command, "/a")], [limit, 32])[0][0].clone()
+    }
+
+    #[test]
+    fn a_script_is_cut_at_its_own_end_and_its_arguments_after_it() {
+        let agent =
+            "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js --some-long-option";
+        let other = "python3 /tmp/evil.py /usr/local/bin/claude";
+        for (whole, limit, shown) in [
+            (agent, 16, "node …de/cli.js…"),
+            (agent, 24, "node …laude-code/cli.js…"),
+            (agent, 200, agent),
+            (other, 16, "python3 …vil.py…"),
+            (other, 24, "python3 /tmp/evil.py /u…"),
+            (other, 200, other),
+            // A flag that takes no value is passed over.
+            (
+                "python3 -u /opt/tools/agent/main.py",
+                24,
+                "python3 …ls/agent/main.py",
+            ),
+        ] {
+            assert_eq!(command(whole, limit), shown, "{whole} in {limit}");
+        }
+    }
+
+    #[test]
+    fn a_command_whose_script_is_not_known_is_cut_at_its_end() {
+        for whole in [
+            "python3 -m http.server --directory /srv/www/site",
+            "python3 -c print(open('/srv/www/site/a').read())",
+            "node -e require('/usr/local/lib/claude/cli.js')",
+            "node --require /opt/hooks/trace.js /srv/app/main.js",
+            "node /opt/My Tools/agent/main.js --verbose",
+        ] {
+            let head: String = whole.chars().take(23).collect();
+            assert_eq!(command(whole, 24), format!("{head}…"), "{whole}");
+        }
+    }
+
+    #[test]
+    fn commands_shown_where_they_part_keep_their_program() {
+        for program in [
+            "claude",
+            "/opt/bin/claude",
+            "a-program-with-a-very-long-name",
+        ] {
+            let run =
+                |model: &str| format!("{program} --dangerously-skip-permissions --model {model}");
+            let shown = cut(&[(&run("opus"), "/a"), (&run("haiku"), "/a")], [16, 32]);
+            let name = program.rsplit('/').next().unwrap_or(program);
+            let head: String = name.chars().take(5).collect();
+            for (pane, model) in shown.iter().zip(["opus", "haik"]) {
+                let command = pane[0].trim_start_matches('…');
+                assert!(command.starts_with(&head), "{shown:?}");
+                assert!(command.contains(model), "{shown:?}");
+                assert!(cells(&pane[0]) <= 16, "{shown:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn commands_alike_are_told_apart_in_directories_that_differ() {
+        let codex = "node /usr/lib/node_modules/@openai/codex/dist/cli.js";
+        let claude = "node /usr/lib/node_modules/@anthropic-ai/claude-code/dist/cli.js";
+        let shown = cut(&[(codex, "/a"), (claude, "/b")], [16, 32]);
+        assert_ne!(shown[0][0], shown[1][0]);
     }
 
     #[test]
