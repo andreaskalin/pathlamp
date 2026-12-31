@@ -167,7 +167,9 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let Some(line) = area.cursor_line_drawn().filter(blank) else {
         return;
     };
-    if let Some(cell) = area.empty_cell(buffer, left, rows, line) {
+    // The row of an empty list item draws its marker where the text would be.
+    let cell = area.empty_cell(buffer, left, rows, line);
+    if let Some(cell) = cell.filter(|cell| cell.symbol() == " ") {
         let reverse = Style {
             reverse: true,
             ..overlay
