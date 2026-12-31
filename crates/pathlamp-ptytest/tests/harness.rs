@@ -1,9 +1,13 @@
 //! The pseudo-terminal harness, driving the real `pathlamp` binary and
 //! the `pathlamp-pty-probe` fixture.
 
+#[cfg(unix)]
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+#[cfg(unix)]
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
@@ -576,4 +580,105 @@ fn the_settings_say_of_every_change_whether_it_was_undone() {
     }
     assert_ne!(settings[0], settings[1]);
     assert_eq!(settings[0], settings[2]);
+}
+
+/// A child that, once told to, writes far more than a terminal's buffer
+/// holds, then "END", then a word to a named pipe, outside the terminal;
+/// and then nothing more.
+#[cfg(unix)]
+struct WritesLong {
+    harness: Harness,
+    written: mpsc::Receiver<()>,
+    _dir: tempfile::TempDir,
+}
+
+#[cfg(unix)]
+impl WritesLong {
+    fn new() -> WritesLong {
+        let dir = tempfile::tempdir().unwrap();
+        let done = dir.path().join("done");
+        let made = Command::new("/usr/bin/mkfifo").arg(&done).status().unwrap();
+        assert!(made.success());
+        let harness = spawn_sh(&format!(
+            "read go; /usr/bin/awk 'BEGIN {{ for (i = 0; i < {LONG} / 100; i++) printf \"%0100d\", i }}'; \
+             printf '\\nEND'; echo done > '{}'; read rest",
+            done.display()
+        ));
+        let (sender, written) = mpsc::channel();
+        std::thread::spawn(move || {
+            if std::fs::read(done).is_ok() {
+                let _ = sender.send(());
+            }
+        });
+        WritesLong {
+            harness,
+            written,
+            _dir: dir,
+        }
+    }
+
+    /// What a predicate does that asks the child for something while it
+    /// writes: returns once all is written, or panics after [`TIMEOUT`].
+    /// Also waits until the harness has taken all of it, so that no
+    /// output is left to come.
+    fn write_all_now(&self) {
+        self.harness.send_keys("\r").unwrap();
+        self.written
+            .recv_timeout(TIMEOUT)
+            .expect("the child was not read while the predicate waited");
+        let give_up = Instant::now() + TIMEOUT;
+        while !self.harness.output().ends_with(b"END") {
+            assert!(Instant::now() < give_up, "the end was never read");
+            std::thread::yield_now();
+        }
+    }
+}
+
+/// Longer than the predicate's own limits.
+#[cfg(unix)]
+const OUTER: Duration = Duration::from_secs(60);
+
+#[test]
+#[cfg(unix)]
+fn the_child_is_read_while_a_screen_predicate_waits_on_it() {
+    let child = WritesLong::new();
+    let asked = Cell::new(false);
+    // All that the child writes comes during the first question, which
+    // says no: the next one must follow, with nothing more to wake it.
+    let screen = child
+        .harness
+        .wait_for(
+            |s| {
+                if !asked.replace(true) {
+                    child.write_all_now();
+                    return false;
+                }
+                s.contains("END")
+            },
+            OUTER,
+        )
+        .unwrap();
+    assert!(screen.contains("END"), "{screen}");
+}
+
+#[test]
+#[cfg(unix)]
+fn the_child_is_read_while_an_output_predicate_waits_on_it() {
+    let child = WritesLong::new();
+    let asked = Cell::new(false);
+    let output = child
+        .harness
+        .wait_for_output(
+            |bytes| {
+                if !asked.replace(true) {
+                    child.write_all_now();
+                    return false;
+                }
+                bytes.ends_with(b"END")
+            },
+            OUTER,
+        )
+        .unwrap();
+    assert!(output.len() >= LONG);
+    assert_eq!(output, child.harness.output());
 }
