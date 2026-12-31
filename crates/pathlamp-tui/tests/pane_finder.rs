@@ -2288,9 +2288,10 @@ impl Viewer {
 
     /// The heading is the row right above the first of the list, and its
     /// names stand where the columns of `panes`, each `(id, command,
-    /// directory, title)`, begin.
+    /// directory, title)`, begin. Of those three the ones in `seen` are on
+    /// the screen, in the heading and in every row.
     #[track_caller]
-    fn assert_columns(&mut self, panes: &[(&str, &str, &str, &str)]) {
+    fn assert_columns(&mut self, panes: &[(&str, &str, &str, &str)], seen: &[&str]) {
         let screen = self.screen();
         let (at, heading) = self
             .heading()
@@ -2305,7 +2306,7 @@ impl Viewer {
                 ("directory", directory),
                 ("title", title),
             ] {
-                if row.contains(part) {
+                if seen.contains(&name) {
                     assert_eq!(
                         column(&heading, name),
                         column(&row, part),
@@ -2326,6 +2327,9 @@ fn uneven() -> Vec<Value> {
     ]
 }
 
+/// The columns after that of the id.
+const ALL: [&str; 3] = ["command", "directory", "title"];
+
 const UNEVEN: [(&str, &str, &str, &str); 3] = [
     ("terminal_2", "claude --resume", "/srv/sub", "Orchestrator"),
     ("terminal_4", "claude", "/srv/", "Review"),
@@ -2345,7 +2349,7 @@ fn a_heading_names_the_columns_at_80_and_at_40_columns() {
         );
         v.until("the pairing", |v| v.paired("zellij") == "terminal_4");
         v.open_list();
-        v.assert_columns(&UNEVEN);
+        v.assert_columns(&UNEVEN, &ALL);
         let (_, heading) = v.heading().unwrap();
         assert_eq!(
             heading.split_whitespace().collect::<Vec<_>>(),
@@ -2356,7 +2360,8 @@ fn a_heading_names_the_columns_at_80_and_at_40_columns() {
             assert!(row.contains(directory) && row.contains(title), "{row:?}");
         }
         v.resize(40, 24);
-        v.assert_columns(&UNEVEN);
+        // The pane column is as wide as `terminal_4 (paired)`.
+        v.assert_columns(&UNEVEN, &["command"]);
         let (_, heading) = v.heading().unwrap();
         assert!(cells(heading.trim_end()) <= 40, "{heading:?}");
         v.resize(20, 24);
@@ -2381,11 +2386,14 @@ fn a_long_command_and_directory_leave_the_other_columns_on_80() {
             v.resize(80, 24);
             v.select();
             v.open_list();
-            v.assert_columns(&[
-                ("terminal_2", "claude x", "/srv/sub", "Orchestrator"),
-                ("terminal_4", "claude", "…", "Review"),
-                ("terminal_5", "sh", "/a", "zebra"),
-            ]);
+            v.assert_columns(
+                &[
+                    ("terminal_2", "claude x", "/srv/sub", "Orchestrator"),
+                    ("terminal_4", "claude", "…", "Review"),
+                    ("terminal_5", "sh", "/a", "zebra"),
+                ],
+                &ALL,
+            );
             let row = v.row("terminal_4");
             assert!(row.contains("/end"), "the directory's end: {row:?}");
         },
@@ -2404,7 +2412,7 @@ fn the_heading_is_dim_in_every_theme_and_plain_without_colour() {
                 v.view.view_mut().set_theme(theme);
                 v.select();
                 v.open_list();
-                v.assert_columns(&UNEVEN);
+                v.assert_columns(&UNEVEN, &ALL);
                 let (at, _) = v.heading().unwrap();
                 let heading = v.view.front_end().style_at(1, at).unwrap();
                 // The second row of the list: not the selected one.
@@ -2416,7 +2424,7 @@ fn the_heading_is_dim_in_every_theme_and_plain_without_colour() {
             let mut v = s.viewer_without_colour();
             v.select();
             v.open_list();
-            v.assert_columns(&UNEVEN);
+            v.assert_columns(&UNEVEN, &ALL);
             let (at, _) = v.heading().unwrap();
             let heading = v.view.front_end().style_at(1, at).unwrap();
             assert_eq!(heading.fg, None, "{heading:?}");
@@ -2770,4 +2778,32 @@ fn a_directory_of_joined_emoji_widens_its_column_by_what_is_drawn() {
             assert!(v.row("terminal_5").contains("two"), "{}", v.all());
         },
     );
+}
+
+#[test]
+fn a_long_row_leaves_the_titles_twelve_columns_on_80() {
+    isolated("a_long_row_leaves_the_titles_twelve_columns_on_80", |s| {
+        let command = format!("claude {}", "x".repeat(60));
+        let directory = format!("/{}/end", "d".repeat(60));
+        s.zellij(&[
+            pane(2, &command, &directory, "abcdefghijklmnopqrstuvwxyz"),
+            pane(4, "claude", "/srv/proj", "Review zebra"),
+        ]);
+        let mut v = s.viewer();
+        v.resize(80, 24);
+        v.select();
+        for paired in ["terminal_4", "terminal_2"] {
+            v.ok("user.send_pane", json!({"tool": "zellij", "pane": paired}));
+            v.until("the pairing", |v| v.paired("zellij") == paired);
+            v.open_list();
+            let (_, heading) = v.heading().unwrap();
+            assert!(column(&heading, "title") <= 67, "{heading:?}");
+            let row = v.row("terminal_2");
+            assert!(row.contains("abcdefghijk…"), "{row:?}");
+            assert!(row.contains("/end"), "the directory's end: {row:?}");
+            let row = v.row("terminal_4");
+            assert!(row.trim_end().ends_with("Review zebra"), "{row:?}");
+            v.ok("prompt.abort", json!({}));
+        }
+    });
 }
