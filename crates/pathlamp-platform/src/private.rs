@@ -53,6 +53,13 @@ pub fn write_private_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Err(last.unwrap_or_else(|| io::Error::other("no free temporary name")))
 }
 
+/// Writes `bytes` to a new file at `path`, private (0600 on Unix). What
+/// is there already, a symlink also, stays as it is, and the answer is an
+/// `AlreadyExists` error: of two that write one name at once, one does.
+pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    create_new_private(path, bytes)
+}
+
 /// Whether `path` is private to the user: on Unix, no permission bit is set
 /// for the group or others; on Windows always true.
 pub fn is_private(path: &Path) -> io::Result<bool> {

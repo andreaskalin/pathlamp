@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use pathlamp_command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_fs::Kept;
 use pathlamp_platform::paths;
 use pathlamp_search::history::{self, Entry};
 use schemars::JsonSchema;
@@ -28,7 +29,15 @@ use crate::state::StateDir;
 /// key.
 #[derive(Default)]
 struct Histories {
-    lists: HashMap<String, Vec<Entry>>,
+    lists: HashMap<String, Held>,
+}
+
+/// The history of one project.
+#[derive(Default)]
+struct Held {
+    entries: Vec<Entry>,
+    /// What the state directory held is in it.
+    loaded: bool,
 }
 
 /// A query as `search.tree` was given it.
@@ -50,21 +59,39 @@ fn histories<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Histories {
         .expect("the histories slot is inserted at registration")
 }
 
-/// The history of `root`, read from the state directory the first time.
+fn history_size(context: &mut Context<'_, Open>) -> usize {
+    context
+        .other_state::<ConfigLoad>()
+        .map_or(pathlamp_config::DEFAULT_HISTORY_SIZE as usize, |config| {
+            config.history_size()
+        })
+}
+
+/// The history of `root`, with what the state directory holds once that
+/// can be read and parsed, behind the searches of the session.
 fn list<'a>(context: &'a mut Context<'_, Open>, root: &Path) -> &'a mut Vec<Entry> {
+    let size = history_size(context);
     let key = pathlamp_fs::project_key(root);
     let state = context
         .other_state::<StateDir>()
         .and_then(|state| state.0.clone());
-    histories(context)
-        .lists
-        .entry(key.clone())
-        .or_insert_with(|| {
-            state
-                .as_deref()
-                .map(|dir| history::load(dir, &key))
-                .unwrap_or_default()
-        })
+    let held = histories(context).lists.entry(key.clone()).or_default();
+    if !held.loaded
+        && let Some(dir) = state
+    {
+        match history::load(&dir, &key) {
+            Kept::Missing => held.loaded = true,
+            Kept::Read(kept) => {
+                let here = std::mem::replace(&mut held.entries, kept);
+                for entry in here.into_iter().rev() {
+                    history::push(&mut held.entries, entry, size);
+                }
+                held.loaded = true;
+            }
+            Kept::Damaged(_) | Kept::Unreadable(_) => {}
+        }
+    }
+    &mut held.entries
 }
 
 /// Writes the history of `root` to the state directory, if there is
@@ -76,18 +103,23 @@ fn save(context: &mut Context<'_, Open>, root: &Path) {
     else {
         return;
     };
+    let key = pathlamp_fs::project_key(root);
     let entries = list(context, root).clone();
-    let _ = history::save(&dir, &pathlamp_fs::project_key(root), &entries);
+    match history::save(&dir, &key, &entries) {
+        // The file holds the list: it is not to be merged into it.
+        Ok(()) => {
+            if let Some(held) = histories(context).lists.get_mut(&key) {
+                held.loaded = true;
+            }
+        }
+        Err(not_written) => not_written.tell(),
+    }
 }
 
 /// Records the search `query` that is starting, in the history of the
 /// project `root` it searches.
 pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query<'_>) {
-    let size = context
-        .other_state::<ConfigLoad>()
-        .map_or(pathlamp_config::DEFAULT_HISTORY_SIZE as usize, |config| {
-            config.history_size()
-        });
+    let size = history_size(context);
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
