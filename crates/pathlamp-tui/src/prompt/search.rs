@@ -291,26 +291,44 @@ fn unfilter(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
 const RESULTS: &str = "results:";
 
 /// The line of the open list `list` that the cursor's line of the current
-/// one, a filtered list of it, is. Lines of the same text are kept or left
-/// out together, so it is the one with as many of them before it. `None`
-/// when the current list, or `list`, has no such line.
+/// one, a filtered list of it, is: the first with its text and, when it is
+/// a link, its link's target, which is what makes two entries one when a
+/// list is made again. `None` when the current list, or `list`, has no
+/// such line.
 fn line_in(ctx: &mut Context<'_, PromptState>, list: &str) -> Result<Option<u64>, Error> {
-    let line = ctx.dispatch("view.cursor", json!({}))?["line"].as_u64();
+    let line = ctx.dispatch("view.cursor", json!({}))?["line"].take();
     let shown = ctx.dispatch("doc.text", json!({}))?["text"].take();
     let whole = ctx.dispatch("doc.text", json!({ "path": list }))?["text"].take();
-    let (shown, whole) = (shown.as_str(), whole.as_str());
-    let found = || {
-        let at = usize::try_from(line?).ok()?.checked_sub(1)?;
-        let text = shown?.lines().nth(at)?;
-        let alike = |other: &&str| *other == text;
-        let before = shown?.lines().take(at).filter(alike).count();
-        let same = whole?
-            .lines()
-            .zip(1u64..)
-            .filter(|(other, _)| *other == text);
-        same.map(|(_, number)| number).nth(before)
+    let at = line.as_u64().and_then(|line| usize::try_from(line).ok());
+    let text = at.and_then(|at| shown.as_str()?.lines().nth(at.checked_sub(1)?));
+    let (Some(text), Some(whole)) = (text, whole.as_str()) else {
+        return Ok(None);
     };
-    Ok(found())
+    let alike: Vec<u64> = whole
+        .lines()
+        .zip(1u64..)
+        .filter_map(|(other, number)| (other == text).then_some(number))
+        .collect();
+    let (Some(&first), Some(&last)) = (alike.first(), alike.last()) else {
+        return Ok(None);
+    };
+    let at = json!({ "line": line });
+    let params = json!({ "range": { "start": at, "end": at } });
+    let entry = ctx.dispatch("doc.links", params)?["links"][0]["target"].take();
+    if entry.is_null() {
+        return Ok(Some(first));
+    }
+    // Past the first character of the last, so that its link is in it.
+    let end = json!({ "line": last, "col": 2 });
+    let range = json!({ "start": { "line": first }, "end": end });
+    let params = json!({ "path": list, "range": range });
+    let links = ctx.dispatch("doc.links", params)?;
+    let mut links = links["links"].as_array().into_iter().flatten();
+    Ok(links.find_map(|link| {
+        let number = link["source"]["start"]["line"].as_u64()?;
+        let same = link["target"] == entry && alike.binary_search(&number).is_ok();
+        same.then_some(number)
+    }))
 }
 
 /// The line a link's `target` names.
