@@ -1,7 +1,7 @@
 //! A reader that cannot listen for resizes says so, rather than start and
 //! never hear of one. The `pathlamp-term-fixture` binary is given no more
-//! files than it needs to open the terminal.
-#![cfg(unix)]
+//! files than it needs to open the terminal. Linux only, where it was tried.
+#![cfg(target_os = "linux")]
 
 use std::path::Path;
 use std::time::Duration;
