@@ -331,6 +331,8 @@ fn a_new_search_is_stepped_through_and_not_the_list_narrowed_before() {
         "search.tree",
         json!({"pattern": "pear", "path": root}),
     );
+    // The hit gone to is not one of this search's: from before its first.
+    assert_eq!(step(&mut view, &root, "esc n"), hit("a.txt", 4));
     assert_eq!(step(&mut view, &root, "esc n"), hit("b.txt", 1));
 }
 
