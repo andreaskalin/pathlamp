@@ -910,10 +910,14 @@ fn refused(ctx: &mut Context<'_, PromptState>, error: Error) -> Error {
     error
 }
 
-/// Hands the view what it draws of the prompt.
+/// Hands the view what it draws of the prompt; with none open, the
+/// words of a finder's walk go.
 fn mirror(ctx: &mut Context<'_, PromptState>) {
     let line = ctx.state_mut().line_view();
     if let Some(view) = ctx.other_state::<ViewState>() {
+        if line.is_none() {
+            finder::tell(view, None);
+        }
         view.prompt = line;
     }
 }
@@ -1073,6 +1077,7 @@ pub(crate) fn leave(session: &mut Session) {
         session.leave_search();
     }
     if let Some(view) = session.state_mut::<ViewState>() {
+        finder::tell(view, None);
         view.prompt = None;
     }
 }

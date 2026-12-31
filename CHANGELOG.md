@@ -56,6 +56,8 @@ What a user notices in each version of pathlamp, newest first.
   was not affected. Now all of them are escaped.
 * **Messages about a session or its socket are safe to print.** A session name or a path
   that holds control characters was written to standard error as it was, and could clear or colour your terminal.
+* **Closing the file finder at once no longer leaves `walking: N files` on the status line.** When you closed it
+  before it had read through the project, the words stayed until another message took their place.
 
 ## 0.2.2 (2026-12-28)
 

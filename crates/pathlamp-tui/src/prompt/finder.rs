@@ -335,7 +335,7 @@ fn announce(ctx: &mut Context<'_, PromptState>) {
     }
 }
 
-fn tell(view: &mut ViewState, told: Option<String>) {
+pub(super) fn tell(view: &mut ViewState, told: Option<String>) {
     match told {
         Some(told) => view.set_message(Some(told)),
         None if view
