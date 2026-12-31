@@ -13,7 +13,9 @@
 //! found (`doc.reload`'s `line`), so the event comes after
 //! `doc.reloaded`, whichever of the change and the reload reached the
 //! session first. A reload is *noted* in the slot when it happens
-//! while the feed runs. A change to a document the file watcher
+//! while the feed runs. A change that arrives after the file was read for it
+//! is in that text when the file looks as it did then ([`ReadAt`]), and
+//! waits for a later reload when it does not. A change to a document the file watcher
 //! watches waits for its reload (held); one whose file the file
 //! watcher does not watch, or whose reload has not come within
 //! [`HOLD`], is reloaded by the drain itself. While a job reads the file
@@ -29,11 +31,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
-use pathlamp_fs::{LinePos, target_of};
+use pathlamp_fs::{LinePos, stamp_of, target_of};
 use pathlamp_model::INITIAL_REVISION;
 use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
@@ -45,7 +47,7 @@ use super::open::Open;
 use super::search::{Entry, results_document};
 use crate::config_files::ConfigLoad;
 use crate::jobs::Jobs;
-use crate::reading;
+use crate::reading::{self, ReadAt};
 use crate::watch::Watch;
 
 const NAME: &str = "user.changes";
@@ -100,8 +102,8 @@ struct Pending {
 /// A reload seen while the feed ran: the line it found.
 struct Noted {
     line: Option<usize>,
-    /// When the file was read for it.
-    read: Instant,
+    /// The read of the file for it.
+    read: ReadAt,
     at: Instant,
     /// Whether a change was told with it.
     told: bool,
@@ -163,14 +165,24 @@ impl Default for Changes {
 }
 
 impl Changes {
-    /// A reload of `path`, whose file was read at `read`, found `line` as the
-    /// first line that changed (`None`: none, or the reload failed). Kept
-    /// only while the feed runs.
-    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>, read: Instant) {
+    /// A reload of `path`, whose file was read as `read` says, found `line`
+    /// as the first line that changed (`None`: none, or the reload failed).
+    /// Kept only while the feed runs. A reload that finds none keeps the line
+    /// of the one before, when that has not been told or the file looked the
+    /// same: it is the line of the text there is.
+    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>, read: impl Into<ReadAt>) {
         if self.running.is_none() {
             return;
         }
         let now = Instant::now();
+        let read = read.into();
+        // Asked before the old notes are dropped: a job may take longer than
+        // one is kept.
+        let line = line.or_else(|| {
+            let before = self.reloads.get(path)?;
+            let same = read.stamp.is_some() && before.read.stamp == read.stamp;
+            (same || !before.told).then_some(before.line)?
+        });
         self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
         let noted = Noted {
             line,
@@ -183,15 +195,27 @@ impl Changes {
 
     /// The line of the reload noted for `path` that counts for a change that
     /// arrived at `arrived`: any change from before the file was read is in
-    /// that text. One that arrived later, but not long after the reload, is
-    /// the one it was for when no other was and the file is not `reading`
-    /// again, for that text has it. `None` when the change is in no reload
-    /// yet.
+    /// that text. One that arrived later is in it when the file, which `path`
+    /// names, looks as it did at that read, and it is not `reading` again, for
+    /// that text is newer. Where the look of the file was not taken, or cannot
+    /// tell ([`stamp_tells_writes_apart`]), it is the one the reload was for
+    /// when no other was and it arrived not long after. `None` when the change
+    /// is in no reload yet.
     fn line_of(&mut self, path: &str, arrived: Instant, reading: bool) -> Option<Option<usize>> {
         let noted = self.reloads.get_mut(path)?;
-        let is_late = reading || noted.told || noted.at + HOLD < arrived;
-        if arrived > noted.read && is_late {
-            return None;
+        if arrived > noted.read.at {
+            let is_the_one = !noted.told && noted.at + HOLD >= arrived;
+            let is_in_it = match &noted.read.stamp {
+                Some(stamp) => {
+                    let file = Path::new(path);
+                    stamp_of(file).as_ref() == Some(stamp)
+                        && (stamp_tells_writes_apart(file) || is_the_one)
+                }
+                None => is_the_one,
+            };
+            if reading || !is_in_it {
+                return None;
+            }
         }
         noted.told = true;
         Some(noted.line)
@@ -204,7 +228,7 @@ impl Changes {
     fn note_unread(&mut self, path: &str, reload: bool) {
         let now = Instant::now();
         match self.reloads.get_mut(path) {
-            Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now,
+            Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now.into(),
             _ => self.note_reload(path, None, now),
         }
         if !reload && let Some(noted) = self.reloads.get_mut(path) {
@@ -262,6 +286,20 @@ impl Changes {
                 .collect(),
         }
     }
+}
+
+/// Whether the stamp of `file` can tell two writes of one length apart. It
+/// cannot where the file system counts whole seconds (FAT, HFS+, some network
+/// mounts), which shows as a modification time of whole seconds. On a fine
+/// clock a time is rarely one by chance, and the rule for no stamp is then
+/// right enough. Asked of a file that has the stamp in question, so that its
+/// time is that of the stamp.
+fn stamp_tells_writes_apart(file: &Path) -> bool {
+    std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .is_some_and(|since| since.subsec_nanos() != 0)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -675,6 +713,28 @@ mod tests {
         let next = Instant::now();
         changes.note_unread(PATH, true);
         assert_eq!(changes.line_of(PATH, next, false), Some(None));
+    }
+
+    /// Makes the note of `path` as old as if it were made `age` ago.
+    fn age(changes: &mut Changes, path: &str, age: Duration) {
+        let noted = changes.reloads.get_mut(path).unwrap();
+        noted.at = noted.at.checked_sub(age).unwrap();
+    }
+
+    /// A job may take so long that the reload before it counts for no change
+    /// that arrives now; its line, told with none, is still that of the text.
+    #[test]
+    fn a_reload_long_after_keeps_the_line_that_was_not_told() {
+        let (mut changes, read) = feed();
+        changes.note_reload("/b.md", Some(1), read);
+        changes.note_reload(PATH, Some(3), read);
+        for path in [PATH, "/b.md"] {
+            age(&mut changes, path, 3 * HOLD);
+        }
+        changes.note_reload(PATH, None, Instant::now());
+        assert_eq!(changes.line_of(PATH, read, false), Some(Some(3)));
+        // The old notes of other files are dropped still.
+        assert_eq!(changes.reloads.len(), 1);
     }
 
     #[test]

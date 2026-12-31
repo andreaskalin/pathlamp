@@ -37,6 +37,7 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
+use crate::reading::ReadAt;
 use crate::reading::{self, OtherView, Readings};
 use crate::stream::{Taken, leads_to_pipe, names_stdin};
 use crate::symbols::Outline;
@@ -762,7 +763,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
-                let read_at = Instant::now();
+                let at = Instant::now();
                 let (decoded, read) = match read_stamped(&path, watched) {
                     Ok(read) => read,
                     Err(unread) => {
@@ -773,6 +774,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         return Err(unread_error(&path, unread));
                     }
                 };
+                let stamp = read.as_ref().map(|read| read.stamp.clone());
+                let read_at = ReadAt { at, stamp };
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&path, read);
                 }
@@ -963,12 +966,12 @@ impl Reloaded {
 }
 
 /// Replaces the open document of `document`'s path by it, which was read
-/// again at `read`, and notes that for the change feed.
+/// again as `read` says, and notes that for the change feed.
 fn reload(
     registry: &mut Registry,
     document: Document,
     compared: Option<Compared>,
-    read: Instant,
+    read: ReadAt,
 ) -> Result<ReloadInfo, Error> {
     let info = replace(registry, document, compared, false)?;
     if let Some(changes) = registry.state_mut::<Changes>() {
@@ -1049,13 +1052,13 @@ pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<Re
     Reloaded::of(replace(registry, document, None, true))
 }
 
-/// Puts `document`, a large file that was read again at `read` and that its
+/// Puts `document`, a large file that was read again as `read` says and that its
 /// job has parsed, in the place of the one that is open: a reload.
 pub(crate) fn reload_parsed(
     registry: &mut Registry,
     document: Document,
     compared: Option<Compared>,
-    read: Instant,
+    read: ReadAt,
 ) -> Option<Reloaded> {
     Reloaded::of(reload(registry, document, compared, read))
 }
@@ -1131,7 +1134,12 @@ fn reload_stream(
     match open.streams_mut().take(name) {
         Some(taken) => {
             let document = stream_parse(open, name, taken, threshold);
-            reload(context.registry_mut(), document, None, Instant::now())
+            reload(
+                context.registry_mut(),
+                document,
+                None,
+                Instant::now().into(),
+            )
         }
         None => open
             .get(name)

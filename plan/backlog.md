@@ -13,6 +13,11 @@ Those found before 2026-12-31 are stories in release 6 and term 7.
 
 * **`t` in a directory outside a repository makes an index of another directory:** of the one pathlamp was started in, not
   of the one shown. Seen in a test program, not tried in the viewer. Found 2026-12-31 by the review of the chosen link.
+* **A blank line has two line numbers in a markdown file that draws nothing.** In `doc.md` with `\n\n[l]: x.md\n\n` (a link
+  definition and blank lines alone), from line 3: a typed line number of a blank line leaves the session on line 3, and a
+  jump there on line 1. Only a script sees it. Found by a random test on GitHub,
+  `a_blank_line_has_one_row_however_it_is_gone_to` in `crates/pathlamp-tui/tests/blank_line_typed.rs`; the test leaves
+  such files out until then (`draws`).
 * **Each highlighting job fills caches that are not freed.** The regular expressions of the highlighter keep a set of
   caches for each thread, up to some nine, and each job is a thread of its own. A 4 kB `.rs` file that is written 50
   times takes the viewer from 41 to 103 MB, where it stays. One long-lived thread for these jobs kept it at 43 MB in a

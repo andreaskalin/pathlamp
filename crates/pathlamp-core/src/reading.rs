@@ -43,6 +43,7 @@ use std::time::Instant;
 use pathlamp_command::{Error, Registry};
 use pathlamp_data::Kind;
 use pathlamp_ext::hooks::Causes;
+use pathlamp_fs::Stamp;
 use pathlamp_markdown::Heading;
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_text::TextStore;
@@ -135,14 +136,28 @@ impl Asker {
     }
 }
 
+/// A read of a file: when it was made, and what the file looked like just
+/// before, where that was taken.
+#[derive(Clone)]
+pub(crate) struct ReadAt {
+    pub(crate) at: Instant,
+    pub(crate) stamp: Option<Stamp>,
+}
+
+impl From<Instant> for ReadAt {
+    fn from(at: Instant) -> Self {
+        ReadAt { at, stamp: None }
+    }
+}
+
 /// A job that reads a file.
 struct Running {
     number: u64,
     reading: Reading,
     /// Whether the open document is the plain text that the job parses.
     stand_in: bool,
-    /// When the file was read.
-    read: Instant,
+    /// The read of the file.
+    read: ReadAt,
     asker: Asker,
     /// The hooks that the opening or the reload was caused by.
     causes: Causes,
@@ -318,7 +333,7 @@ pub(crate) fn start(registry: &mut Registry, path: &str, threshold: usize) {
         text,
         tab_width,
         threshold,
-        read: Instant::now(),
+        read: Instant::now().into(),
     };
     spawn(registry, path, file, None);
 }
@@ -352,7 +367,7 @@ pub(crate) struct File {
     pub(crate) tab_width: Option<u8>,
     /// The length over which a line is guarded.
     pub(crate) threshold: usize,
-    pub(crate) read: Instant,
+    pub(crate) read: ReadAt,
 }
 
 /// Starts the job that parses `file`, read from `path`, whose open document
@@ -490,7 +505,7 @@ fn take_in(registry: &mut Registry, path: &str, job: &Running, made: Made) -> Op
     let (by, reloaded) = if job.stand_in {
         (By::Opening, exchange(registry, made.document))
     } else {
-        let reloaded = reload_parsed(registry, made.document, made.compared, job.read);
+        let reloaded = reload_parsed(registry, made.document, made.compared, job.read.clone());
         (By::Reload(job.asker), reloaded)
     };
     let Reloaded { revision, answer } = reloaded?;
