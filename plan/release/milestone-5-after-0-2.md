@@ -60,7 +60,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [What `V` marks is sent and copied as whole lines](milestone-5-after-0-2/send-takes-whole-lines.md) — 3 pts (Andreas, in the demos 2026-12-30; P130)
 * [x] [A click ends a selection, and one that only comes back to the pane does nothing](milestone-5-after-0-2/click-ends-a-selection.md) — 3 pts (Andreas, in the demos 2026-12-30; P132; split roles)
 * [x] [The wheel scrolls the text and leaves the selection](milestone-5-after-0-2/wheel-leaves-a-selection.md) — 5 pts (Andreas, in the demos 2026-12-30; P133)
-* [ ] [Moving on ends the choice of a link](milestone-5-after-0-2/moving-on-ends-the-choice-of-a-link.md) — 3 pts (Andreas, in the demos 2026-12-30; P134)
+* [x] [Moving on ends the choice of a link](milestone-5-after-0-2/moving-on-ends-the-choice-of-a-link.md) — 3 pts (Andreas, in the demos 2026-12-30; P134)
 * [x] [In the less profile `y` copies what the mouse has selected](milestone-5-after-0-2/less-profile-copies-a-mouse-selection.md) — 1 pts (found by Andreas in the demos 2026-12-30)
 * [x] [`&` with an empty line shows the whole file again](milestone-5-after-0-2/empty-filter-line-shows-the-whole-file.md) — 2 pts (found by Andreas in the demos 2026-12-30)
 * [x] [The entries of a filtered list of hits open their files](milestone-5-after-0-2/filtered-hits-open-their-files.md) — 2 pts (found 2026-12-30 by empty-filter-line-shows-the-whole-file)

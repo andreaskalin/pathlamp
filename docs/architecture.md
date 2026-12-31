@@ -648,6 +648,10 @@ Platforms:
   sequence that the nearer context neither binds nor begins. So in
   `cursor`, `f` begins `f <char>` and waits for the character; the
   `f` of `document` is not a candidate there.
+- **A bound `esc` that also begins sequences of a shipped profile** (the
+  document of the less profile) runs at once when pressed and stays
+  their start. A key after it that goes on with none of them is resolved
+  anew, from the start (P134).
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
 - Profiles are data: TOML files in `crates/pathlamp-keymap/profiles/`,
   embedded in the binary.

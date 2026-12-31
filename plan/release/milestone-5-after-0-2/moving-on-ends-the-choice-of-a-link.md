@@ -28,12 +28,18 @@ so that enter never follows a link I have left behind.
 
 ## Acceptance criteria
 
-- [ ] In vi, emacs and less, in a document, a list and a directory: `tab`, then each kind of move named above: no link is chosen, and enter does what it does without one. The wheel leaves it.
-- [ ] `tab`, enter, back: nothing is chosen.
-- [ ] `tab`, `esc`: nothing is chosen; in less `esc n`, `esc u` and `esc v` run after it; `tab`, `esc`, `tab` chooses a link at the first press.
-- [ ] Property: after any row of keys the chosen link, if there is one, was chosen by the last navigating key.
+- [x] In vi, emacs and less, in a document, a list and a directory: `tab`, then each kind of move named above: no link is chosen, and enter does what it does without one. The wheel leaves it.
+- [x] `tab`, enter, back: nothing is chosen.
+- [x] `tab`, `esc`: nothing is chosen; in less `esc n`, `esc u` and `esc v` run after it; `tab`, `esc`, `tab` chooses a link at the first press.
+- [x] Property: after any row of keys the chosen link, if there is one, was chosen by the last navigating key.
 
 ## Execution notes
 
 * **Crates:** pathlamp-keymap, pathlamp-tui. One implementer, test-first, and a fresh reviewer.
 * **Points:** 3. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red: `26fb45f92`, `2001e7214`, `98fc1e64e`, `a5de54b65`, `7d5b7719e`, `5094af873`, `37ad3ba12`; after the review: `a064868ab`, `af7cf726f`.
+* The review found no way to follow something else than what is shown as chosen, by reading and by 700 random rows of keys, clicks and wheel steps. It found that a reader's own `esc` sequence no longer worked in a prompt or a selection (mended: `esc` runs at once only where a shipped profile begins sequences with it), and that vi and emacs followed a link off the screen, against what is settled above (mended).
+* The help ends the choice, though "Settled" says that it does not: the help is a document of its own. The user guide says it as it is.
