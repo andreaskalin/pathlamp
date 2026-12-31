@@ -240,12 +240,18 @@ fn a_large_file_searched_while_it_is_read_stays_highlighted_once_parsed() {
     let (mut view, held) = held(&path, WIDE, Glyphs::Unicode);
     keys(&mut view, "/ W o r d s enter");
     let before = marked_when_found(&mut view, WIDE);
-    assert!(before.iter().any(|row| row.contains("[Words]")), "{before:#?}");
+    assert!(
+        before.iter().any(|row| row.contains("[Words]")),
+        "{before:#?}"
+    );
     let revision = ok(&mut view, "doc.info", json!({}))["revision"].clone();
     release(&mut view, &held);
     assert_ne!(ok(&mut view, "doc.info", json!({}))["revision"], revision);
     let after = marked_when_found(&mut view, WIDE);
-    assert!(after.iter().any(|row| row.contains("[Words]")), "{after:#?}");
+    assert!(
+        after.iter().any(|row| row.contains("[Words]")),
+        "{after:#?}"
+    );
 }
 
 #[test]

@@ -304,7 +304,10 @@ fn line_in(ctx: &mut Context<'_, PromptState>, list: &str) -> Result<Option<u64>
         let text = shown?.lines().nth(at)?;
         let alike = |other: &&str| *other == text;
         let before = shown?.lines().take(at).filter(alike).count();
-        let same = whole?.lines().zip(1u64..).filter(|(other, _)| *other == text);
+        let same = whole?
+            .lines()
+            .zip(1u64..)
+            .filter(|(other, _)| *other == text);
         same.map(|(_, number)| number).nth(before)
     };
     Ok(found())

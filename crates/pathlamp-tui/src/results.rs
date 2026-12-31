@@ -147,12 +147,7 @@ fn arrive(context: &mut Context<'_, ViewState>, target: String) {
 /// results of a project search and the link a match's.
 fn match_target(context: &mut Context<'_, ViewState>, link: &str) -> Option<String> {
     look(context);
-    if !context
-        .state_mut()
-        .active()
-        .id()
-        .is_some_and(of_the_search)
-    {
+    if !context.state_mut().active().id().is_some_and(of_the_search) {
         return None;
     }
     let links = context.dispatch("doc.links", json!({})).ok()?;
