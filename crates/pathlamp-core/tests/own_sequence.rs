@@ -100,3 +100,56 @@ fn guard_without_a_sequence_of_mine_the_key_sends() {
         assert_eq!(fed(&mut session, "S", false), ["view.send"], "{profile}");
     }
 }
+
+/// The problems `keys.lint` lists as information about the reader's keys.
+fn told(session: &mut Session, params: Value) -> Vec<(String, String, String, String)> {
+    let report = call(session, "keys.lint", params);
+    assert_eq!(report["errors"], json!([]));
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    report["info"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| text(&p["problem"]).contains("your own"))
+        .map(|p| {
+            (
+                text(&p["profile"]),
+                text(&p["context"]),
+                text(&p["command"]),
+                text(&p["problem"]),
+            )
+        })
+        .collect()
+}
+
+const GIVES_WAY: &str = "the shipped `S` gives way to `S a` of your own keys, so `S` \
+                         alone does nothing; bind `S` too to have both";
+
+#[test]
+fn keys_lint_says_which_shipped_key_gives_way() {
+    let (_dir, mut session, _) = session("vi", S_A);
+    let row = |profile: &str| {
+        (
+            profile.to_owned(),
+            "document".to_owned(),
+            "view.send".to_owned(),
+            GIVES_WAY.to_owned(),
+        )
+    };
+    assert_eq!(
+        told(&mut session, json!({})),
+        [row("vi"), row("emacs"), row("less")]
+    );
+    assert_eq!(
+        told(&mut session, json!({"profiles": ["less"]})),
+        [row("less")]
+    );
+}
+
+#[test]
+fn guard_keys_lint_says_nothing_of_keys_that_take_no_shipped_one() {
+    let keys = "[keys.document]\n\"s a\" = \"config.list\"\n\"S\" = \"config.list\"\n\
+                \"S b\" = \"config.list\"\n\"esc x\" = \"config.list\"\n";
+    let (_dir, mut session, _) = session("less", keys);
+    assert_eq!(told(&mut session, json!({})), []);
+}
