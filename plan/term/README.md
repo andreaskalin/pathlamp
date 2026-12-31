@@ -113,10 +113,15 @@ Design stances:
   vt100, multiplexer smoke tests, and macOS and best-effort Windows.
   Demo: `TERM=vt100 pathlamp README.md` renders mono, ASCII, keyboard
   only.
-* [ ] **Milestone 6 — Platforms after 0.2.0** ([milestone-6-after-0-2.md](milestone-6-after-0-2.md)) — 20 pts
+* [ ] **Milestone 6 — Platforms after 0.2.0** ([milestone-6-after-0-2.md](milestone-6-after-0-2.md)) — 16 pts
   What the reviews of the Windows viewer and the first use on macOS
   found, and 0.2.0 did not wait for.
   Demo: on Windows, ending a program that pathlamp started ends what it
   started too.
+* [ ] **Milestone 7 — More terminals** ([milestone-7-more-terminals.md](milestone-7-more-terminals.md)) — 6 pts
+  PuTTY, links in Windows Terminal, and terminals that change their
+  colours while pathlamp runs (0.7, P136).
+  Demo: over ssh from PuTTY, `y` says that the copy cannot be taken and
+  what to do instead.
 
-Total: 195 pts across 6 milestones.
+Total: 197 pts across 7 milestones.

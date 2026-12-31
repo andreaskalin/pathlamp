@@ -4,7 +4,7 @@ Goal: install pathlamp on Ubuntu, Arch and macOS with the system's own
 package manager, and drop it onto a fresh remote host as one static
 binary.
 
-Phase: 5
+Phase: 9 (0.7: Andreas, 2026-12-31, P136; in 0.3 before that)
 Depends on: release/milestone-2 (0.2.0 is on crates.io).
 
 Demo: an Arch package; a Debian package; a static binary copied to a

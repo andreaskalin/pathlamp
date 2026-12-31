@@ -44,12 +44,13 @@ their `Depends on:` lines allow.
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
 | 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; on crates.io | 366 | 1032 |
-| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes; packages | 225 | 619 |
+| 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 214 | 588 |
 | 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 53 | 184 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
 | 8 | Own keys and behaviour | Version 0.6: own key profile files, options for single rules, several commands on a key; last, and cut if too hard, all behaviour as configuration (P135) | 9 | 42 |
-| 9 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **847** | **2579** |
+| 9 | Installing and leftovers | Version 0.7: packages and static binaries; PuTTY; what 0.3 did not wait for; open for more from the backlog (P136) | 14 | 39 |
+| 10 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
+| | **Total** | | **850** | **2587** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -57,7 +58,8 @@ The MVP is phases 1 to 3: 174 stories, 607 points.
 finished, bugs included. Then 0.4 with mermaid, mathematics and images
 in that order of wishes, starting with a study of drawing as text or as
 images (markdown 6); then the language servers in 0.5; own keys and
-behaviour in 0.6 (Andreas, 2026-12-30, P135); plugins and web later. This is the order of 2026-10-27, which P116 had turned round for
+behaviour in 0.6 (Andreas, 2026-12-30, P135); packages, PuTTY and what is
+left from 0.3 in 0.7 (Andreas, 2026-12-31, P136); plugins and web later. This is the order of 2026-10-27, which P116 had turned round for
 a day.
 
 Milestones per phase:
@@ -68,11 +70,12 @@ Milestones per phase:
 | 2 | core 2, nav 1, nav 2, nav 3, keys 2, tui 2, tui 3 |
 | 3 | core 3, core 4, core 5, markdown 3, markdown 4, search 1, term 2, term 3, term 4, keys 3, tui 4, tui 5, tui 6, tui 8, tui 9, tui 11 |
 | 4 | markdown 5, nav 4, nav 5, search 2, search 3, term 5, tui 7, tui 12, ext 1, ext 2, code 1, release 1, release 2, release 3 |
-| 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2, code 6, release 4, release 5, term 6 |
+| 5 | ext 3, ext 4, code 2, code 5, code 3, git 1, git 2, code 6, release 5, term 6 |
 | 6 | markdown 6, tui 10, tui 13, core 6 |
 | 7 | code 4 |
 | 8 | keys 4, keys 5 |
-| 9 | ext 5, web 1, web 2 |
+| 9 | release 4, release 6, term 7 |
+| 10 | ext 5, web 1, web 2 |
 
 ## Tracks
 
@@ -96,7 +99,7 @@ All tracks are fully broken out to story files.
   project search with scopes, fuzzy finding. 3 milestones, 63 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
   clipboard, hyperlinks, mouse, old terminals, other platforms, and the
-  pseudo-terminal test harness. 6 milestones, 195 pts.
+  pseudo-terminal test harness. 7 milestones, 197 pts.
 * [**Keys**](keys/README.md) — key model, contexts, stacked profiles
   (vi, emacs, less), user key maps, and the lint that keeps defaults
   safe inside a multiplexer. 5 milestones, 99 pts.
@@ -115,7 +118,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 5 milestones, 999 pts.
+  documentation. 6 milestones, 1005 pts.
 
 ## Wishes
 

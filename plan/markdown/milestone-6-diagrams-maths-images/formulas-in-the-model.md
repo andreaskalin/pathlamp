@@ -78,7 +78,7 @@ Traps:
 * A table row that starts with `[^` or with a fence's marks holds no formula with a
   bracket or a backtick. `H$_2$O` and `2$\times$3` hold none; `$5 - 6$` does.
 * The fuzzing found two faults that are older than this story: parser-panic-ends-nothing and
-  code-spans-after-an-open-one, both in release 5.
+  code-spans-after-an-open-one, in release 5 and release 6.
 
 **Verified** 2026-12-27 by the orchestrator: the diff read; `xtask red` 21 of 21; two opus
 reviews found seven ways of losing text, a table row whose time was quadratic and a net that

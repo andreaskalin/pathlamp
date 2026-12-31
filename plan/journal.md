@@ -12,6 +12,8 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-31. A version 0.7 for what 0.3 need not wait for (P136).** Andreas asked what was left for 0.3. Installing without cargo, PuTTY and six other stories moved to 0.7, and three from the backlog came with them; 0.4 keeps its scope. Plugins and web are phase 10 now. No code.
+
 **2026-12-30, morning. A large file no longer holds the viewer.** The four open points of the large file's review are settled, and large-file-parsed-beside-the-loop and large-file-answers-a-script are merged. The memory of ten files at once was mostly the documents themselves; the
 real fault beside it was that a closed file went on being parsed, so four are parsed at a time now. Then socket-answers-escaped: everything the server writes goes through one writer that escapes. New story: session-name-in-messages.
 Before noon large-file-read-again: a large file that an agent writes to is parsed beside the main loop too. Its review found four faults by reading, and random walks nothing further; after the mends the walks seemed to fail, and the fault was in the walks' twin. New story: follow-moves-to-the-second-write. Then session-name-in-messages, and from its review the story panic-text-is-plain.
