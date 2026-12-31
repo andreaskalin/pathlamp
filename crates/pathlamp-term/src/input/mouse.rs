@@ -67,8 +67,8 @@ pub enum MouseReport {
 pub enum MouseEvent {
     /// Pressed, the first time since the focus came: the press that may
     /// have brought it. What becomes of it is still to come. No other
-    /// press is told, but one while another is held: of that one nothing
-    /// comes any more.
+    /// press is told, but one after a press that nothing came of, whose
+    /// release was lost.
     Press {
         button: Button,
         at: Cell,
@@ -167,6 +167,9 @@ pub struct MouseAggregator {
     held: Option<(Button, Cell)>,
     /// The focus came, and no button was pressed since.
     came: bool,
+    /// Nothing has come of the last press: no click and no drag, and no
+    /// focus report that forgot it. It may be held no more.
+    unsettled: bool,
 }
 
 impl MouseAggregator {
@@ -178,6 +181,7 @@ impl MouseAggregator {
     pub fn focus(&mut self, gained: bool) {
         self.held = None;
         self.came = gained;
+        self.unsettled = false;
     }
 
     /// The gesture `report` completes or carries on, if it does.
@@ -185,7 +189,8 @@ impl MouseAggregator {
         match report {
             MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
             MouseReport::Press(button, at) => {
-                let lost = self.held.replace((button, at)).is_some();
+                self.held = Some((button, at));
+                let lost = std::mem::replace(&mut self.unsettled, true);
                 let told = std::mem::take(&mut self.came) || lost;
                 told.then_some(MouseEvent::Press { button, at })
             }
@@ -198,6 +203,7 @@ impl MouseAggregator {
                 if held != button {
                     return None;
                 }
+                self.unsettled = false;
                 Some(if from == to {
                     MouseEvent::Click { button, at: to }
                 } else {
