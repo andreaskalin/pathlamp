@@ -18,6 +18,16 @@ so that the next `S` sends what I marked.
   2. A press that comes in the same read as `ESC [ I` or within 100 ms after it, and its release, do nothing else than bring the focus back. The time is by the loop's clock, so that a test sets it.
   3. Any other click while something is selected ends the selection.
   4. Inside tmux (`TMUX` set) a click leaves the selection as it is, since the viewer cannot tell whether tmux says what it must; the same in a terminal that has sent no focus event since the start (Andreas agreed to this).
+* **What happens in zellij, seen 2026-12-31** with the viewer itself (zellij 0.45.1, with mode 1004 and without: the same bytes but for the reports):
+  * The click that changes the pane is a release alone, and the viewer ignores that already. It is the **next** click in the viewer that stretches the selection.
+  * A press in the viewer that is let go in another pane: zellij sends the press and never the release. The viewer holds the press, and the release of the click back, however much later, ends a drag from there: the selection becomes another. Rule 1 does not cover it.
+* **Settled 2026-12-31**, what the tests had left open:
+  5. A focus report, in or out, forgets a press that is held: a release after it is one without its press.
+  6. The click that ends a selection of the cursor mode also puts the cursor where it was made, and the mode stays on, as in vim. Outside the mode it only ends the selection, as today.
+  7. Where a click leaves the selection (rule 4) it does nothing else either, on a pane too: what a click there does could move the selection's end.
+  8. A press that brings the focus back and is then dragged selects, as any drag. Its click does not count as the first of a double click.
+  9. Mode 1004 is asked for with the mouse modes only: not with `--mouse=never` or while `term.mouse` is off.
+  * With this a click no longer extends a selection in the cursor mode, as it did; keys, a drag and a triple click that is dragged on do.
 * The mode is asked for and given back by pathlamp-term with the others: at the end, on suspend, for an external program and after a panic. The two sequences must never reach the document as keys.
 * **The rules in one place** (Andreas, 2026-12-30): what ends or keeps a selection, and later a chosen link, is asked of one small function in pathlamp-tui ("does this event end it?"), begun here and used by wheel-leaves-a-selection and moving-on-ends-the-choice-of-a-link too, so that options are easy to add in 0.6. No option and no configuration now. What is no rule of behaviour (another document, a reload) may stay where it is. If it makes this story clearly larger, only the rules of this story go there, and the story says so.
 * A drag, a double click and a triple click make a new selection, as today. A click on a link follows it, as today, unless it only brings the focus back.
@@ -34,5 +44,5 @@ so that the next `S` sends what I marked.
 
 ## Execution notes
 
-* **Crates:** pathlamp-term, pathlamp-tui. Split roles (it touches the lifecycle and the main loop's input).
+* **Crates:** pathlamp-term, pathlamp-tui, pathlamp-core (the loop's events). Split roles (it touches the lifecycle and the main loop's input).
 * **Points:** 3. **Model:** sonnet for the tests, opus for the implementation (the main loop).
