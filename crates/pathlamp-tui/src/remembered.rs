@@ -31,14 +31,16 @@ use crate::view::{DocView, Position, ViewState};
 #[derive(Clone)]
 pub(crate) enum Remembered {
     /// The cursor of the cursor mode.
-    Cursor(HeldPlace, Told),
+    Cursor(Box<Told>),
     /// The free end of a selection made outside the mode, which has it.
     End,
 }
 
-/// What is told of a remembered cursor.
+/// A remembered cursor, and what is told of it.
 #[derive(Clone)]
 pub(crate) struct Told {
+    /// Where it is, to be shown again.
+    held: HeldPlace,
     pub(crate) position: Position,
     pub(crate) outline: Option<(usize, usize)>,
     pub(crate) place: Place,
@@ -62,7 +64,7 @@ impl DocView {
     /// What is told of the cursor of the mode, when it is remembered.
     pub(crate) fn told(&self) -> Option<&Told> {
         match self.remembered.as_ref()? {
-            Remembered::Cursor(_, told) => Some(told),
+            Remembered::Cursor(told) => Some(told),
             Remembered::End => None,
         }
     }
@@ -88,21 +90,21 @@ impl DocView {
     /// The layout line the cursor is drawn on: that of the remembered one,
     /// `None` while the window does not hold it.
     pub(crate) fn cursor_line_drawn(&self) -> Option<usize> {
-        let Some(Remembered::Cursor(place, told)) = &self.remembered else {
+        let Some(told) = self.told() else {
             return Some(self.cursor);
         };
         let offset = told.place.offset;
         let row = self
             .holds_offset(offset)
             .then(|| self.row_of(offset, told.spacer))??;
-        let row = self.row_in_drawing(self.base + row, place.held.drawn);
+        let row = self.row_in_drawing(self.base + row, told.held.held.drawn);
         Some(row - self.base)
     }
 
     /// The view on the remembered cursor, on the row of the screen it had, and
     /// the selection's free end with it.
-    fn show_remembered(&mut self, place: HeldPlace, told: &Told, rows: usize) {
-        self.show_again(place, rows);
+    fn show_remembered(&mut self, told: &Told, rows: usize) {
+        self.show_again(told.held, rows);
         if told.is_free_end {
             self.free_at_cursor();
         }
@@ -115,8 +117,8 @@ impl DocView {
         let top = self.global_top();
         match self.remembered.take() {
             None => {}
-            Some(Remembered::Cursor(place, told)) => {
-                self.show_remembered(place, &told, rows);
+            Some(Remembered::Cursor(told)) => {
+                self.show_remembered(&told, rows);
                 let cursor = self.global_cursor();
                 let on_screen = (top..top.saturating_add(rows)).contains(&cursor);
                 if on_screen && top != self.global_top() {
@@ -141,8 +143,8 @@ impl DocView {
     /// Forgets the place: the cursor is where the view's own is, on the
     /// screen, and the selection as it was.
     pub(crate) fn forget_place(&mut self) {
-        if let Some(Remembered::Cursor(place, _)) = self.remembered.take() {
-            self.column = place.column();
+        if let Some(Remembered::Cursor(told)) = self.remembered.take() {
+            self.column = told.held.column();
         }
         self.park();
     }
@@ -167,19 +169,18 @@ impl ViewState {
             area.remembered = Some(Remembered::End);
             return;
         };
+        let held = area.place_to_keep(line).zip(area.position());
+        let Some((held, position)) = held else { return };
         let spacer = area.spacer(area.cursor);
-        let told = area.position().map(|position| Told {
+        area.remembered = Some(Remembered::Cursor(Box::new(Told {
+            held,
             position,
             outline: area.outline_place(),
             place,
             spacer,
             is_free_end: area.free_put() == Some((place.offset, spacer)),
-        });
-        let held = area.place_to_keep(line);
-        if let Some((held, told)) = held.zip(told) {
-            area.remembered = Some(Remembered::Cursor(held, told));
-            area.column = None;
-        }
+        })));
+        area.column = None;
     }
 
     /// Goes back to the place the wheel left, if one is remembered, before the
@@ -203,10 +204,9 @@ impl ViewState {
     pub(crate) fn at_place<T>(&mut self, ask: impl FnOnce(&mut Self) -> T) -> T {
         let rows = self.doc_rows().unwrap_or(0);
         let area = self.area_mut();
-        let place = match &area.remembered {
-            Some(Remembered::Cursor(place, _)) => *place,
-            // The end of a selection is not where the cursor is.
-            _ => return ask(self),
+        // The end of a selection is not where the cursor is.
+        let Some(place) = area.told().map(|told| told.held) else {
+            return ask(self);
         };
         let remembered = area.remembered.take();
         let (anchor, held): (Anchor, _) = (area.anchor(), area.held);
@@ -232,8 +232,8 @@ impl ViewState {
             document: area.document_shown(),
             place: area.place_to_keep(None)?,
         };
-        if let Some(Remembered::Cursor(place, told)) = area.remembered.take() {
-            area.show_remembered(place, &told, rows);
+        if let Some(Remembered::Cursor(told)) = area.remembered.take() {
+            area.show_remembered(&told, rows);
         }
         Some(screen)
     }

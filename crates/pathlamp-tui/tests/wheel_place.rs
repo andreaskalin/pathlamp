@@ -418,3 +418,27 @@ fn a_prompt_given_up_leaves_the_screen_and_a_search_begins_at_the_cursor() {
         assert_eq!(state(&mut view), state(&mut twin), "{chord}");
     }
 }
+
+/// While it is on the screen the cursor is drawn at its place, and scrolls
+/// with the text.
+#[test]
+fn a_cursor_the_wheel_leaves_on_the_screen_is_drawn_at_its_place() {
+    for by_rows in [false, true] {
+        let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
+        ok(&mut view, "view.cursor", json!({ "line": 5, "col": 3 }));
+        let mode = if by_rows { "line" } else { "char" };
+        ok(&mut view, "sel.start", json!({ "mode": mode }));
+        ok(&mut view, "view.cursor", json!({ "line": 6, "col": 7 }));
+        view.draw().unwrap();
+        let styles = |view: &EventLoop, rows: std::ops::Range<u16>| -> Vec<_> {
+            rows.flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+                .map(|(x, y)| view.front_end().style_at(x, y))
+                .collect()
+        };
+        let before = styles(&view, 3..9);
+
+        ticks(&mut view, true, 2);
+
+        assert_eq!(styles(&view, 1..7), before, "{by_rows}");
+    }
+}
