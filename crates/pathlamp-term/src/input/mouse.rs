@@ -15,7 +15,8 @@
 //! at another cell a drag from the press to the release. Each motion
 //! with the button held is a motion from the press cell to the
 //! pointer, so that a client can follow a drag before it ends. A press
-//! alone is no event, but for the first after the focus came. The
+//! alone is no event, but for the first after the focus came and one after
+//! a press that was never let go. The
 //! [`Decoder`](super::Decoder) owns one, so the state of a gesture
 //! lives with the one place every byte of input goes through; the
 //! reports are the unit that is parsed, so a report split over reads
@@ -66,7 +67,8 @@ pub enum MouseReport {
 pub enum MouseEvent {
     /// Pressed, the first time since the focus came: the press that may
     /// have brought it. What becomes of it is still to come. No other
-    /// press is told.
+    /// press is told, but one while another is held: of that one nothing
+    /// comes any more.
     Press {
         button: Button,
         at: Cell,
@@ -183,8 +185,9 @@ impl MouseAggregator {
         match report {
             MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
             MouseReport::Press(button, at) => {
-                self.held = Some((button, at));
-                std::mem::take(&mut self.came).then_some(MouseEvent::Press { button, at })
+                let lost = self.held.replace((button, at)).is_some();
+                let told = std::mem::take(&mut self.came) || lost;
+                told.then_some(MouseEvent::Press { button, at })
             }
             MouseReport::Motion(button, to) => {
                 let (_, from) = self.held.filter(|(held, _)| *held == button)?;
