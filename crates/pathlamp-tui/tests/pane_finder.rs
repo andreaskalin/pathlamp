@@ -2656,3 +2656,118 @@ fn what_is_under_the_finders_does_not_show_through() {
         }
     });
 }
+
+// How wide the columns are.
+
+impl Viewer {
+    /// The command and the directory of the row of `id`, as they are
+    /// shown: the row without its id and the `title`.
+    #[track_caller]
+    fn command_and_directory(&mut self, id: &str, title: &str) -> String {
+        let row = words(&self.row(id));
+        let shown = row
+            .strip_prefix(id)
+            .and_then(|rest| rest.strip_suffix(title));
+        shown
+            .unwrap_or_else(|| panic!("{id} … {title}: {row:?}"))
+            .trim()
+            .to_owned()
+    }
+}
+
+#[test]
+fn a_wide_screen_cuts_no_command_or_directory() {
+    isolated("a_wide_screen_cuts_no_command_or_directory", |s| {
+        let command = format!("claude --resume {}", "x".repeat(40));
+        let directory = format!("/srv/{}/end", "d".repeat(50));
+        s.zellij(&[pane(4, &command, &directory, "Review")]);
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        let row = v.row("terminal_4");
+        assert!(row.contains(&command), "{row:?}");
+        assert!(row.contains(&directory), "{row:?}");
+        // Narrower, they are cut, and no further than the width asks.
+        v.resize(100, 30);
+        let row = v.row("terminal_4");
+        assert!(row.contains('…') && row.ends_with("Review"), "{row:?}");
+        assert!(cells(row.trim_end()) >= 90, "{row:?}");
+    });
+}
+
+#[test]
+fn panes_that_differ_are_not_shown_alike_on_a_narrow_screen() {
+    isolated(
+        "panes_that_differ_are_not_shown_alike_on_a_narrow_screen",
+        |s| {
+            let tree = |name: &str| {
+                format!("/srv/andreas/worktrees/shop-feature-{name}/services/payments/src/main")
+            };
+            let test = |name: &str| format!("cargo test -p pathlamp-tui --test pane_{name} -q");
+            let cases = [
+                // Two programs run by one interpreter.
+                (
+                    "node /usr/lib/node_modules/@openai/codex/bin/codex.js".to_owned(),
+                    "/srv/a".to_owned(),
+                    "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js".to_owned(),
+                    "/srv/a".to_owned(),
+                    ["codex.js", "cli.js"],
+                ),
+                // Two worktrees with the same end.
+                (
+                    "claude".to_owned(),
+                    tree("a"),
+                    "claude".to_owned(),
+                    tree("b"),
+                    ["feature-a", "feature-b"],
+                ),
+                // Two commands that part far from where they begin.
+                (
+                    test("finder"),
+                    "/srv/a".to_owned(),
+                    test("filter"),
+                    "/srv/a".to_owned(),
+                    ["finder", "filter"],
+                ),
+            ];
+            for (command, directory, other, elsewhere, tells) in cases {
+                s.zellij(&[
+                    pane(4, &command, &directory, "one"),
+                    pane(5, &other, &elsewhere, "two"),
+                ]);
+                let mut v = s.viewer();
+                v.resize(80, 24);
+                v.select();
+                v.open_list();
+                let first = v.command_and_directory("terminal_4", "one");
+                let second = v.command_and_directory("terminal_5", "two");
+                assert_ne!(first, second);
+                assert!(first.contains(tells[0]), "{first:?}");
+                assert!(second.contains(tells[1]), "{second:?}");
+            }
+        },
+    );
+}
+
+#[test]
+fn a_directory_of_joined_emoji_widens_its_column_by_what_is_drawn() {
+    isolated(
+        "a_directory_of_joined_emoji_widens_its_column_by_what_is_drawn",
+        |s| {
+            // Each is two columns as a string and six drawn one character
+            // after the other.
+            let family = "👨\u{200d}👩\u{200d}👧".repeat(12);
+            s.zellij(&[
+                pane(4, "claude", &format!("/{family}/end"), "one"),
+                pane(5, "claude", "/srv/a", "two"),
+            ]);
+            let mut v = s.viewer();
+            v.resize(80, 24);
+            v.select();
+            v.open_list();
+            let (_, heading) = v.heading().unwrap();
+            assert!(column(&heading, "title") <= 68, "{heading:?}");
+            assert!(v.row("terminal_5").contains("two"), "{}", v.all());
+        },
+    );
+}
