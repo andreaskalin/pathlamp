@@ -31,7 +31,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
@@ -195,15 +195,21 @@ impl Changes {
     /// arrived at `arrived`: any change from before the file was read is in
     /// that text. One that arrived later is in it when the file, which `path`
     /// names, looks as it did at that read, and it is not `reading` again, for
-    /// that text is newer. Where the look of the file was not taken, it is the
-    /// one the reload was for when no other was and it arrived not long after.
-    /// `None` when the change is in no reload yet.
+    /// that text is newer. Where the look of the file was not taken, or cannot
+    /// tell ([`stamp_tells_writes_apart`]), it is the one the reload was for
+    /// when no other was and it arrived not long after. `None` when the change
+    /// is in no reload yet.
     fn line_of(&mut self, path: &str, arrived: Instant, reading: bool) -> Option<Option<usize>> {
         let noted = self.reloads.get_mut(path)?;
         if arrived > noted.read.at {
+            let is_the_one = !noted.told && noted.at + HOLD >= arrived;
             let is_in_it = match &noted.read.stamp {
-                Some(stamp) => stamp_of(Path::new(path)).as_ref() == Some(stamp),
-                None => !noted.told && noted.at + HOLD >= arrived,
+                Some(stamp) => {
+                    let file = Path::new(path);
+                    stamp_of(file).as_ref() == Some(stamp)
+                        && (stamp_tells_writes_apart(file) || is_the_one)
+                }
+                None => is_the_one,
             };
             if reading || !is_in_it {
                 return None;
@@ -278,6 +284,20 @@ impl Changes {
                 .collect(),
         }
     }
+}
+
+/// Whether the stamp of `file` can tell two writes of one length apart. It
+/// cannot where the file system counts whole seconds (FAT, HFS+, some network
+/// mounts), which shows as a modification time of whole seconds. On a fine
+/// clock a time is rarely one by chance, and the rule for no stamp is then
+/// right enough. Asked of a file that has the stamp in question, so that its
+/// time is that of the stamp.
+fn stamp_tells_writes_apart(file: &Path) -> bool {
+    std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .is_some_and(|since| since.subsec_nanos() != 0)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
