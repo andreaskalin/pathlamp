@@ -103,6 +103,16 @@ const ANY_CHAR: Key = Key {
     },
 };
 
+/// `esc` without a modifier.
+const ESC: Key = Key {
+    code: KeyCode::Esc,
+    mods: Modifiers {
+        ctrl: false,
+        alt: false,
+        shift: false,
+    },
+};
+
 /// The text `{char}` stands for in a command bound to a sequence that
 /// ends in `<char>`.
 const CHAR_PLACEHOLDER: &str = "{char}";
@@ -221,8 +231,13 @@ impl Resolver {
     /// the second is the result of processing `key` from the empty state
     /// (vi behaviour), so no keystroke is lost inside the timeout window.
     /// `esc` after such a pending sequence cancels without resolving.
+    ///
+    /// A plain `esc` that is both, typed with nothing pending, does not
+    /// wait: the outcomes are [`Outcome::Resolved`] for its own binding and
+    /// [`Outcome::Pending`] without a timeout, and `esc` stays the start of
+    /// the sequences.
     pub fn feed(&mut self, bindings: &impl KeyLookup, key: Key) -> Vec<Outcome> {
-        let esc = key.code == KeyCode::Esc && key.mods == Modifiers::default();
+        let esc = key == ESC;
         if let Some(command) = self.fallback.take()
             && !esc
         {
@@ -234,6 +249,24 @@ impl Resolver {
                 out.extend(self.feed(bindings, key));
                 return out;
             }
+        }
+        // A bound `esc` that also begins sequences does not wait for
+        // them: it runs at once and stays their start.
+        if esc
+            && self.is_empty()
+            && let Lookup::Both(command) = bindings.lookup(&[key])
+        {
+            let command = command.to_string();
+            self.keys.push(key);
+            let resolved = Resolution {
+                command,
+                count: None,
+                keys: vec![key],
+            };
+            return vec![
+                Outcome::Resolved(resolved),
+                Outcome::Pending { timeout: None },
+            ];
         }
         vec![self.feed_one(bindings, key, esc)]
     }
@@ -315,8 +348,16 @@ impl Resolver {
     }
 
     /// Whether `key` leaves a lone pending `esc` behind.
-    pub fn esc_lets_go(&self, _bindings: &impl KeyLookup, _key: Key) -> bool {
-        false
+    ///
+    /// True when a lone `esc` is all that is pending and `key` is not
+    /// `esc` and begins no sequence with it. The caller then
+    /// [`reset`](Resolver::reset)s and reads the bindings anew before it
+    /// feeds `key`, which so acts as itself.
+    pub fn esc_lets_go(&self, bindings: &impl KeyLookup, key: Key) -> bool {
+        self.count.is_none()
+            && self.keys == [ESC]
+            && key != ESC
+            && bindings.lookup(&[ESC, key]) == Lookup::Unbound
     }
 
     /// True when no count or key is pending.
@@ -726,8 +767,11 @@ mod tests {
                     seq.push(key);
                     key != k("esc") && b.lookup(&seq) == Lookup::Unbound
                 });
+                let runs_at_once = key == k("esc")
+                    && r.is_empty()
+                    && matches!(b.lookup(&[key]), Lookup::Both(_));
                 let out = r.feed(&b, key);
-                if expect_replay {
+                if expect_replay || runs_at_once {
                     prop_assert!(out.len() == 2);
                     prop_assert!(matches!(out[0], Outcome::Resolved(_)));
                 } else {
