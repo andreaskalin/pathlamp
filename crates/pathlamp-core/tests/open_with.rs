@@ -731,6 +731,36 @@ fn a_file_with_no_rule_goes_to_the_opener_in_the_slot_with_the_path_as_its_last_
     assert_eq!(config.captured("opener").unwrap(), [file]);
 }
 
+/// An opener that starts the application and ends leaves it the output it
+/// has itself.
+#[test]
+fn the_job_ends_with_the_opener_and_not_with_the_application_it_left_behind() {
+    let config = Config::new("forks");
+    let mut session = config.session("");
+    let (stay, gone) = (config.path("stay"), config.path("gone"));
+    fs::write(&stay, "").unwrap();
+    config.stub(
+        "opener",
+        4,
+        &format!(
+            "(n=0; while [ -e '{}' ] && [ $n -lt 1200 ]; do n=$((n + 1)); sleep 0.05; done\n\
+             : > '{}') &\n\
+             echo out; echo err >&2",
+            stay.display(),
+            gone.display()
+        ),
+    );
+    let file = config.file("a.pdf");
+    let result = open_with(&mut session, json!({"path": file}));
+    let left = !gone.exists();
+    fs::remove_file(stay).unwrap();
+    assert_eq!(
+        result.unwrap(),
+        json!({"exit": 4, "stdout": "", "stderr": "", "truncated": false})
+    );
+    assert!(left, "the job waited for the application");
+}
+
 #[test]
 fn a_typed_path_that_is_not_there_is_named_absolute_and_a_typed_dash_stays_a_dash() {
     let config = Config::new("typed");
