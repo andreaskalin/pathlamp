@@ -226,6 +226,26 @@ fn sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing() {
     assert!(!sandbox.socket().exists(), "the socket file is left");
 }
 
+/// What the end waits for a terminal that takes nothing is not over yet when
+/// this one reads again: it gets everything.
+#[test]
+fn guard_a_continued_viewer_ended_by_sigterm_gives_back_a_terminal_that_reads_again() {
+    let sandbox = Sandbox::new();
+    let viewer = sandbox.viewer();
+    sandbox.hold_up(&viewer);
+    viewer.harness.signal(Signal::Cont).unwrap();
+    // Time to handle it, or it would come after the other.
+    std::thread::sleep(Duration::from_millis(300));
+    viewer.harness.signal(Signal::Term).unwrap();
+    viewer.harness.read(Reading::All);
+    let status = viewer.harness.wait_ended(ENDED).unwrap();
+    assert_ended_for(Signal::Term, &status);
+    assert_eq!(viewer.harness.settings().unwrap(), viewer.before);
+    let modes = viewer.harness.modes().unwrap();
+    assert!(!modes.alternate_screen, "{modes:?}");
+    assert!(modes.cursor_visible && !modes.bracketed_paste, "{modes:?}");
+}
+
 /// As before SIGQUIT gave the terminal back: whatever else it does, it ends
 /// such a viewer.
 #[test]

@@ -65,6 +65,10 @@
 //! `fail-writing` and `fail-raw-mode` make the next giving back fail, in
 //! what it writes or in switching raw mode off, and `failing-leave` leaves
 //! and expects that.
+//! `suspend-panic` suspends as Ctrl-Z does and panics at once when that
+//! returns, and `slow-clean-up` has each panic take a while after the
+//! terminal is given back. `stalled-tstp` holds standard output, sends this
+//! process `SIGTSTP`, and `SIGTERM` once that one waits for the output.
 //! `failed-resume` gives the terminal back as a suspend does and resumes
 //! twice: first without a file descriptor to be had, which raw mode needs
 //! when standard input is not the terminal, and then with one.
@@ -684,6 +688,34 @@ fn stop_for_two_signals() -> io::Result<()> {
     Ok(())
 }
 
+/// Panics at once when a suspend returns, whose resume is still to come on
+/// its own thread.
+fn panic_after_a_suspend() -> io::Result<()> {
+    suspend::suspend().map_err(io::Error::other)?;
+    panic!("the main thread panics after a suspend")
+}
+
+/// Has a `SIGTSTP` wait for standard output, with the lock of the terminal,
+/// and then sends this process `SIGTERM`.
+fn stop_stalled() -> io::Result<()> {
+    let (holds, held) = mpsc::channel();
+    thread::spawn(move || {
+        let _output = io::stdout().lock();
+        let _ = holds.send(());
+        loop {
+            thread::park();
+        }
+    });
+    held.recv().expect("the other thread holds it");
+    signals::send(std::process::id(), Signal::Tstp)?;
+    // Time to handle it: nothing says that it waits.
+    thread::sleep(Duration::from_millis(200));
+    signals::send(std::process::id(), Signal::Term)?;
+    loop {
+        thread::park();
+    }
+}
+
 /// A `leave` that is to fail.
 fn failing_leave() -> io::Result<()> {
     match lifecycle::leave() {
@@ -904,6 +936,12 @@ fn main() -> ExitCode {
                 Ok(())
             }
             "failing-leave" => failing_leave(),
+            "suspend-panic" => panic_after_a_suspend(),
+            "slow-clean-up" => {
+                lifecycle::on_panic(|| thread::sleep(Duration::from_millis(100)));
+                Ok(())
+            }
+            "stalled-tstp" => stop_stalled(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
