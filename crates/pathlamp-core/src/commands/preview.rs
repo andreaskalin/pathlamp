@@ -12,6 +12,8 @@ use pathlamp_command::{
 };
 use pathlamp_fs::{ListOptions, SortKey};
 use pathlamp_model::{Document, DocumentKind};
+use pathlamp_platform::sight::Sight;
+use pathlamp_text::sanitise_line;
 use serde::Serialize;
 
 use super::dir::list_error;
@@ -63,6 +65,8 @@ struct Entry {
     hidden: bool,
     sort: SortKey,
     reverse: bool,
+    /// By which it is told whether the entry leads away.
+    sight: Sight,
 }
 
 /// The most of a file a preview reads: well under a frame to parse,
@@ -202,6 +206,7 @@ fn entry_under_cursor(open: &Open) -> Result<Entry, Error> {
         hidden: view.hidden,
         sort: view.sort,
         reverse: view.reverse,
+        sight: open.sight().clone(),
     })
 }
 
@@ -234,6 +239,16 @@ fn stop_if_cancelled(worker: &Worker) -> Result<(), Error> {
 fn preview(entry: &Entry, threshold: usize, blocks: usize) -> Result<Preview, Error> {
     let file = entry.path.as_path();
     let path = file.to_string_lossy().into_owned();
+    // Again, for the listing may be older than the link.
+    let leads = entry.sight.leads(file, Path::new(&entry.directory));
+    if let Some(why) = leads.away() {
+        let what = sanitise_line(&pathlamp_fs::link_away(file, why));
+        return Err(Error::not_permitted(
+            "doc.unreadable",
+            format!("cannot read `{path}`: {what}"),
+        )
+        .with_data("path", path.into()));
+    }
     if entry.is_dir_like {
         let (document, truncated) = listing(entry, &path, blocks)?;
         return Ok(Preview::Directory {
@@ -274,7 +289,8 @@ fn preview(entry: &Entry, threshold: usize, blocks: usize) -> Result<Preview, Er
 /// directory document, in the open document's sort and hidden state,
 /// and whether it has more.
 fn listing(entry: &Entry, path: &str, blocks: usize) -> Result<(Document, bool), Error> {
-    let mut entries = pathlamp_fs::list(
+    let mut entries = pathlamp_fs::list_in(
+        &entry.sight,
         Path::new(path),
         ListOptions {
             hidden: entry.hidden,

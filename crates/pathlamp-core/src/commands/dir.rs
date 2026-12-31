@@ -13,6 +13,7 @@ use pathlamp_fs::{EntryError, ListOptions, SortKey};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_nav::TreeNode;
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -151,8 +152,9 @@ pub(super) fn list_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
-fn list_sorted(path: &Path, view: &DirView) -> io::Result<Vec<pathlamp_fs::Entry>> {
-    let mut entries = pathlamp_fs::list(
+fn list_sorted(sight: &Sight, path: &Path, view: &DirView) -> io::Result<Vec<pathlamp_fs::Entry>> {
+    let mut entries = pathlamp_fs::list_in(
+        sight,
         path,
         ListOptions {
             hidden: view.hidden,
@@ -179,16 +181,16 @@ fn entry_error(e: &io::Error) -> EntryError {
 /// The nodes for `entries`, with the expanded directories listed (lazily:
 /// only those in `view.expanded`). A directory that cannot be listed is
 /// marked with the error and dropped from the expanded set.
-fn grow(entries: Vec<pathlamp_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
+fn grow(sight: &Sight, entries: Vec<pathlamp_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
     entries
         .into_iter()
         .map(|entry| {
             let mut node = TreeNode::new(entry);
             if node.entry.is_dir_like && view.expanded.contains(&*node.entry.path.to_string_lossy())
             {
-                match list_sorted(&node.entry.path, view) {
+                match list_sorted(sight, &node.entry.path, view) {
                     Ok(children) => {
-                        node.children = grow(children, view);
+                        node.children = grow(sight, children, view);
                         node.expanded = true;
                     }
                     Err(e) => {
@@ -204,9 +206,9 @@ fn grow(entries: Vec<pathlamp_fs::Entry>, view: &mut DirView) -> Vec<TreeNode> {
 
 /// Lists `path` as `view` says, in `view`'s order, its expanded
 /// directories listed too.
-fn build(path: &str, view: &mut DirView) -> Result<Document, Error> {
-    let entries = list_sorted(Path::new(path), view).map_err(|e| list_error(path, &e))?;
-    view.nodes = grow(entries, view);
+fn build(sight: &Sight, path: &str, view: &mut DirView) -> Result<Document, Error> {
+    let entries = list_sorted(sight, Path::new(path), view).map_err(|e| list_error(path, &e))?;
+    view.nodes = grow(sight, entries, view);
     Ok(pathlamp_nav::tree_document(path, &view.visible()))
 }
 
@@ -229,7 +231,7 @@ fn current_directory(open: &Open) -> Result<(&Document, &DirView), Error> {
 fn relist(open: &mut Open, mut view: DirView) -> Result<Empty, Error> {
     let (old, _) = current_directory(open)?;
     let path = old.path.clone();
-    let document = build(&path, &mut view)?;
+    let document = build(open.sight(), &path, &mut view)?;
     let line = open.location().map_or(1, |l| l.pos.line);
     let (old, _) = current_directory(open)?;
     let line = pathlamp_nav::cursor_after_relist(old, &document, line);
@@ -245,7 +247,7 @@ pub(super) fn go(open: &mut Open, path: &str, left: Option<&str>) -> Result<Loca
         .directory_view(path)
         .map_or(DirView::default(), DirView::fresh);
     view.filter = None;
-    let document = build(path, &mut view)?;
+    let document = build(open.sight(), path, &mut view)?;
     let line = left
         .into_iter()
         .chain(open.cursor_memory().recall(path))
@@ -263,7 +265,7 @@ pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Docume
         .to_string_lossy()
         .into_owned();
     let mut view = DirView::default();
-    let document = build(&resolved, &mut view)?;
+    let document = build(open.sight(), &resolved, &mut view)?;
     let opened = open.open_directory(document, view).clone();
     open.take_entered();
     bus.publish("doc.opened", json!({"path": opened.path}));
@@ -274,7 +276,7 @@ pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Docume
 /// go to its entry in the history.
 pub(super) fn reopen(open: &mut Open, path: &str) -> Result<Document, Error> {
     let mut view = DirView::default();
-    let document = build(path, &mut view)?;
+    let document = build(open.sight(), path, &mut view)?;
     open.relist_closed(&document.path, view);
     Ok(document)
 }
@@ -390,7 +392,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .map_err(|e| list_error(&entry.path.to_string_lossy(), &e))?
                 .to_string_lossy()
                 .into_owned();
-            let location = if entry.is_dir_like {
+            // The entry of a link that leads away does not say what is there;
+            // the reader has asked for it now.
+            let location = if entry.is_dir_like || Path::new(&target).is_dir() {
                 go(open, &target, None)?
             } else {
                 refuse_special(Path::new(&target), &target)?;
@@ -670,10 +674,17 @@ fn resize(open: &mut Open, path: Option<&str>, expand: bool) -> Result<Empty, Er
     let mut nodes = std::mem::take(&mut view.nodes);
     let node = pathlamp_nav::find_node_mut(&mut nodes, &target).ok_or_else(no_entry)?;
     if expand {
-        if !view.expanded.contains(&key) {
-            match list_sorted(&target, &view) {
+        // The listing may be older than a link in the entry's place.
+        let away = open.sight().leads(&target, Path::new(&directory)).away();
+        if let Some(why) = away {
+            node.entry.error = Some(EntryError {
+                code: 1003,
+                message: pathlamp_fs::link_away(&target, why),
+            });
+        } else if !view.expanded.contains(&key) {
+            match list_sorted(open.sight(), &target, &view) {
                 Ok(children) => {
-                    node.children = grow(children, &mut view);
+                    node.children = grow(open.sight(), children, &mut view);
                     node.expanded = true;
                     view.expanded.insert(key);
                 }
@@ -773,8 +784,12 @@ fn sibling(open: &mut Open, threshold: usize, way: Way) -> Result<Location, Erro
         .directory_view(&parent)
         .map_or(DirView::default(), DirView::fresh);
     view.hidden |= name.starts_with('.');
-    let entries = list_sorted(Path::new(&parent), &view).map_err(|e| list_error(&parent, &e))?;
-    let next = sibling_of(&entries, &name, way, opens)?;
+    let entries = list_sorted(open.sight(), Path::new(&parent), &view)
+        .map_err(|e| list_error(&parent, &e))?;
+    // One that leads away is passed over, as nobody chose it.
+    let next = sibling_of(&entries, &name, way, |entry| {
+        open.sight().entry_leads(&entry.path).away().is_none() && opens(entry)
+    })?;
     let target = paths::canonicalize(&next.path)
         .map_err(|e| list_error(&next.path.to_string_lossy(), &e))?
         .to_string_lossy()

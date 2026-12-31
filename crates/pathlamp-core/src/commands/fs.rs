@@ -8,6 +8,7 @@ use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Regist
 use pathlamp_fs::{Ask, Resolved};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
+use pathlamp_text::sanitise_line;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -325,7 +326,7 @@ impl From<pathlamp_fs::Entry> for Entry {
             mtime: e.mtime,
             error: e.error.map(|e| EntryError {
                 code: e.code,
-                message: e.message,
+                message: sanitise_line(&e.message),
             }),
         }
     }
@@ -347,7 +348,7 @@ fn io_error(path: &str, e: &io::Error) -> Error {
 }
 
 fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "fs.list",
             Layer::Primitive,
@@ -361,7 +362,7 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
              set. A `path` that does not exist is error 1001, one that \
              cannot be read is error 1003.",
         ),
-        |p: ListParams| {
+        |open: &mut Open, p: ListParams| {
             let options = pathlamp_fs::ListOptions {
                 hidden: p.hidden,
                 ignore: p.ignore,
@@ -372,14 +373,14 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
                     Sort::Kind => pathlamp_fs::SortKey::Kind,
                 },
             };
-            let entries = pathlamp_fs::list(Path::new(&p.path), options)
+            let entries = pathlamp_fs::list_in(open.sight(), Path::new(&p.path), options)
                 .map_err(|e| io_error(&p.path, &e))?;
             Ok::<ListResult, Error>(ListResult {
                 entries: entries.into_iter().map(Entry::from).collect(),
             })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "fs.stat",
             Layer::Primitive,
@@ -389,8 +390,8 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
              not exist is error 1001; a path whose metadata cannot be \
              read is error 1003.",
         ),
-        |p: StatParams| {
-            let entry = pathlamp_fs::stat(Path::new(&p.path));
+        |open: &mut Open, p: StatParams| {
+            let entry = pathlamp_fs::stat_in(open.sight(), Path::new(&p.path));
             // Only a path that is not there at all fails; a broken link is
             // an entry with `error`, as in a listing.
             if let Some(err) = &entry.error

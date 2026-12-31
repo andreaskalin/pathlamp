@@ -8,8 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
+use pathlamp_platform::sight::Sight;
 
 use crate::rules::Filter;
 use crate::walk::unfiltered;
@@ -36,8 +38,8 @@ impl Kind {
 }
 
 /// Why an entry's metadata could not be read: `1001` for a missing target
-/// (a broken symbolic link), `1003` for anything else, as the command
-/// error codes.
+/// (a broken symbolic link), `1003` for anything else, such as a link that
+/// leads to another server and is not followed, as the command error codes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryError {
     pub code: i32,
@@ -83,6 +85,11 @@ pub struct ListOptions {
 /// canonical `dir` the paths of the entries have the canonical form
 /// ([`paths::canonicalize`]).
 pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
+    list_in(&Sight::default(), dir, options)
+}
+
+/// [`list`] in `sight`, which says whether a link in `dir` leads away.
+pub fn list_in(sight: &Sight, dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
     let dir = paths::literal(dir);
     let found: Vec<PathBuf> = if options.ignore {
         ignored_filtered(&dir)?
@@ -94,7 +101,7 @@ pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = found
         .into_iter()
         .filter(|p| options.hidden || !is_hidden(p))
-        .map(|p| stat(&paths::plain(p)))
+        .map(|p| stat_in(sight, &paths::plain(p)))
         .collect();
     sort(&mut entries, options.sort);
     Ok(entries)
@@ -120,8 +127,26 @@ fn is_hidden(path: &Path) -> bool {
         .is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
+/// What is told of the link at `path`, which leads away for the reason
+/// `why`, in place of what is there. What the link says is a text from the
+/// disk, to be made clean before it is shown.
+pub fn link_away(path: &Path, why: Why) -> String {
+    match (why, std::fs::read_link(path)) {
+        (Why::Elsewhere, Ok(text)) => {
+            format!("a link to `{}` that {why}", text.display())
+        }
+        _ => format!("it {why}"),
+    }
+}
+
 /// Describes one path, without following a final symbolic link.
 pub fn stat(path: &Path) -> Entry {
+    stat_in(&Sight::default(), path)
+}
+
+/// [`stat`] in `sight`. A link that leads away is a link with an error that
+/// says where, and what is there is not looked at.
+pub fn stat_in(sight: &Sight, path: &Path) -> Entry {
     let name = path
         .file_name()
         .map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy())
@@ -145,6 +170,13 @@ pub fn stat(path: &Path) -> Entry {
     let file_type = meta.file_type();
     let target = if file_type.is_symlink() {
         entry.kind = Kind::Symlink;
+        if let Some(why) = sight.entry_leads(path).away() {
+            entry.error = Some(EntryError {
+                code: 1003,
+                message: link_away(path, why),
+            });
+            return entry;
+        }
         match std::fs::metadata(path) {
             Ok(target) => {
                 entry.is_dir_like = target.is_dir();

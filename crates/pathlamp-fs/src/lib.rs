@@ -23,7 +23,10 @@ pub use editorconfig::{EditorConfig, editorconfig, editorconfig_in};
 pub use ignored::ignored_ancestor;
 pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
 pub use left_out::{LeftOut, Untold, leave_out};
-pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use list::{
+    Entry, EntryError, Kind, ListOptions, SortKey, link_away, list, list_in, natural_cmp, sort,
+    stat, stat_in,
+};
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};
 pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
