@@ -348,10 +348,8 @@ impl DocView {
     /// cursor's character is on while it is on, else the one the
     /// cursor's layout line starts on; 1 while there is no document.
     pub(crate) fn current_line(&self) -> usize {
-        self.column_place().map_or_else(
-            || self.cursor_source_line().unwrap_or(1),
-            |place| place.line,
-        )
+        self.column_place()
+            .map_or_else(|| self.row_source_line().unwrap_or(1), |place| place.line)
     }
 
     /// Turns the column cursor off and ends the selection: what leaving
@@ -636,16 +634,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, p: ColumnParams| {
             let view = context.state_mut();
             view.client_size()?;
+            view.go_back_to_move();
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
             let mark = if enabled { mark_on(context)? } else { None };
             let view = context.state_mut();
             if enabled {
-                // The mode begins on the cursor: one the wheel left is
-                // shown first.
-                view.return_to_cursor();
                 view.column_on(mark)?;
             } else {
-                view.return_to_cursor();
                 view.active_mut().end_column();
                 view.area_mut().selection = None;
             }
@@ -666,7 +661,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
     let view = view_of(session);
     if view.cursor_applied && view.panes.focused_context().is_some() {
-        view.return_to_cursor();
+        view.go_back();
         view.area_mut().leave_cursor_mode();
     }
 }
@@ -689,9 +684,11 @@ fn view_of(session: &mut pathlamp_core::Session) -> &mut ViewState {
 /// cursor is on ([`DocView::in_record`]).
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
-    let Some(place) = area.column_place() else {
+    let told = area.told().map(|told| told.place);
+    let Some(place) = told.or_else(|| area.column_place()) else {
         return;
     };
+    let line = area.cursor_line_drawn();
     let overlay = view.theme.resolve("cursor");
     let lit = |cell: &mut ratatui::buffer::Cell| {
         let reversed = cell.modifier.contains(Modifier::REVERSED);
@@ -719,12 +716,12 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     } else if place.drawn {
         // Every row of a drawing shows the same source.
         let shows = |index, offset| {
-            let on = index == area.cursor || !area.is_drawn(index);
+            let on = Some(index) == line || !area.is_drawn(index);
             (offset == place.offset && on).then_some(())
         };
         crate::search_marks::paint_source(view, buffer, left, rows, shows, |cell, ()| lit(cell));
-    } else if area.empty_row(area.cursor)
-        && let Some(cell) = area.empty_cell(buffer, left, rows, area.cursor)
+    } else if let Some(line) = line.filter(|&line| area.empty_row(line))
+        && let Some(cell) = area.empty_cell(buffer, left, rows, line)
     {
         lit(cell);
     }

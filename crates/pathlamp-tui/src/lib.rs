@@ -113,6 +113,7 @@ mod reading;
 mod record;
 mod redraw;
 mod reload;
+mod remembered;
 mod repeats;
 mod resize;
 mod results;

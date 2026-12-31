@@ -117,10 +117,6 @@ pub(crate) struct Held {
     /// divider, which shows the line above and the line below as well.
     shown: isize,
     pub(crate) screen_row: usize,
-    /// The rows from the top of the screen down to a cursor that the wheel
-    /// left off it ([`DocView::cursor_left`]), negative above it: the screen
-    /// goes on that far from the cursor. `None` for a cursor on the screen.
-    left_at: Option<isize>,
     /// The column cursor's offset ([`DocView::column`]); `None` also once
     /// the cursor mode has ended on the place
     /// ([`DocView::end_column`]).
@@ -195,16 +191,6 @@ pub(crate) struct HeldPlace {
 }
 
 impl Held {
-    /// The top of a screen of `rows` rows with the cursor on global line
-    /// `cursor`: that has it on `screen_row`, or as far off the screen as the
-    /// wheel left it.
-    fn top_for(&self, cursor: usize, screen_row: usize, rows: usize) -> usize {
-        match self.left_at {
-            Some(below) => cursor.saturating_add_signed(-below),
-            None => cursor.saturating_sub(screen_row.min(rows.saturating_sub(1))),
-        }
-    }
-
     pub(crate) fn hscroll(&self) -> usize {
         self.hscroll
     }
@@ -249,6 +235,11 @@ impl HeldPlace {
     /// The character of the cursor mode, when it is on one, or ended there.
     pub(crate) fn on_character(&self) -> Option<usize> {
         self.offset.filter(|_| self.held.on_character)
+    }
+
+    /// The offset the cursor mode had its column at, while it was on.
+    pub(crate) fn column(&self) -> Option<usize> {
+        self.held.column
     }
 
     /// Whether the cursor mode was on.
@@ -323,7 +314,7 @@ impl DocView {
         }
         let line = match line {
             Some(line) => line,
-            None => self.told_line(self.position()?),
+            None => self.told_line(self.own_position()?),
         };
         let character = self.column_place().filter(|place| place.drawn);
         let offset = character.map_or(self.placed_in_row(), |place| Some(place.offset));
@@ -465,7 +456,8 @@ impl DocView {
                 if let Some(top) = top {
                     screen_row = cursor - top;
                 }
-                self.settle_at(held.top_for(cursor, screen_row, rows), cursor, rows);
+                let above = screen_row.min(rows.saturating_sub(1));
+                self.settle_at(cursor.saturating_sub(above), cursor, rows);
             } else {
                 self.column = Some(pos.offset);
             }
@@ -584,7 +576,7 @@ impl DocView {
     /// `line`, to be kept over a new layout ([`Self::show_held`]); `None`
     /// without a layout.
     pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
-        let shown = self.cursor_source_line()?;
+        let shown = self.row_source_line()?;
         let cursor = self.global_cursor();
         let starts = |row: usize| self.line_source(row).map(|shown| shown.bytes.start);
         let start = starts(self.cursor)?;
@@ -607,10 +599,6 @@ impl DocView {
             shape: self.shape(),
             shown: shown.cast_signed() - line.cast_signed(),
             screen_row,
-            left_at: self.cursor_left().then(|| {
-                let cursor = self.global_cursor().cast_signed();
-                cursor - self.global_top().cast_signed()
-            }),
             column: self.column,
             on_character: character.is_some(),
             hscroll: self.hscroll,
@@ -690,14 +678,13 @@ impl DocView {
         };
         let cursor = self.row_in_drawing(cursor, held.drawn);
         self.hscroll = self.hscroll_within(self.hscroll);
-        self.away = held.left_at.is_some();
-        self.settle_at(held.top_for(cursor, held.screen_row, rows), cursor, rows);
-        self.away = held.left_at.is_some();
+        let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
+        self.settle_at(top, cursor, rows);
         let placed = if held.shown == 0 { offset } else { start };
         let cursor = self.global_cursor();
         self.placed = placed.map(|offset| (cursor, offset));
         let of_record = self.cursor_is_of_record();
-        if (by_text || of_record) && self.cursor_source_line() != Some(shown) {
+        if (by_text || of_record) && self.row_source_line() != Some(shown) {
             // The row starts on a line before: the text says which.
             self.placed = text.map(|text| (cursor, text));
         }
@@ -718,7 +705,7 @@ impl DocView {
     /// source line `line`, on that line also where the row starts with one
     /// before it. A paragraph's row goes by the line it starts with.
     pub(crate) fn place_on_line_of_row(&mut self, line: usize) {
-        if !self.cursor_is_of_record() || self.cursor_source_line() == Some(line) {
+        if !self.cursor_is_of_record() || self.row_source_line() == Some(line) {
             return;
         }
         let start = self.text.as_ref().and_then(|text| text.line_text(line));

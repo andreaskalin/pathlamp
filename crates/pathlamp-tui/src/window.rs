@@ -1108,41 +1108,9 @@ impl DocView {
         if cursor != self.global_cursor() {
             self.placed = None;
         }
-        let moved = cursor != self.global_cursor();
         self.slide(top, cursor, false);
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);
-        // A cursor that moved is left no more. Nor is that of the cursor mode
-        // once it is on the screen; outside the mode it is left until a key
-        // moves it, which starts inside the scroll margin.
-        let rows = self.rows.unwrap_or(1).max(1);
-        let shown = (top..top.saturating_add(rows)).contains(&cursor);
-        self.away &= !moved && (self.column.is_none() || !shown);
-    }
-
-    /// Whether the wheel left the cursor where it is, with what is selected or
-    /// in the cursor mode: it may be off the screen, and nothing but a motion
-    /// of it, or a command that changes the selection, brings the two
-    /// together.
-    pub(crate) fn cursor_left(&self) -> bool {
-        self.away && (self.column.is_some() || self.selection.is_some())
-    }
-
-    /// Brings the view back to a cursor that the wheel left
-    /// ([`DocView::cursor_left`]), as far as a motion of it would scroll.
-    pub(crate) fn return_to_cursor(&mut self, rows: usize, margin: usize) {
-        if self.cursor_left() {
-            self.reveal_cursor(rows, margin);
-        }
-        self.away = false;
-    }
-
-    /// Puts a cursor that the wheel left off the screen on it, and leaves the
-    /// view where it is: for a click, which says where the cursor goes.
-    pub(crate) fn take_cursor_along(&mut self, rows: usize) {
-        if std::mem::take(&mut self.away) {
-            self.settle(rows);
-        }
     }
 
     /// Slides the window to hold the screen from global line `top` and the
@@ -1574,12 +1542,7 @@ impl DocView {
         let last = top
             .saturating_add(rows.max(1) - 1)
             .min(lines.saturating_sub(1));
-        let cursor = if self.cursor_left() {
-            let held = self.lines_upto(cursor.saturating_add(1));
-            cursor.min(held.saturating_sub(1))
-        } else {
-            cursor.clamp(top, last.max(top))
-        };
+        let cursor = cursor.clamp(top, last.max(top));
         self.place(top, cursor);
     }
 

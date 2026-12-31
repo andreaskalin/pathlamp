@@ -301,6 +301,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, p: GotoParams| {
             let view = context.state_mut();
             let height = view.active_rows()?;
+            view.go_back_to_move();
             if let Target::Result = p.target {
                 let Some(direction) = p.direction else {
                     return Err(Error::invalid_params(
@@ -607,36 +608,26 @@ fn scroll(
         Unit::Page => height,
     };
     let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
-    if keep_selection && view.active().selection.is_some() {
-        let area = view.active_mut();
+    let leaves = keep_selection && !view.dir_shown() && view.area().wheel_leaves();
+    if leaves {
         // The record shown is the cursor's: there is nothing to scroll.
-        if area.record_view().is_none() {
-            crate::selection::leave_behind(area);
-            scroll_past(area, delta, height);
+        if view.area().record_view().is_some() {
+            return Ok(result(view.area()));
         }
-        return Ok(result(area));
+        view.remember();
+    } else {
+        view.go_back_to_move();
     }
-    // Outside the cursor mode such a key moves the free end of the
-    // selection: from where the wheel left it, not from the screen.
-    if view.active().column.is_none() {
-        let margin = view.effective_margin(height);
-        view.active_mut().return_to_cursor(height, margin);
-    }
-    if matches!(unit, Unit::Line) && view.active().list {
+    if matches!(unit, Unit::Line) && view.active().list && !leaves {
         let margin = view.effective_margin(height);
         let view = view.active_mut();
         view.step_entries(count, height, margin);
         return Ok(result(view));
     }
-    if view.active().cursor_left() {
-        let view = view.active_mut();
-        scroll_past(view, delta, height);
-        return Ok(result(view));
-    }
     let margin = view.effective_margin(height);
     let view = view.active_mut();
     let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
-    let (old_cursor, delta) = if matches!(unit, Unit::Line) {
+    let (old_cursor, delta) = if matches!(unit, Unit::Line) && !leaves {
         let lines = view.lines_upto(old_top.saturating_add(height));
         walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
     } else {
@@ -660,16 +651,6 @@ fn scroll(
 /// `view.scroll unit=line`.
 pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error> {
     scroll(view, Unit::Line, count, false).map(drop)
-}
-
-/// Scrolls the screen of `height` rows by `delta` lines and leaves the
-/// cursor on its line, on the screen or not.
-fn scroll_past(view: &mut DocView, delta: i128, height: usize) {
-    let (top, cursor) = (view.global_top(), view.global_cursor());
-    let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
-    let total = view.lines_upto(top.saturating_add(reach).saturating_add(height));
-    view.away = true;
-    view.place(scrolled(top, delta, total, height), cursor);
 }
 
 fn result(view: &DocView) -> MotionResult {

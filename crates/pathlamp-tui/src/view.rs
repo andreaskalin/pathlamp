@@ -466,9 +466,8 @@ pub(crate) struct DocView {
     pub(crate) hints: Option<Hints>,
     /// The source text of the document, for the selection.
     pub(crate) text: Option<crate::selection::Source>,
-    /// Whether the wheel left the cursor where it is
-    /// ([`DocView::cursor_left`]).
-    pub(crate) away: bool,
+    /// The place the wheel took the screen from ([`crate::remembered`]).
+    pub(crate) remembered: Option<crate::remembered::Remembered>,
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,
@@ -575,6 +574,7 @@ impl DocView {
         self.options.wrap_lines = self.wrap_default();
         self.reset_format();
         self.column = None;
+        self.remembered = None;
         self.restart();
         Ok(())
     }
@@ -704,7 +704,7 @@ impl DocView {
     /// column cursor's character, else where the cursor's layout line
     /// starts.
     fn cursor_place(&self) -> Option<(Position, usize)> {
-        let position = self.position()?;
+        let position = self.own_position()?;
         let offset = position
             .offset
             .or_else(|| Some(self.line_source(self.cursor)?.bytes.start))?;
@@ -998,6 +998,7 @@ impl DocView {
         self.selection = None;
         self.press = None;
         self.column = None;
+        self.remembered = None;
         self.path = None;
         self.marks = None;
         self.uris.get_mut().clear();
@@ -1320,12 +1321,18 @@ impl DocView {
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
     /// document. With the column cursor on, the character it stands on
-    /// is part of it.
+    /// is part of it. A place that the wheel left is told as it was.
     pub(crate) fn position(&self) -> Option<Position> {
+        let told = self.told().map(|told| told.position);
+        told.or_else(|| self.own_position())
+    }
+
+    /// [`Self::position`] of the view's own cursor, which is on the screen.
+    pub(crate) fn own_position(&self) -> Option<Position> {
         let place = self.column_place();
         let on_character = place.as_ref().is_some_and(|place| place.drawn);
         Some(Position {
-            line: self.cursor_source_line()?,
+            line: self.row_source_line()?,
             offset: place.map(|place| place.offset),
             rows: self.rows_shown(on_character),
             hscroll: self.hscroll,
@@ -1349,9 +1356,16 @@ impl DocView {
         }
     }
 
-    /// The source line, from 1, that the cursor's layout line starts on;
-    /// `None` while there is no document.
+    /// The source line, from 1, that the reader's cursor is on
+    /// ([`Self::position`]); `None` while there is no document.
     pub(crate) fn cursor_source_line(&self) -> Option<usize> {
+        let told = self.told().map(|told| told.position.line);
+        told.or_else(|| self.row_source_line())
+    }
+
+    /// The source line, from 1, that the layout line of the view's own cursor
+    /// starts on; `None` while there is no document.
+    pub(crate) fn row_source_line(&self) -> Option<usize> {
         let row = self.layout.lines.get(self.cursor)?;
         let first = self.line_source(self.cursor)?.line;
         if let Some(place) = self.column_place().filter(|place| place.drawn) {
@@ -1410,6 +1424,9 @@ impl DocView {
     /// row that shows the start of an entry is in it. `None` while
     /// there is no document.
     pub(crate) fn outline_place(&self) -> Option<(usize, usize)> {
+        if let Some(told) = self.told() {
+            return told.outline;
+        }
         let line = self.cursor_source_line()?;
         let row = self.line_source(self.cursor)?.bytes;
         let offset = self
@@ -1985,15 +2002,6 @@ impl ViewState {
         })
     }
 
-    /// [`DocView::return_to_cursor`] of the document area: before a command
-    /// changes the selection or ends the cursor mode.
-    pub(crate) fn return_to_cursor(&mut self) {
-        if let Ok(rows) = self.doc_rows() {
-            let margin = self.effective_margin(rows);
-            self.area.return_to_cursor(rows, margin);
-        }
-    }
-
     /// The margin in effect on `rows` rows of document.
     pub(crate) fn effective_margin(&self, rows: usize) -> usize {
         self.margin.min(rows.saturating_sub(1) / 2)
@@ -2076,7 +2084,7 @@ impl ViewState {
     /// the sideways scroll of the place.
     pub(crate) fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
         self.note_screen();
-        let line = self.session_line_now();
+        let line = self.line_to_keep();
         let (area, dir) = if self.dir_shown() {
             (None, line)
         } else {
@@ -2116,6 +2124,13 @@ impl ViewState {
         })
     }
 
+    /// The source line that the place to keep over a new layout is counted
+    /// from: the session's, but where that is of a place the wheel left.
+    fn line_to_keep(&self) -> Option<usize> {
+        let left = self.active().told().is_some();
+        self.session_line_now().filter(|_| !left)
+    }
+
     /// What the session is to be told of the place shown (`nav.update`), and
     /// has been from now on: a search begins there. The line is the one the
     /// session has if the cursor's row shows it (a table's divider shows the
@@ -2123,6 +2138,7 @@ impl ViewState {
     /// brought the cursor onto the screen, off the session's line. With it
     /// whether the session has that place already.
     pub(crate) fn tell_place_shown(&mut self) -> Option<(Position, bool)> {
+        self.go_back_to_move();
         let position = self.active().position()?;
         let line = self
             .session_line_now()
@@ -2495,6 +2511,9 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
+    // The session is where the reader's cursor is, which the wheel may have
+    // left.
+    let screen = view_state(session).leave_screen();
     // A line typed in the search prompt leaves no place.
     if !view_state(session).active().stands_typed() {
         view_state(session).note_screen();
@@ -2529,6 +2548,9 @@ pub fn follow(session: &mut Session) {
     // jump alone, also one to the line the cursor was on.
     let moved_generation = session.moved_generation();
     let jumped = view_state(session).moved_since_shown(moved_generation);
+    if jumped {
+        view_state(session).go_back();
+    }
     let back = crate::search_mode::is_back(session, moved);
     // The place of before the search, as the session had it.
     let given_back = back
@@ -3009,7 +3031,6 @@ pub fn follow(session: &mut Session) {
             }
         } else {
             // A jump, also one to where the view stands, ends the place.
-            shown.away = false;
             if let Some((at, offset)) = left_at.zip(offset) {
                 shown.show_left(line, offset, at, &left_on, rows);
                 // On another screen it is in other rows. A character left
@@ -3099,6 +3120,9 @@ pub fn follow(session: &mut Session) {
     {
         crate::search_mode::type_again(session);
     }
+    if let Some(screen) = screen.filter(|_| !jumped) {
+        view_state(session).show_screen(screen);
+    }
     crate::away::agree(session);
 }
 
@@ -3144,7 +3168,7 @@ pub(crate) fn reweave(session: &mut Session) {
     let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
     let before = view.area.lines_through(reach);
     let hscroll = view.area.hscroll;
-    let line = view.session_line_now().filter(|_| !view.dir_shown());
+    let line = view.line_to_keep().filter(|_| !view.dir_shown());
     let held = view.area.place_to_keep(line);
     // The focused link stays if the document still has it, however far
     // the view is from it: links come from the document, not the window.
@@ -3318,6 +3342,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         Some(_) => None,
         None => crate::tokens::Colours::of(view),
     };
+    let cursor_line = area.cursor_line_drawn();
     crate::pane::draw(view, &mut screen.buffer, rows);
     let text = Rect::new(left, 0, size.width.saturating_sub(left), rows);
     let shown_rooms = match &record {
@@ -3382,7 +3407,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
                 if record.is_none() && is_link && run.link == area.focus {
                     style = overlaid(style, &focused);
                 }
-                if record.is_none() && index == area.cursor {
+                if record.is_none() && Some(index) == cursor_line {
                     style = overlaid(style, &overlay);
                 }
                 style

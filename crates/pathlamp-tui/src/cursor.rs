@@ -86,6 +86,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |view: &mut ViewState, p: CursorParams| {
             let rows = view.active_rows()?;
+            if p.index.is_some() || p.line.is_some() || p.col.is_some() {
+                view.go_back_to_move();
+            }
             let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
             if let Some(index) = p.index {
                 if p.line.is_some() || p.col.is_some() {
@@ -123,14 +126,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 view.tell_beside_blank(line);
             }
-            let shown = view.active();
-            let place = shown.column_place();
-            Ok(CursorResult {
-                line: shown.current_line(),
-                index: shown.global_cursor(),
-                col: place.map(|place| place.col),
-                offset: place.map(|place| place.offset),
-            })
+            Ok(view.at_place(|view| {
+                let shown = view.active();
+                let place = shown.column_place();
+                CursorResult {
+                    line: shown.current_line(),
+                    index: shown.global_cursor(),
+                    col: place.map(|place| place.col),
+                    offset: place.map(|place| place.offset),
+                }
+            }))
         },
     )
 }

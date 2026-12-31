@@ -686,6 +686,10 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         client.last_click = None;
         return None;
     }
+    if matches!(gesture, Mouse::Click { .. }) && clicked != Effect::Nothing {
+        // Where the cursor goes is the click's to say.
+        view_of(session).area_mut().forget_place();
+    }
     let mut run = Gesture {
         client,
         session,
@@ -709,11 +713,6 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         Mouse::Click { col, row, .. } if count > 1 => multi_click(&mut run, (col, row), count),
         Mouse::Click { col, row, .. } => {
             if clicked == Effect::Ends {
-                // Where the cursor goes is the click's to say.
-                let view = run.view();
-                if let Ok(rows) = view.doc_rows() {
-                    view.area_mut().take_cursor_along(rows);
-                }
                 run.run("sel.clear", json!({}));
             }
             let goes_on = match clicked {
@@ -739,7 +738,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
             });
         }
         Mouse::Drag { from, to, .. } => {
-            let mode = run.view().area().column.is_some();
+            let mode = run.view().area().in_cursor_mode();
             let kept = press.filter(|press| press.kept && press.cell == from);
             if let Some(dragged) = select(&mut run, from, to, kept, lines) {
                 if copies_on_select(run.session) {
@@ -1129,6 +1128,8 @@ fn select(
     if lines {
         dragged.range = run.view().area().rows_of(dragged.range);
     }
+    // Where the cursor goes is the drag's to say.
+    run.view().area_mut().forget_place();
     set_selection(run, &dragged.range, lines).then_some(dragged)
 }
 
@@ -1196,7 +1197,7 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     match hit(view, col, row) {
         Hit::Document(_) if !listing => {
             let count = if down { 1 } else { -1 };
-            let selected = view.area().selection.is_some();
+            let selected = view.area().wheel_leaves();
             let keep = effect(Did::Wheel, selected, false) == Effect::Stays;
             // In the record view a line is a table row, as for `j`.
             if view.area().record_view().is_some() && !keep {

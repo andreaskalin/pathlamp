@@ -702,8 +702,38 @@ impl DocView {
     /// where the cursor is ([`DocView::end`]) once a motion moved it.
     fn free(&self, selection: &Selection) -> (usize, bool) {
         match self.end() {
-            Some(end) if end != selection.parked => end,
+            Some(end) if end != selection.parked && !self.free_is_remembered() => end,
             _ => (selection.free, selection.free_spacer),
+        }
+    }
+
+    /// Has the selection's free end stay where it is now, whatever becomes of
+    /// the cursor until the next [`DocView::park`].
+    pub(crate) fn freeze_free_end(&mut self) {
+        let free = self
+            .selection
+            .as_ref()
+            .map(|selection| self.free(selection));
+        let Some((selection, free)) = self.selection.as_mut().zip(free) else {
+            return;
+        };
+        if free != (selection.free, selection.free_spacer) {
+            (selection.free, selection.free_spacer) = free;
+            (selection.kept, selection.as_given) = (None, false);
+        }
+    }
+
+    /// The offset the selection's free end was put at.
+    pub(crate) fn free_put(&self) -> Option<usize> {
+        self.selection.as_ref().map(|selection| selection.free)
+    }
+
+    /// Has the selection's free end stay where it was put until a motion
+    /// moves the cursor from where it is now.
+    pub(crate) fn park(&mut self) {
+        let end = self.end();
+        if let Some((selection, end)) = self.selection.as_mut().zip(end) {
+            selection.parked = end;
         }
     }
 
@@ -717,7 +747,7 @@ impl DocView {
             rows: by_rows.map(|text| self.between_ends(text, selection, self.free(selection))),
             free: self.free(selection),
             cursor: self.end(),
-            line: self.cursor_source_line(),
+            line: self.row_source_line(),
         })
     }
 
@@ -739,7 +769,7 @@ impl DocView {
         let there = if self.column.is_some() {
             was.cursor == Some(end)
         } else {
-            was.line == self.cursor_source_line()
+            was.line == self.row_source_line()
         };
         if let Some(selection) = &mut self.selection {
             let moved = jumped && !there;
@@ -761,7 +791,7 @@ impl DocView {
     /// it: the window's first line or its last stands for it, which is
     /// off the screen as the other is. One in a table record without text
     /// is on no row, there as in the window.
-    fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
+    pub(crate) fn row_of(&self, offset: usize, spacer: bool) -> Option<usize> {
         let window = self.window_offsets();
         if !window.contains(&offset) && !spacer && self.table_at(offset).is_some() {
             let drawn = |layout: &Layout, _| {
@@ -834,11 +864,11 @@ impl DocView {
             within().or(above.then_some(0))
         };
         let mut rows: Vec<usize> = first.into_iter().chain(last).collect();
-        if self.column.is_some() {
+        if self.in_cursor_mode() {
             let (free, free_spacer) = self.free(selection);
             rows.extend(self.row_of(selection.anchor, selection.anchor_spacer));
             rows.extend(self.row_of(free, free_spacer));
-            rows.push(self.cursor);
+            rows.extend(self.column.map(|_| self.cursor));
         }
         Some((rows.iter().copied().min()?, rows.iter().copied().max()?))
     }
@@ -1019,26 +1049,6 @@ impl ViewState {
         area.reveal_cursor(rows, 0);
         true
     }
-}
-
-/// Readies `area` for a scroll that leaves its selection: its cursor is to be
-/// at the free end, to be left there. In the cursor mode it is already; a
-/// selection made by the mouse has the cursor wherever it was, so that goes
-/// to the row of the free end, which stays where it was put. Once: the next
-/// tick finds the cursor there.
-pub(crate) fn leave_behind(area: &mut DocView) {
-    if area.column.is_some() || area.away {
-        return;
-    }
-    let (Some(was), Some(text)) = (area.free_end(), area.text.as_ref()) else {
-        return;
-    };
-    let free = was.free.0;
-    let line = text.line_col(free).0;
-    let top = area.global_top();
-    let cursor = area.locate_holding(line, free);
-    area.place(top, cursor);
-    area.put_free_end(was, false);
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
@@ -1257,7 +1267,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Char => Mode::Char,
                 ModeParam::Line => Mode::Line,
             };
-            view.return_to_cursor();
+            view.go_back();
             let rows = view.doc_rows().unwrap_or(0);
             let area = shown(view)?;
             let made_in = area.selection.as_ref().map_or_else(
@@ -1312,6 +1322,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |view: &mut ViewState, p: ExtendParams| {
             let rows = view.doc_rows()?;
+            view.go_back();
             let area = shown(view)?;
             let selection = area.selection.clone().ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
@@ -1324,7 +1335,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 area.cursor = cell.line;
             }
             let cursor = area.global_cursor();
-            area.away = false;
             let parked = area.end().unwrap_or((free, false));
             let selection = Selection {
                 free,
@@ -1359,13 +1369,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              position outside the text (sel.bad_position) or an empty range (sel.empty_range).",
         ),
         |view: &mut ViewState, p: SetParams| {
-            let rows = view.doc_rows().unwrap_or(0);
+            view.go_back();
             let area = shown(view)?;
-            // A new selection outside the mode: the view stays, and the
-            // cursor is on it again where the wheel had left it off.
-            if area.column.is_none() {
-                area.take_cursor_along(rows);
-            }
             let source = area.text.as_ref().expect("shown checked");
             let (a, b) = (
                 source.resolve(&p.range.start)?,
@@ -1452,7 +1457,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Ends the selection. Clearing none is not an error.",
         ),
         |view: &mut ViewState, _: NoParams| {
-            view.return_to_cursor();
+            view.go_back();
             view.area_mut().selection = None;
             Ok::<_, Error>(Empty {})
         },
@@ -1474,7 +1479,7 @@ fn wanted(view: &ViewState) -> &'static [&'static str] {
     let select = view.area().selection.is_some() && !view.help_focused();
     if view.panes.focused_context().is_some() {
         &[]
-    } else if view.area().column.is_some() {
+    } else if view.area().in_cursor_mode() {
         &["cursor"]
     } else if select && record {
         &["record", "select"]
