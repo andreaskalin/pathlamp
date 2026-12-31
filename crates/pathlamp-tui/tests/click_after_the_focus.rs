@@ -49,11 +49,17 @@ fn clicked_behind_a_key(wait: u64) -> u64 {
     view.key("n");
     assert!(view.shows("searching…"), "{:#?}", view.screen());
     let (button, col, row) = (MouseButton::Left, 2, 3);
-    view.send(Event::Focus { gained: true });
+    view.send(Event::Focus {
+        gained: true,
+        at: None,
+    });
     view.view
         .front_end_mut()
         .advance_clock(Duration::from_millis(wait));
-    view.send(Event::Mouse(Mouse::Press { button, col, row }));
+    view.send(Event::Mouse(Mouse::Press {
+        at: None,
+        brings_focus: false,
+    }));
     view.view
         .front_end_mut()
         .advance_clock(Duration::from_millis(500));

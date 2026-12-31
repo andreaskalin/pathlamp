@@ -94,13 +94,9 @@ pub fn mouse(event: MouseEvent) -> Mouse {
         Button::Right => MouseButton::Right,
     };
     match event {
-        MouseEvent::Press {
-            button: pressed,
-            at,
-        } => Mouse::Press {
-            button: button(pressed),
-            col: at.col,
-            row: at.row,
+        MouseEvent::Press { .. } => Mouse::Press {
+            at: None,
+            brings_focus: false,
         },
         MouseEvent::Click {
             button: pressed,

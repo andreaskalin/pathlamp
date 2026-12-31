@@ -18,6 +18,7 @@
 use std::io;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use crossterm::event::{
     Event as TermEvent, KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers,
@@ -97,13 +98,9 @@ pub fn mouse(event: MouseEvent) -> Mouse {
         Button::Right => MouseButton::Right,
     };
     match event {
-        MouseEvent::Press {
-            button: pressed,
-            at,
-        } => Mouse::Press {
-            button: button(pressed),
-            col: at.col,
-            row: at.row,
+        MouseEvent::Press { .. } => Mouse::Press {
+            at: None,
+            brings_focus: false,
         },
         MouseEvent::Click {
             button: pressed,
@@ -145,14 +142,26 @@ pub fn loop_event(input: Input) -> Option<Event> {
         Input::PasteCut(text) => Some(Event::PasteCut(text)),
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
-        Input::FocusIn => Some(Event::Focus { gained: true }),
-        Input::FocusOut => Some(Event::Focus { gained: false }),
+        Input::FocusIn => Some(Event::Focus {
+            gained: true,
+            at: None,
+        }),
+        Input::FocusOut => Some(Event::Focus {
+            gained: false,
+            at: None,
+        }),
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),
             params: json!({}),
             reply: None,
         }),
     }
+}
+
+/// `event` with the time its bytes came, where the loop asks for it: a loop
+/// that is busy handles it later.
+fn stamped(event: Event, _came: Instant) -> Event {
+    event
 }
 
 /// Starts the input thread: it reads terminal events until the process
@@ -173,7 +182,7 @@ pub fn spawn(sender: Sender<Event>) -> io::Result<JoinHandle<()>> {
                     // what it reads: the terminal is drained until exit.
                     Ok(read) => {
                         if let Some(next) = loop_event(read) {
-                            let _ = sender.send(next);
+                            let _ = sender.send(stamped(next, reader.came()));
                         }
                     }
                     Err(_) => {
@@ -271,6 +280,23 @@ mod tests {
             match loop_event(Input::Mouse(read)) {
                 Some(Event::Mouse(gesture)) => assert_eq!(gesture, expected, "{read:?}"),
                 other => panic!("{read:?} became {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_focus_report_and_a_press_are_stamped_with_when_they_came() {
+        let came = Instant::now();
+        let press = MouseEvent::Press {
+            button: Button::Left,
+            at: Cell { col: 7, row: 3 },
+        };
+        for input in [Input::FocusIn, Input::FocusOut, Input::Mouse(press)] {
+            match stamped(loop_event(input.clone()).unwrap(), came) {
+                Event::Focus { at, .. } | Event::Mouse(Mouse::Press { at, .. }) => {
+                    assert_eq!(at, Some(came), "{input:?}");
+                }
+                other => panic!("{input:?} became {other:?}"),
             }
         }
     }

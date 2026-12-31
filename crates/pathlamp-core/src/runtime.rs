@@ -235,8 +235,9 @@ pub enum Event<S> {
     /// looks inside a cell; it passes the gesture to the front end.
     Mouse(Mouse),
     /// The terminal reports that it, or its pane, has `gained` the focus
-    /// or lost it. No key and no gesture.
-    Focus { gained: bool },
+    /// or lost it. No key and no gesture. `at` is when it sent the report;
+    /// `None` when nobody noted that.
+    Focus { gained: bool, at: Option<Instant> },
     /// A terminal paste, as the terminal sent it. The loop never looks
     /// inside it; it passes it to the front end.
     Paste(String),
@@ -257,12 +258,15 @@ pub enum MouseButton {
 /// top left cell is column 1, row 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mouse {
-    /// The press that brought the focus back, told before what becomes of
-    /// it: a click of it was made for that alone.
+    /// A button was pressed, and what becomes of it is still to come. Not
+    /// told of every press: only of one that may have brought the focus
+    /// back, and of the next when nothing came of one before it.
     Press {
-        button: MouseButton,
-        col: u16,
-        row: u16,
+        /// When the terminal sent it; `None` when nobody noted that.
+        at: Option<Instant>,
+        /// It brought the focus back, and a click of it was made for that
+        /// alone. The loop decides this; whoever sends it says `false`.
+        brings_focus: bool,
     },
     /// Pressed and released at one cell.
     Click {
@@ -541,7 +545,7 @@ impl<F: FrontEnd> Runtime<F> {
     fn apply(&mut self, event: Event<F::Size>, batch: &mut Batch) {
         // By when they come, however long they are kept behind a key.
         match event {
-            Event::Focus { gained } => self.focus_came = gained.then(|| self.now()),
+            Event::Focus { gained, .. } => self.focus_came = gained.then(|| self.now()),
             Event::Mouse(Mouse::Press { .. }) => {
                 let came = self.focus_came.take();
                 if came.is_none_or(|came| self.now() > came + FOCUS_PRESS) {
