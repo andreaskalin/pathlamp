@@ -443,8 +443,9 @@ pub enum Output {
 pub struct RunSpec {
     /// The program, found already ([`resolve`]).
     pub program: PathBuf,
-    /// Its arguments, one element each.
-    pub args: Vec<String>,
+    /// Its arguments, one element each, as the system's own strings:
+    /// an argument that is a path is given with its own bytes.
+    pub args: Vec<OsString>,
     /// Variables to set (`Some`) or remove (`None`) in the environment
     /// it inherits from pathlamp.
     pub env: Vec<(OsString, Option<OsString>)>,

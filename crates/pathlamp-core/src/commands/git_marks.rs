@@ -262,7 +262,7 @@ fn spawn(
 ) -> crate::jobs::Handle {
     let dir = directory(&want.path);
     git::spawn_calls(jobs, COMMAND, dir, limits, move |git| {
-        let result = work(git, &want, &root);
+        let result = work(git, &want);
         if result
             .as_ref()
             .is_err_and(|error| error.kind() == git::TIMEOUT)
@@ -277,8 +277,8 @@ fn spawn(
 }
 
 /// The job's result for `want`.
-fn work(git: &Runner<'_>, want: &Wanted, root: &Path) -> Result<Value, Error> {
-    let found = match file_change(git, &want.path, root)? {
+fn work(git: &Runner<'_>, want: &Wanted) -> Result<Value, Error> {
+    let found = match file_change(git, &want.path)? {
         FileChange::New if want.lines > 0 => vec![Run {
             start: 1,
             end: want.lines,

@@ -13,6 +13,9 @@
 //! * **Letting go on the cell a drag began on**, after the pointer was
 //!   moved, ends what the drag selected, there too: the reader took the
 //!   drag back, and the selection from before it is gone already.
+//! * **The wheel over the document leaves the selection**, and the place of
+//!   the cursor mode's cursor with it: it only scrolls the text
+//!   ([`crate::remembered`]).
 //!
 //! A drag and the second and third click of a multi-click make a new
 //! selection and are not asked about. Nor is what is no rule of behaviour:
@@ -27,6 +30,8 @@ pub(crate) enum Did {
         /// The pointer was moved between its press and its release.
         dragged: bool,
     },
+    /// The wheel was turned over the document.
+    Wheel,
 }
 
 /// What becomes of the selection, and of what was done.
@@ -38,12 +43,17 @@ pub(crate) enum Effect {
     Leaves,
     /// It stays, and what was done does nothing at all.
     Nothing,
+    /// It stays, as what is marked and where the cursor of its mode is, and
+    /// what was done scrolls past it.
+    Stays,
 }
 
 /// What `did` does to a selection, when there is one (`selected`), in a
 /// terminal whose word on the focus can be relied on (`knows_focus`) or not.
 pub(crate) fn effect(did: Did, selected: bool, knows_focus: bool) -> Effect {
     match did {
+        Did::Wheel if selected => Effect::Stays,
+        Did::Wheel => Effect::Leaves,
         Did::Click {
             brings_focus: true,
             dragged: false,

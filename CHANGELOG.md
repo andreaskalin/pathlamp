@@ -29,6 +29,10 @@ What a user notices in each version of pathlamp, newest first.
   selected. The click after it ends the selection, also one made with `v` or `V`, which it used to extend; the
   cursor then goes where you clicked. Inside tmux, and in a terminal that does not tell which pane has the focus, a
   click leaves the selection as it is; `esc` ends it.
+* **The wheel scrolls the text and leaves what you have selected.** One step of it used to stretch the selection, or to
+  move its end. Now you can look further and come back: `y` and `S` take what you marked, on the screen or not, and
+  the next key that moves the cursor, or scrolls, comes back and goes on from where it was, after a drag from the end
+  of the selection. A script scrolls the same way with `view.scroll` and `keep_selection`.
 * **`:` and the other prompts keep your selection and the cursor mode.** They ended both, so a command typed after `:`
   could not use what you had selected with `v` or `V`. Now it can, and `esc` in the prompt gives back what was there.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
@@ -78,6 +82,8 @@ What a user notices in each version of pathlamp, newest first.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`). The first time, in zellij and
   tmux, a list of the panes opens, with the agents first: type to narrow it, and `enter` picks a pane and sends. After
   that `S` sends there at once. A key of your own on `S` stays yours (`docs/configuration.md`).
+* **The list of panes has a heading over its columns**, and what you type is looked for in all that a row shows, the
+  title too. Panes matched by their title alone come last, since a program can choose its title.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
   `:prompt.open kind=panes` opens the list of panes to pick another one.
 * **`pathlamp <(command)` shows what the command prints**, also for several commands at once. The text of a pipe is shown
@@ -136,10 +142,20 @@ What a user notices in each version of pathlamp, newest first.
 * **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
   lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
   gone at the next piece of the input, until `n`.
+* **A command typed at the `:` prompt says what it did, as its key does.** `:view.follow` on a link to the network or
+  on an image, `:sel.yank target=line` and `:config.toggle` left an empty message line. What they say stays until the
+  next key.
 * **A search shows a hit that is off the screen to the side**, in a wide table or in lines that are not wrapped, as
   `less` does. `tab` scrolls sideways to the link it selects in the same way.
 * **A click no longer scrolls the text away.** In a line taller than the screen it jumped to the start of the line, and
   in the directory pane the rows could move, so that a second click hit another file.
+* **Git is asked in your directory also when its name is not UTF-8.** `git.status` and the other git commands failed
+  there, or answered for another directory: one with the replacement character U+FFFD where yours has the bytes that are
+  no text.
+* **The diff and the change marks of a file are its own.** For a renamed file they could also show files of a new
+  directory with the old name, and mark the first line as added. `git.diff` now shows the asked file only, also with
+  `diff.relative` set and in a repository whose `core.worktree` names a directory above it. A file that is outside its
+  repository's work tree shows `no changes`.
 * **The viewer says why a git command gave nothing**, for instance that a file is in no repository. It said nothing.
 * **Nothing of a strange markdown file is dropped or taken for something else.** A footnote's reference within more than
   16 levels of emphasis and links was not shown, and a NUL counted as a space, so that a damaged line could become a
@@ -166,6 +182,26 @@ What a user notices in each version of pathlamp, newest first.
   shows the text.
 * **Closing the file finder at once no longer leaves `walking: N files` on the status line.** When you closed it
   before it had read through the project, the words stayed until another message took their place.
+
+## 0.2.3 (2026-12-31)
+
+A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such
+as an unpacked archive or a cloned project, update.
+
+* **File names are no longer taken for options or commands.** With `pathlamp *` the shell gives pathlamp the names of
+  the files, and pathlamp could read them as an option, or as a subcommand and its command. Whoever made the folder could
+  so have a program run with your rights, either as soon as the viewer opened, or in another pathlamp that you had open.
+  You had to run `pathlamp *` there, or another pattern such as `*/*`; opening its files by name, or the folder itself,
+  was safe. Now pathlamp stops with status 2 before it reads anything, and says which names it means, when
+  * an argument that starts with a `-` is also the name of a file in the working directory, or
+  * after `run` or `ctl`, both that word and the command are names of files there.
+
+  To open such files write `pathlamp ./*`, and `./*/*` for `*/*`. With an older version write it always.
+
+  What you may notice: an option or a command that you do mean is refused in a folder that has files of the same
+  names, or that you may not enter; start pathlamp in another directory then. Not covered are names that another
+  program lists, also of this folder, as in `pathlamp $(ls)` or with `xargs`: pathlamp cannot always tell them from
+  what you typed. Put `--` before them.
 
 ## 0.2.2 (2026-12-28)
 

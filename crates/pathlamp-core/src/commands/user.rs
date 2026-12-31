@@ -12,6 +12,7 @@
 //! the discovery document is built again each time.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -404,7 +405,7 @@ fn resolve(argv: &[String]) -> Option<PathBuf> {
 
 /// The program `run` runs, found, and its arguments; 1004, for a job of
 /// `name`, when there is none.
-fn program(run: &Run, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
+fn program(run: &Run, name: &str) -> Result<(PathBuf, Vec<OsString>), Error> {
     let (program, args) = run
         .argv
         .split_first()
@@ -416,7 +417,7 @@ fn program(run: &Run, name: &str) -> Result<(PathBuf, Vec<String>), Error> {
             format!("`{name}`: no program `{program}` (a bare name is looked up on PATH)"),
         )
     })?;
-    Ok((resolved, args.to_vec()))
+    Ok((resolved, args.iter().map(OsString::from).collect()))
 }
 
 /// The declared `timeout`, as written and as a duration.
@@ -893,8 +894,8 @@ impl Sending {
         for step in self.steps.as_mut_slice() {
             let mut after_flag = false;
             for arg in &mut step.spec.args {
-                if after_flag && arg == from {
-                    to.clone_into(arg);
+                if after_flag && *arg == *from {
+                    *arg = to.into();
                 }
                 after_flag = arg == "-t";
             }

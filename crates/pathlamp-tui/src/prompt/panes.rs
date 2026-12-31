@@ -4,9 +4,11 @@
 //! Opening makes the text of the send ([`PaneSend::prepare`]) and starts
 //! the job that lists the panes; the prompt is there at once and the rows
 //! come in under what is typed. Each word typed has to match in one field
-//! of a pane, its command, its directory or its id, as `text.fuzzy`
-//! matches. The title is shown and never matched: any program in a pane
-//! can set it.
+//! of a pane, as `text.fuzzy` matches: all that the row shows, its id,
+//! `(paired)`, its command, its directory and its title. Any program in a
+//! pane can set the title, so a row stands after every row with fewer
+//! words that only its title has. Then come the rows with a word in their
+//! command, then those with one in the id, `(paired)` or the directory.
 //!
 //! `prompt.accept` starts the job that sends to the pane of the row
 //! ([`PaneSend::send_to`]), and the prompt stays until it has ended
@@ -26,7 +28,13 @@
 //! reason ([`give_up`]). A job under way is taken back then, unless the
 //! text is on its way; an answer is taken from the job last started only.
 
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+
+mod table;
+
+use table::Listed;
+pub(crate) use table::{Table, cells};
 
 use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, Registry};
 use pathlamp_core::{PaneJob, PaneRow, PaneSend, Session, listed_panes};
@@ -36,12 +44,8 @@ use serde_json::{Value, json};
 use super::finder::Candidate;
 use super::{Accepted, PromptKind, PromptState, begin, leave, mirror, refused};
 use crate::repeats::{Repeats, drop_held};
-use crate::status::{ellipsis, truncate_left, truncate_right};
+use crate::status::{clean, ellipsis};
 use crate::view::{ViewState, view_state};
-
-/// The most columns of a command and of a directory in a row, so that a
-/// long one does not push the rest out of sight.
-const FIELD_LIMIT: usize = 40;
 
 /// What `prompt.accept` says while the list is read.
 const NOT_YET: &str = "no pane to pick yet";
@@ -61,6 +65,10 @@ pub(crate) struct Picker {
     /// Whether a pick was refused and nothing was chosen since: no row is
     /// selected.
     refused: bool,
+    /// `panes` as the list shows them.
+    listed: Arc<Listed>,
+    /// What the list is drawn from, to the width there is.
+    table: Arc<Table>,
 }
 
 enum Step {
@@ -94,6 +102,11 @@ impl Picker {
         }
     }
 
+    /// What the list is drawn from.
+    pub(crate) fn table(&self) -> Arc<Table> {
+        Arc::clone(&self.table)
+    }
+
     /// Whether a row is selected.
     pub(crate) fn selects(&self) -> bool {
         !self.refused
@@ -114,30 +127,72 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Finished(events))
 }
 
-/// The fields of a pane that are matched, in the order they are shown.
-const FIELDS: usize = 3;
+/// The fields of a pane, all of them shown and matched, in the order they
+/// are shown.
+const FIELDS: usize = 5;
 
-fn fields(pane: &PaneRow) -> [&str; FIELDS] {
-    [&pane.id, &pane.command, &pane.directory]
+/// The fields of `pane` as the list draws them, whole.
+fn fields(pane: &PaneRow) -> [String; FIELDS] {
+    let paired = if pane.paired { "(paired)" } else { "" };
+    [
+        &pane.id,
+        paired,
+        &pane.command,
+        &pane.directory,
+        &pane.title,
+    ]
+    .map(clean)
 }
 
-/// A pane that matched: its index, and the characters that matched of
-/// each of its [`fields`].
+/// How much a match of the field at `field` of [`fields`] says for its
+/// pane, the lowest the most: the command is what runs there, and the
+/// title whatever a program there has set.
+fn rank(field: usize) -> u8 {
+    match field {
+        2 => 0,
+        4 => TITLE,
+        _ => 1,
+    }
+}
+
+/// The [`rank`] of the title.
+const TITLE: u8 = 2;
+
+/// A pane that matched: its index, the best [`rank`] of the fields that
+/// each word matched, and the characters that matched of each of its
+/// [`fields`].
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Hit {
     pane: usize,
+    ranks: Vec<u8>,
     score: i64,
     positions: [Vec<usize>; FIELDS],
 }
 
-/// The `panes` that every word of `line` matches in one field, best
-/// first, ties in the order of `panes`. `dispatch` runs a command.
+impl Hit {
+    /// Where the pane stands, the least first: the words that only its
+    /// title has, the best rank of any word, the ranks word by word, and
+    /// then the score.
+    fn order(&self) -> (usize, Option<&u8>, &[u8], std::cmp::Reverse<i64>) {
+        let titled = self.ranks.iter().filter(|&&rank| rank == TITLE).count();
+        (
+            titled,
+            self.ranks.iter().min(),
+            &self.ranks,
+            std::cmp::Reverse(self.score),
+        )
+    }
+}
+
+/// The `panes` that every word of `line` matches in one field, in the
+/// [order](Hit::order) of what matched, ties in the order of `panes`.
+/// `dispatch` runs a command.
 fn hits(
     panes: &[PaneRow],
     line: &str,
     mut dispatch: impl FnMut(&str, Value) -> Result<Value, Error>,
 ) -> Result<Vec<Hit>, Error> {
-    let candidates: Vec<&str> = panes.iter().flat_map(fields).collect();
+    let candidates: Vec<String> = panes.iter().flat_map(fields).collect();
     let mut hits: Vec<Hit> = (0..panes.len())
         .map(|pane| Hit {
             pane,
@@ -150,18 +205,22 @@ fn hits(
             json!({ "pattern": word, "candidates": candidates }),
         )?;
         let found = found["matches"].as_array().cloned().unwrap_or_default();
-        // Best first: the first of a pane's fields is its best.
+        // Best first: the first of a rank's fields is its best.
         let mut best: Vec<Option<(usize, &Value)>> = vec![None; panes.len()];
         for m in &found {
             let at = m["index"].as_u64().and_then(|at| usize::try_from(at).ok());
             if let Some((at, slot)) = at.and_then(|at| Some((at, best.get_mut(at / FIELDS)?))) {
-                slot.get_or_insert((at % FIELDS, m));
+                let field = at % FIELDS;
+                if slot.is_none_or(|(kept, _)| rank(field) < rank(kept)) {
+                    *slot = Some((field, m));
+                }
             }
         }
         hits.retain_mut(|hit| {
             let Some((field, m)) = best[hit.pane] else {
                 return false;
             };
+            hit.ranks.push(rank(field));
             hit.score += m["score"].as_i64().unwrap_or(0);
             let positions = m["positions"].as_array().into_iter().flatten();
             hit.positions[field]
@@ -169,46 +228,8 @@ fn hits(
             true
         });
     }
-    hits.sort_by_key(|hit| std::cmp::Reverse(hit.score));
+    hits.sort_by(|a, b| a.order().cmp(&b.order()));
     Ok(hits)
-}
-
-/// The row of `pane`: the id, `(paired)`, the command, the directory and
-/// the title, a long command cut at its end and a long directory at its
-/// beginning.
-fn row(pane: &PaneRow, positions: &[Vec<usize>; FIELDS], glyphs: Glyphs) -> Candidate {
-    let dots = ellipsis(glyphs);
-    let mut row = Candidate::default();
-    let mut add = |whole: &str, cut: &str, from_start: bool, positions: &[usize]| {
-        let before = row.text.chars().count();
-        row.text.push_str(cut);
-        let (whole_len, cut_len) = (whole.chars().count(), cut.chars().count());
-        let dots = if whole == cut {
-            0
-        } else {
-            dots.chars().count()
-        };
-        let kept = cut_len - dots;
-        row.positions.extend(positions.iter().filter_map(|&at| {
-            if from_start {
-                let gone = whole_len - kept;
-                (at >= gone).then(|| before + dots + at - gone)
-            } else {
-                (at < kept).then_some(before + at)
-            }
-        }));
-    };
-    let mark = if pane.paired { " (paired)  " } else { "  " };
-    add(&pane.id, &pane.id, false, &positions[0]);
-    add(mark, mark, false, &[]);
-    let command = truncate_right(&pane.command, FIELD_LIMIT, dots);
-    add(&pane.command, &command, false, &positions[1]);
-    add("  ", "  ", false, &[]);
-    let directory = truncate_left(&pane.directory, FIELD_LIMIT, dots);
-    add(&pane.directory, &directory, true, &positions[2]);
-    add("  ", "  ", false, &[]);
-    add(&pane.title, &pane.title, false, &[]);
-    row
 }
 
 /// Opens the finder with the selection put in `template`, or for the send
@@ -231,6 +252,8 @@ pub(super) fn open(
         step: Step::Listing(job),
         drawn: false,
         refused: again,
+        listed: Arc::default(),
+        table: Arc::default(),
     });
     mirror(ctx);
     Ok(())
@@ -239,7 +262,6 @@ pub(super) fn open(
 /// Narrows the list to what the line, which has changed, matches; the
 /// first row is selected.
 pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
-    let glyphs = glyphs(ctx.other_state::<ViewState>());
     let prompt = ctx.state_mut();
     let panes = match &prompt.finder.panes {
         Some(picker) => picker.panes.clone(),
@@ -249,7 +271,7 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     match hits(&panes, &line, |method, params| ctx.dispatch(method, params)) {
         Ok(hits) => {
             let prompt = ctx.state_mut();
-            fill(prompt, &hits, glyphs);
+            fill(prompt, &hits);
             if let Some(picker) = &mut prompt.finder.panes {
                 picker.choose();
             }
@@ -260,21 +282,21 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     }
 }
 
-fn glyphs(view: Option<&mut ViewState>) -> Glyphs {
-    view.map_or(Glyphs::Unicode, |view| view.glyphs)
-}
-
 /// Lists the panes of `hits`, from the first row on.
-fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs) {
+fn fill(prompt: &mut PromptState, hits: &[Hit]) {
     let finder = &mut prompt.finder;
     let Some(picker) = &mut finder.panes else {
         return;
     };
     picker.rows = hits.iter().map(|hit| hit.pane).collect();
-    finder.list = hits
-        .iter()
-        .map(|hit| row(&picker.panes[hit.pane], &hit.positions, glyphs))
-        .collect();
+    picker.table = Arc::new(Table::new(
+        Arc::clone(&picker.listed),
+        hits.iter()
+            .map(|hit| (hit.pane, hit.positions.clone()))
+            .collect(),
+    ));
+    // As many as there are rows: the table draws them.
+    finder.list = vec![Candidate::default(); hits.len()];
     finder.selected = 0;
 }
 
@@ -379,6 +401,7 @@ fn job_finished(session: &mut Session, status: &Value) {
                 .flatten();
             match listed {
                 Some(panes) => {
+                    picker.listed = Arc::new(Listed::new(panes.iter().map(fields).collect()));
                     picker.panes = panes;
                     picker.drawn = false;
                     picker.step = Step::Choosing;
@@ -416,6 +439,7 @@ fn list_again(session: &mut Session) {
         Ok(job) => {
             if let Some(picker) = picker(session) {
                 picker.panes.clear();
+                picker.listed = Arc::default();
                 picker.step = Step::Listing(job);
             }
             show(session);
@@ -430,7 +454,6 @@ fn list_again(session: &mut Session) {
 /// Lists the panes there are now that match the line.
 fn show(session: &mut Session) {
     let view = view_state(session);
-    let glyphs = view.glyphs;
     if view.message.as_deref() == Some(NOT_YET) {
         view.set_message(None);
     }
@@ -449,13 +472,15 @@ fn show(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
-    fill(prompt, &hits, glyphs);
+    fill(prompt, &hits);
     let line = prompt.line_view();
     view_state(session).prompt = line;
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn pane(id: &str, command: &str, directory: &str) -> PaneRow {
@@ -502,37 +527,42 @@ mod tests {
         assert_eq!(found(&panes, "claude"), [0, 1], "ties keep the order");
     }
 
-    #[test]
-    fn a_row_marks_what_matched_where_it_is_shown() {
-        let panes = [PaneRow {
-            paired: true,
-            ..pane("terminal_2", "claude", "/srv/a")
-        }];
-        let hit = &matched(&panes, "cl _2")[0];
-        let row = row(&panes[0], &hit.positions, Glyphs::Unicode);
-        assert_eq!(row.text, "terminal_2 (paired)  claude  /srv/a  title");
-        assert_eq!(row.positions, [8, 9, 21, 22]);
+    /// Whether the characters of `word` are all in `text`, in their order:
+    /// what `text.fuzzy` asks of a word in lower case.
+    fn has(text: &str, word: &str) -> bool {
+        let mut chars = text.chars();
+        word.chars().all(|w| chars.any(|c| c == w))
     }
 
-    #[test]
-    fn a_long_command_loses_its_end_and_a_long_directory_its_beginning() {
-        let command = format!("claude {}", "x".repeat(60));
-        let directory = format!("/{}/end", "日".repeat(40));
-        let panes = [pane("%2", &command, &directory)];
-        let hit = &matched(&panes, "claude end")[0];
-        let row = row(&panes[0], &hit.positions, Glyphs::Unicode);
-        let fields: Vec<&str> = row.text.split("  ").collect();
-        assert_eq!(fields[1], format!("claude {}…", "x".repeat(32)));
-        assert_eq!(fields[2], format!("…{}/end", "日".repeat(17)));
-        let marked: String = row
-            .positions
-            .iter()
-            .map(|&at| row.text.chars().nth(at).unwrap())
-            .collect();
-        assert_eq!(marked, "claudeend");
-        // A match that was cut away marks nothing.
-        let hit = &matched(&panes, &"x".repeat(60))[0];
-        let row = super::row(&panes[0], &hit.positions, Glyphs::Unicode);
-        assert_eq!(row.positions.len(), 32);
+    fn any_pane() -> impl Strategy<Value = PaneRow> {
+        let field = "[abc ]{0,6}";
+        (field, field, field, any::<bool>()).prop_map(|(command, directory, title, paired)| {
+            PaneRow {
+                title,
+                paired,
+                ..pane("%1", &command, &directory)
+            }
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn a_word_that_only_the_title_has_never_takes_a_row_past_one_that_needs_no_title(
+            panes in prop::collection::vec(any_pane(), 2..6),
+            words in prop::collection::vec("[abc]{1,3}", 1..4),
+        ) {
+            let needs_title = |at: usize| {
+                let pane = &panes[at];
+                let paired = if pane.paired { "(paired)" } else { "" };
+                words.iter().any(|word| {
+                    ![&pane.id, paired, &pane.command, &pane.directory]
+                        .iter()
+                        .any(|field| has(field, word))
+                })
+            };
+            let order = found(&panes, &words.join(" "));
+            let needed: Vec<bool> = order.iter().map(|&at| needs_title(at)).collect();
+            prop_assert!(needed.is_sorted(), "{order:?} {needed:?}");
+        }
     }
 }

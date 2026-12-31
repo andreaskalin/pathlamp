@@ -65,7 +65,7 @@ pub struct CtlArgs {
     #[arg(long, conflicts_with = "batch")]
     wait: bool,
     /// The command: namespace.verb.
-    command: Option<String>,
+    pub command: Option<String>,
     /// Parameters. VALUE is JSON when it is valid JSON, otherwise a
     /// string: count=3 is a number, path=a.md a string.
     #[arg(value_name = "KEY=VALUE")]

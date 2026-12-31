@@ -45,6 +45,9 @@ so that a red job means a new fault.
   * `an_answer_that_comes_after_the_index_shows_its_own_list` (`crates/pathlamp-core/tests/sym_calls.rs`, linux-no-tree-sitter): codegraph is held by the test until the index is made, and has 5 s (`TIMEOUT` in `commands/providers/codegraph.rs`); the runner took longer. **To do:** the test sets the limit, by a hook as the jobs have, and so do the others that hold codegraph.
 * **Run 52557251391** (5e62344a, 2026-12-29) and the daily run 52744429193 of the same commit (12-30): every job that got a machine passes in one of the two; `macos-arm64` got none. The first failed in one time limit on the Intel Mac (`document_held_once.rs`), the second once more in
   `an_answer_that_comes_after_the_index_shows_its_own_list` (linux-no-tree-sitter). Both are mended in what was pushed on 12-30 (12928ff4), whose first run is the daily one of 12-31.
+* **Run 52963607261** (19a92b006, the daily run of 12-31): every Linux job and windows pass. Both Macs ran into their limit, and one test failed on both:
+  * `crates/pathlamp/tests/focus_mode.rs` never ended: the harness asked a test's question with the lock held that its reading needs, and the question was a `pathlamp ctl`. A terminal on macOS holds little, so the viewer stood still in its write and `ctl` got no answer. The harness now reads meanwhile (red `2914e85cf`, mend `fbf8bdcf0`).
+  * `a_cancel_is_not_told_and_the_text_stays` compared the beginning of a path that is cut in the status row. It compares what is right of the path now.
 
 ## Acceptance criteria
 

@@ -105,6 +105,22 @@ pub fn status_call() -> GitCall {
     }
 }
 
+/// The call that says where the directory it runs in is in the work
+/// tree of the repository ([`parse_prefix`]). It runs nothing.
+pub fn prefix_call() -> GitCall {
+    let args = ["rev-parse", "--is-inside-work-tree", "--show-prefix"];
+    GitCall {
+        args: args.into_iter().map(str::to_owned).collect(),
+    }
+}
+
+/// The output of [`prefix_call`]: the path of the directory from the top
+/// of the work tree, ending in `/`, any bytes, empty at the top. `None`
+/// for a directory that is not in the work tree.
+pub fn parse_prefix(output: &[u8]) -> Option<&[u8]> {
+    output.strip_prefix(b"true\n")?.strip_suffix(b"\n")
+}
+
 /// The call that diffs `HEAD` against the work tree for `path`, and for
 /// a renamed file also `old_path`, so that git finds the rename.
 ///
@@ -122,6 +138,9 @@ pub fn diff_call(path: &str, old_path: Option<&str>) -> GitCall {
         "--no-textconv",
         "--ignore-submodules=dirty",
         "-M",
+        // The files by name, before the patch (`diff::patch_without`).
+        "--patch-with-raw",
+        "-z",
         "HEAD",
         "--",
     ]

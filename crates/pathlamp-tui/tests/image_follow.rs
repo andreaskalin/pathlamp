@@ -170,6 +170,23 @@ mod with_a_picture {
     }
 }
 
+/// `view.follow` typed at the `:` prompt says what Enter says.
+#[test]
+fn a_typed_view_follow_says_what_the_image_is() {
+    let mut v = plain("[x](green.png)\n");
+    key(&mut v.view, "tab");
+    let before = stands(&mut v);
+    ok(&mut v.view, "prompt.open", json!({"kind": "command"}));
+    ok(
+        &mut v.view,
+        "prompt.edit",
+        json!({"action": "insert", "text": "view.follow"}),
+    );
+    key(&mut v.view, "enter");
+    assert_said(&mut v, SAID);
+    assert_eq!(stands(&mut v), before);
+}
+
 /// At 80 columns, as every test here.
 #[test]
 fn a_long_path_does_not_push_the_size_off_the_line() {

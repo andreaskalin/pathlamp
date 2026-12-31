@@ -52,6 +52,25 @@ fn with_a_pane_paired_it_pastes_there_at_once_and_opens_no_list() {
 }
 
 #[test]
+fn after_the_wheel_it_sends_what_is_marked_and_shows_its_end() {
+    isolated(
+        "after_the_wheel_it_sends_what_is_marked_and_shows_its_end",
+        |s| {
+            let mut v = s.viewer();
+            v.pair(&s, "zellij", "terminal_4");
+            v.ok("view.resize", json!({"width": 80, "height": 4}));
+            v.select();
+            let ticks = json!({"unit": "line", "count": 3, "keep_selection": true});
+            assert_eq!(v.ok("view.scroll", ticks)["line"], 4);
+            v.send();
+            assert_eq!(v.sent(&s, 1), [paste("terminal_4", &text())]);
+            // The selection ends on line 2, the first of the two rows.
+            assert_eq!(v.ok("view.info", json!({}))["top"], 1);
+        },
+    );
+}
+
+#[test]
 fn a_call_more_than_a_second_later_sends_the_selection_of_then() {
     isolated(
         "a_call_more_than_a_second_later_sends_the_selection_of_then",

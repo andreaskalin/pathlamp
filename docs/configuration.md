@@ -452,7 +452,17 @@ do, through the same commands:
 * **A wheel tick** scrolls what is under the pointer by what `j` and
   `k` do there: the document by a line, the pane that has the focus by
   an entry. It never moves the focus, and over a pane without the
-  focus it does nothing.
+  focus it does nothing. While something is selected, the wheel over
+  the document only scrolls (`view.scroll` with `keep_selection`):
+  what you marked stays marked, on the screen or not, and `y` and `S`
+  take it. The next key that moves the cursor, or changes the
+  selection, brings the view back and goes on from there: in the
+  cursor mode (`v`, `V`) from the cursor, whose line the status line
+  shows all the while; after a drag, a double or a triple click from
+  the end of the selection. The keys that scroll (`ctrl-d`, `space`)
+  move the cursor too, so they do the same. A click or a new drag
+  leaves the text where it is. In the record view the wheel then does
+  nothing, since the record shown is the cursor's.
 * **A drag with the left button** selects text in the document, by
   character, from where the button went down to the pointer, the
   characters under both included, whichever way you drag
@@ -545,8 +555,7 @@ divider, or below the end of the document does nothing; nor does the
 middle or the right button, or a drag that starts outside the
 document. While the prompt, the link hints or a question
 (`copy <url>? y/n`) is open the mouse does nothing at all: a click
-never answers a question. While a selection is active the wheel moves
-it as `j` and `k` do. Shift, Alt and Ctrl make no difference to a
+never answers a question. Shift, Alt and Ctrl make no difference to a
 click, a drag or the wheel that reaches pathlamp.
 
 **Shift-drag is the terminal's own selection.** Most terminals and
@@ -2731,12 +2740,25 @@ Inside zellij or tmux, with something selected, `S` with no pane paired
 lists the panes over the document, in the order of `user.send_panes`: the
 agents first. `:prompt.open kind=panes` does so at any time, to pick
 another pane. Each row has the id, `(paired)` for the pane the sends go to
-now, the command, the directory and the title.
+now, the command, the directory and the title, in columns that a heading
+names: `pane`, `command`, `directory`, `title`. A command and a directory
+are whole where the screen has room. Where it has not, a command is cut at
+its end and a directory at its beginning. A command that runs a script with
+`node`, `python` and the like keeps the program's name, the end of the
+script's path and what fits of the arguments; after `-m`, `-c`, `-e` or an
+option that may take a value, it is cut at its end. Commands and panes that
+would then look alike show where they part; those that part in several
+places, or by little in a long text, can still look alike, and the id tells
+them apart. The titles keep 12 columns, as long as the command and the
+directory can give them up.
 
 * Type to narrow the list: `cl` leaves `claude`. Each word you type is
-  looked for in the command, the directory and the id, never in the title,
-  which any program in a pane can set. `up` and `down` (or `ctrl-p` and
-  `ctrl-n`) move.
+  looked for in all that a row shows, the title and `paired` too, also in
+  what is cut off. Any program in a pane can set its title, so a row comes
+  after every row with fewer words that only its title has. Then the rows
+  with a word in their command come first, before those with one in the id,
+  `paired` or the directory. `up` and `down` (or `ctrl-p` and `ctrl-n`)
+  move.
 * `enter` pairs with the pane, as `user.send_pane` does, and sends the
   selection there. Later sends (`S`, `user.send`) go to that pane without the
   list. Nothing is sent before you pick, also when there is one pane only.

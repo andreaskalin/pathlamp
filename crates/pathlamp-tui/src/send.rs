@@ -113,6 +113,7 @@ fn send(ctx: &mut Context<'_, ViewState>, params: SendParams) -> Result<Sent, Er
     }
     let template = params.template.as_deref();
     let started = send_to_paired(ctx, template).map_err(|error| how_to_select(ctx, error))?;
+    ctx.state_mut().go_back();
     let job_of = |handle: &Value| handle["job"].as_str().map(str::to_owned);
     let sent = match started {
         PairedSend::NotPaired => {
