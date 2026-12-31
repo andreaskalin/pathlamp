@@ -708,14 +708,14 @@ mod tests {
     }
 
     #[test]
-    fn a_nul_in_text_is_the_source_of_its_space() {
+    fn a_nul_in_text_is_the_source_of_itself() {
         for (rendered, source, last) in [
-            ("a &amp;b", "a\0\\&amp;b", "b"),
-            ("a ©", "a\0&copy;", "&copy;"),
-            ("a  \\*", "a\0\0\\\\\\*", "*"),
+            ("a\0&amp;b", "a\0\\&amp;b", "b"),
+            ("a\0©", "a\0&copy;", "&copy;"),
+            ("a\0\0\\*", "a\0\0\\\\\\*", "*"),
         ] {
             let units = aligned(rendered, source, false);
-            assert_eq!(units[..2], [("a", "a"), (" ", "\0")], "{source:?}");
+            assert_eq!(units[..2], [("a", "a"), ("\0", "\0")], "{source:?}");
             assert_eq!(units.last().unwrap().1, last, "{source:?}");
         }
     }
@@ -766,9 +766,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [2, 3, 4]
         );
+        // A NUL at the start of a line is text, not a part of its indent.
         assert_eq!(
-            aligned("a  b", "`a\n\0b`", true)[1..],
-            [(" ", "\n"), (" ", "\0"), ("b", "b")]
+            aligned("a \0b", "`a\n\0b`", true)[1..],
+            [(" ", "\n"), ("\0", "\0"), ("b", "b")]
         );
     }
 

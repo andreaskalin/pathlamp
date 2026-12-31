@@ -30,5 +30,5 @@ fn a_link_after_escaped_pipes_and_a_wide_character_is_shown() {
 
 #[test]
 fn a_link_after_a_nul_is_shown() {
-    assert_eq!(row("*a*\0[b](u) c"), shown("a b c", "b"));
+    assert_eq!(row("*a*\0[b](u) c"), shown("a^@b c", "b"));
 }
