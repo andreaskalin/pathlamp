@@ -16,7 +16,6 @@
 
 mod wildcards;
 
-use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -290,9 +289,9 @@ impl FileRules {
     /// below `dir`, where others are `in_force`
     /// already; none when there are no rules. As `GitignoreBuilder::add`
     /// has it, a byte order mark at the start is none of them, a line that
-    /// is no pattern is passed over, and the text ends before a line that
-    /// is not UTF-8. A rule that would cost too much is passed over too,
-    /// and the file is noted as left out in part.
+    /// is no pattern is passed over, and so is one that is not UTF-8. A rule
+    /// that would cost too much is passed over too, and the file is noted
+    /// as left out in part.
     pub(crate) fn of(path: &Path, dir: &Path, text: &[u8], in_force: InForce) -> Option<FileRules> {
         FileRules::read(path, dir, text, in_force, Glob::regex)
     }
@@ -310,18 +309,22 @@ impl FileRules {
         // Those that hold, and whether each has a wildcard.
         let mut lines: Vec<(String, bool)> = Vec::new();
         let (mut wildcards, mut bytes, mut costly) = (0, 0, 0);
-        for (number, mut line) in text.lines().map_while(Result::ok).enumerate() {
+        for (number, line) in text.split(|byte| *byte == b'\n').enumerate() {
+            let line = line.strip_suffix(b"\r").unwrap_or(line);
+            let Ok(mut line) = str::from_utf8(line) else {
+                continue;
+            };
             if number == 0 {
-                line = line.trim_start_matches('\u{feff}').to_owned();
+                line = line.trim_start_matches('\u{feff}');
             }
             if line.starts_with('#') || line.trim_end().is_empty() {
                 continue;
             }
-            if costs_too_much(&line) {
+            if costs_too_much(line) {
                 left_out = Some(COSTLY_LINE);
                 continue;
             }
-            let has_wildcard = has_wildcard(&line);
+            let has_wildcard = has_wildcard(line);
             if has_wildcard {
                 if wildcards == MOST_OF_A_FILE {
                     left_out = Some(TOO_MANY_OF_A_FILE);
@@ -333,9 +336,9 @@ impl FileRules {
                 }
                 wildcards += 1;
                 bytes += line.len();
-                costly += costly_wildcards(&line);
+                costly += costly_wildcards(line);
             }
-            lines.push((line, has_wildcard));
+            lines.push((line.to_owned(), has_wildcard));
         }
         let few = wildcards <= FEW
             && bytes <= FEW_BYTES

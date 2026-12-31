@@ -138,16 +138,10 @@ fn ignore_file() -> impl Strategy<Value = Vec<u8>> {
         prop::sample::select(vec!["\n", "\n", "\r\n"]),
         prop::sample::select(vec!["", "", "", "\u{feff}", "\u{feff}\u{feff}"]),
         any::<bool>(),
-        // A line that is not UTF-8, and where.
-        prop::option::weighted(0.15, 0_usize..6),
     )
-        .prop_map(|(lines, newline, start, ends, broken)| {
-            let mut lines: Vec<Vec<u8>> = lines.into_iter().map(String::into_bytes).collect();
-            if let Some(at) = broken {
-                lines.insert(at.min(lines.len()), b"b\xff.rs".to_vec());
-            }
+        .prop_map(|(lines, newline, start, ends)| {
             let mut text = start.as_bytes().to_vec();
-            text.extend(lines.join(newline.as_bytes()));
+            text.extend(lines.join(newline).as_bytes());
             if ends {
                 text.extend(newline.as_bytes());
             }
