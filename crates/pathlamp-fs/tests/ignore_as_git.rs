@@ -1,0 +1,501 @@
+//! An ignore file means what it means to git: for any ignore files and
+//! names a walk finds what `git check-ignore --no-index` does not name.
+//! Where there is no git the property is passed over. Not on Windows,
+//! where few of the names can be made. Story ignore-rules-as-git-reads-them.
+#![cfg(unix)]
+
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::fs;
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use pathlamp_fs::{WalkOptions, walk};
+use proptest::prelude::*;
+
+// git.
+
+/// `git` with a home of its own, `home`, and no configuration but that of
+/// the repository.
+fn git(home: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.env_clear();
+    if let Some(path) = std::env::var_os("PATH") {
+        command.env("PATH", path);
+    }
+    command
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("LC_ALL", "C");
+    command
+}
+
+fn there_is_git() -> bool {
+    let version = git(Path::new("/"))
+        .arg("--version")
+        .stdout(Stdio::null())
+        .status();
+    version.is_ok_and(|status| status.success())
+}
+
+/// Those of `files`, paths in the repository `root`, that git ignores.
+fn ignored_by_git(root: &Path, files: &[PathBuf]) -> BTreeSet<PathBuf> {
+    let mut input = Vec::new();
+    for file in files {
+        input.extend(file.as_os_str().as_bytes());
+        input.push(0);
+    }
+    let mut child = git(root.parent().unwrap())
+        .arg("-C")
+        .arg(root)
+        .args(["-c", "core.ignoreCase=false"])
+        .args(["-c", "core.precomposeUnicode=false"])
+        .args(["check-ignore", "--no-index", "-z", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let output = child.wait_with_output().unwrap();
+    writer.join().unwrap().unwrap();
+    // 1 is that none is ignored.
+    assert!(
+        matches!(output.status.code(), Some(0 | 1)),
+        "git: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let names = output.stdout.split(|byte| *byte == 0);
+    names
+        .filter(|name| !name.is_empty())
+        .map(|name| PathBuf::from(OsStr::from_bytes(name)))
+        .collect()
+}
+
+// The trees.
+
+struct Tree {
+    /// The repository.
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
+
+impl Tree {
+    /// A repository with the `files`, by their paths, as far as the
+    /// system can make them, and the `ignore_files`.
+    fn new(files: &[Vec<u8>], ignore_files: &[(Vec<u8>, Vec<u8>)]) -> Tree {
+        let temp = tempfile::Builder::new()
+            .prefix("pathlamp-as-git-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap().join("r");
+        // What git asks of a repository.
+        for dir in ["info", "objects", "refs"] {
+            fs::create_dir_all(root.join(".git").join(dir)).unwrap();
+        }
+        fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        for file in files {
+            let path = root.join(OsStr::from_bytes(file));
+            let _ = fs::create_dir_all(path.parent().unwrap());
+            let _ = fs::write(path, "x\n");
+        }
+        for (path, text) in ignore_files {
+            let path = root.join(OsStr::from_bytes(path));
+            if path.parent().unwrap().is_dir() {
+                fs::write(path, text).unwrap();
+            }
+        }
+        Tree { root, _temp: temp }
+    }
+
+    /// What a walk finds, hidden files too, relative to the root.
+    fn walked(&self, ignore: bool) -> Vec<PathBuf> {
+        let options = WalkOptions {
+            ignore,
+            hidden: true,
+        };
+        let relative = |path: PathBuf| path.strip_prefix(&self.root).unwrap().to_path_buf();
+        walk(&self.root, options)
+            .into_iter()
+            .map(relative)
+            .collect()
+    }
+}
+
+/// One character of a name or a pattern, some of them not UTF-8.
+fn character() -> impl Strategy<Value = &'static [u8]> {
+    prop::sample::select(vec![
+        &b"a"[..],
+        b"a",
+        b"a",
+        b"b",
+        b"b",
+        b"c",
+        b"A",
+        b"1",
+        b".",
+        b"-",
+        b"\xc3\xa9",
+        b"\xc3\xa0",
+        b"\xe9",
+        b"\xff",
+        b"*",
+        b"?",
+        b"[",
+        b"]",
+        b"\\",
+        b"{",
+        b"}",
+        b",",
+        b"!",
+        b"^",
+        b"#",
+        b" ",
+        b"\t",
+        b"\r",
+    ])
+}
+
+fn name() -> impl Strategy<Value = Vec<u8>> {
+    prop::collection::vec(character(), 1..5)
+        .prop_map(|characters| characters.concat())
+        .prop_filter("a name", |name| name != b"." && name != b"..")
+}
+
+fn path() -> impl Strategy<Value = Vec<u8>> {
+    prop::collection::vec(name(), 1..4).prop_map(|names| names.join(&b'/'))
+}
+
+/// A line of parts in any order.
+fn any_line() -> impl Strategy<Value = Vec<u8>> {
+    let part = prop::sample::select(vec![
+        &b"*"[..],
+        b"*",
+        b"*",
+        b"**",
+        b"**/",
+        b"/**",
+        b"/**/",
+        b"***/",
+        b"**//",
+        b"?",
+        b"?",
+        b"/",
+        b"/",
+        b"\\",
+        b"\\*",
+        b"\\?",
+        b"\\/",
+        b"[",
+        b"]",
+        b"{a,b}",
+        b"{a*,?b}",
+        b"$",
+        b"(",
+        b"|",
+        b"+",
+        b"\0",
+    ]);
+    let class = prop::sample::select(vec![
+        &b"[ab]"[..],
+        b"[!a]",
+        b"[^b]",
+        b"[a-c]",
+        b"[!a-b]",
+        b"[c-a]",
+        b"[a-]",
+        b"[-a]",
+        b"[a-b-c]",
+        b"[]a]",
+        b"[!]a]",
+        b"[]-a]",
+        b"[\\]]",
+        b"[\\]a]",
+        b"[a\\-c]",
+        b"[\\a-\\c]",
+        b"[!a/]",
+        b"[a/]",
+        b"[.-/]",
+        b"[*-?]",
+        b"[[]",
+        b"[[a]",
+        b"[\\",
+        b"[!",
+        b"[]",
+        b"[!]",
+        b"[^]",
+        b"[^^]",
+        b"[!!]",
+        b"[a!]",
+        b"[\xc3\xa9]",
+        b"[\xc3\xa0-\xc3\xbc]",
+        b"[!\xc3\xa9]",
+        b"[\x80-\xff]",
+        b"[\xe9]",
+        b"[[:alpha:]]",
+        b"[![:alpha:]]",
+        b"[[:alnum:]]",
+        b"[[:blank:]]",
+        b"[[:cntrl:]]",
+        b"[[:digit:]a]",
+        b"[[:graph:]]",
+        b"[[:lower:]]",
+        b"[[:print:]]",
+        b"[[:punct:]]",
+        b"[[:space:]]",
+        b"[[:upper:]]",
+        b"[[:xdigit:]]",
+        b"[[:upper:]-a]",
+        b"[[:Alpha:]]",
+        b"[[:nope:]]",
+        b"[[:alpha]",
+        b"[[:alpha]:]",
+        b"[[:]",
+        b"[[::]]",
+        b"[[:a:b]",
+    ]);
+    let part = prop_oneof![3 => character(), 3 => part, 1 => class];
+    prop::collection::vec(part, 0..7).prop_map(|parts| parts.concat())
+}
+
+/// How a line is made of one of the paths: which, how many of its names
+/// at the end are left, and what becomes of each byte.
+#[derive(Debug, Clone)]
+struct Like {
+    path: prop::sample::Index,
+    names: usize,
+    bytes: Vec<u8>,
+}
+
+impl Like {
+    fn line(&self, files: &[Vec<u8>]) -> Vec<u8> {
+        let path = self.path.get(files);
+        let names: Vec<&[u8]> = path.split(|byte| *byte == b'/').collect();
+        // Those of a directory, or of the file.
+        let end = names.len() - usize::from(self.names.is_multiple_of(2) && names.len() > 1);
+        let from = end.saturating_sub(self.names);
+        let mut line = Vec::new();
+        let mut kinds = self.bytes.iter().cycle();
+        for byte in names[from..end].join(&b'/') {
+            let kind = kinds.next().copied().unwrap_or(0);
+            match (kind, byte) {
+                (0, b'/') => line.extend(b"/**/"),
+                (1, b'/') => line.extend(b"**/"),
+                (2, b'/') => line.extend(b"*/"),
+                (3, b'/') => line.extend(b"/**"),
+                (4, b'/') => line.extend(b"\\/"),
+                (_, b'/') => line.push(b'/'),
+                (0, _) => line.push(b'?'),
+                (1, _) => line.push(b'*'),
+                (2, _) => line.extend([b'[', byte, b']']),
+                (3, _) => line.extend([b'[', b'!', b'z', byte.wrapping_add(1), b']']),
+                (4, _) => line.extend([b'[', b'\\', byte, b'-', b'\\', byte, b']']),
+                (5, _) => line.extend(b"**"),
+                (6, _) => {}
+                (7..=9, _) => line.push(byte),
+                _ => line.extend([b'\\', byte]),
+            }
+        }
+        line
+    }
+}
+
+fn like() -> impl Strategy<Value = Like> {
+    let kind = prop_oneof![1 => 0_u8..7, 2 => 7_u8..10, 1 => Just(10)];
+    (
+        any::<prop::sample::Index>(),
+        1_usize..4,
+        prop::collection::vec(kind, 1..12),
+    )
+        .prop_map(|(path, names, bytes)| Like { path, names, bytes })
+}
+
+#[derive(Debug, Clone)]
+enum Line {
+    Any(Vec<u8>),
+    Like(Like),
+}
+
+type File = (Vec<(&'static str, Line, &'static str)>, &'static str, bool);
+
+/// The lines of an ignore file, each with what is before and after it, the
+/// start of the file, and whether its lines end as on Windows.
+fn ignore_file() -> impl Strategy<Value = File> {
+    let start = prop::sample::select(vec![
+        "", "", "", "", "!", "!", "/", "!/", "**/", "\\!", "\\#", "#", " ",
+    ]);
+    let line = prop_oneof![any_line().prop_map(Line::Any), like().prop_map(Line::Like)];
+    let end = prop::sample::select(vec![
+        "", "", "", "", "", "/", "/", "/**", "/*", "*", " ", "  ", "\\ ", "\\  ", "\t", "\\",
+    ]);
+    (
+        prop::collection::vec((start, line, end), 1..6),
+        prop::sample::select(vec!["", "", "", "", "\u{feff}", "\u{feff}\u{feff}"]),
+        prop::bool::weighted(0.2),
+    )
+}
+
+/// Files, and ignore files by the bytes of their paths.
+type Case = (Vec<Vec<u8>>, Vec<(Vec<u8>, Vec<u8>)>);
+
+fn case() -> impl Strategy<Value = Case> {
+    let place = (any::<prop::sample::Index>(), 0_usize..4);
+    (
+        prop::collection::vec(path(), 4..16),
+        prop::collection::vec((place, ignore_file()), 1..4),
+    )
+        .prop_map(|(files, ignore_files)| {
+            let ignore_files = ignore_files
+                .into_iter()
+                .map(|((path, depth), (lines, start, crlf))| {
+                    let path = path.get(&files);
+                    let ends = (0..path.len()).filter(|at| path[*at] == b'/');
+                    // In the root, in its `.git/info/exclude` or below.
+                    let place = match ends.collect::<Vec<_>>().get(depth) {
+                        _ if depth == 3 => b".git/info/exclude".to_vec(),
+                        Some(end) => [&path[..*end], b"/.gitignore"].concat(),
+                        None => b".gitignore".to_vec(),
+                    };
+                    let mut text = start.as_bytes().to_vec();
+                    for (before, line, after) in lines {
+                        let line = match line {
+                            Line::Any(line) => line,
+                            Line::Like(like) => like.line(&files),
+                        };
+                        text.extend([before.as_bytes(), &line, after.as_bytes()].concat());
+                        text.extend(if crlf { &b"\r\n"[..] } else { b"\n" });
+                    }
+                    (place, text)
+                })
+                .collect();
+            (files, ignore_files)
+        })
+}
+
+/// `cases` cases, unless `PROPTEST_CASES` says otherwise.
+fn cases(cases: u32) -> ProptestConfig {
+    let set = std::env::var("PROPTEST_CASES").ok();
+    let cases = set.and_then(|set| set.parse().ok()).unwrap_or(cases);
+    ProptestConfig::with_cases(cases)
+}
+
+/// Text that shows every byte.
+fn shown(bytes: &[u8]) -> String {
+    bytes.escape_ascii().to_string()
+}
+
+#[test]
+fn a_walk_finds_what_git_does_not_ignore() {
+    if !there_is_git() {
+        eprintln!("passed over: there is no git");
+        return;
+    }
+    proptest!(cases(400), |((files, ignore_files) in case())| {
+        let tree = Tree::new(&files, &ignore_files);
+        let all = tree.walked(false);
+        let ignored = ignored_by_git(&tree.root, &all);
+        let expected: Vec<PathBuf> =
+            all.into_iter().filter(|path| !ignored.contains(path)).collect();
+        let found = tree.walked(true);
+        let texts: Vec<_> = ignore_files
+            .iter()
+            .map(|(path, text)| format!("{}: {}", shown(path), shown(text)))
+            .collect();
+        prop_assert_eq!(found, expected, "{:#?}", texts);
+    });
+}
+
+// Each form by itself, where there is no git too.
+
+/// The one rule `rule` of a `.gitignore` leaves out the file `path`, or
+/// does not, for a walk and for git.
+#[track_caller]
+fn assert_leaves_out(rule: &[u8], path: &[u8], left_out: bool) {
+    let tree = Tree::new(
+        &[path.to_vec()],
+        &[(b".gitignore".to_vec(), [rule, b"\n"].concat())],
+    );
+    let path = PathBuf::from(OsStr::from_bytes(path));
+    let all = tree.walked(false);
+    assert!(all.contains(&path), "{} was not made", path.display());
+    let found = tree.walked(true);
+    assert_eq!(
+        !found.contains(&path),
+        left_out,
+        "{} for {}",
+        shown(rule),
+        path.display()
+    );
+    if there_is_git() {
+        let ignored = ignored_by_git(&tree.root, &all);
+        assert_eq!(ignored.contains(&path), left_out, "git, {}", shown(rule));
+    }
+}
+
+/// The names of files that git shows were left out for these.
+#[test]
+fn braces_are_plain_characters() {
+    assert_leaves_out(b"{a,b}", b"a", false);
+    assert_leaves_out(b"{a,b}", b"{a,b}", true);
+    assert_leaves_out(b"*.{rs,md}", b"x.rs", false);
+    assert_leaves_out(b"*.{rs,md}", b"x.{rs,md}", true);
+    assert_leaves_out(b"a{", b"a{", true);
+}
+
+/// More of them than the crate could be given.
+#[test]
+fn any_number_of_braces_is_a_name() {
+    let name = "{".repeat(100);
+    assert_leaves_out(name.as_bytes(), name.as_bytes(), true);
+}
+
+#[test]
+fn guard_a_question_mark_and_a_class_are_for_one_byte() {
+    let e = "\u{e9}".as_bytes();
+    assert_leaves_out(b"?", e, false);
+    assert_leaves_out(b"??", e, true);
+    assert_leaves_out(&[b"[", e, b"]"].concat(), e, false);
+    assert_leaves_out(b"[!a]", e, false);
+    assert_leaves_out(b"[!a][!a]", e, true);
+}
+
+#[test]
+fn a_class_is_read_as_git_reads_it() {
+    assert_leaves_out(b"[\\]]", b"]", true);
+    assert_leaves_out(b"[]a]", b"]", true);
+    assert_leaves_out(b"[a", b"[a", false);
+    assert_leaves_out(b"[c-a]", b"b", false);
+    assert_leaves_out(b"[c-a]x", b"cx", true);
+    assert_leaves_out(b"x[!a/]", b"xb", true);
+    assert_leaves_out(b"x[a/]y", b"x/y", false);
+    assert_leaves_out(b"[[:digit:]]", b"7", true);
+    assert_leaves_out(b"[[:digit:]]", b"d", false);
+    assert_leaves_out(b"[[:nope:]]", b"n", false);
+    assert_leaves_out(b"[![:alpha:]_]x", b"1x", true);
+}
+
+#[test]
+fn stars_and_slashes_are_read_as_git_reads_them() {
+    assert_leaves_out(b"***/x", b"a/b/x", true);
+    assert_leaves_out(b"a/***/x", b"a/b/c/x", true);
+    assert_leaves_out(b"**//", b"a/b", false);
+    assert_leaves_out(b"a//b", b"a/b", false);
+    assert_leaves_out(b"a/**", b"a/b/c", true);
+    assert_leaves_out(b"x**/b", b"y/x/b", false);
+}
+
+#[test]
+fn the_end_of_a_line_is_read_as_git_reads_it() {
+    assert_leaves_out(b"a\t", b"a", false);
+    assert_leaves_out(b"a\t", b"a\t", true);
+    assert_leaves_out(b"a  ", b"a", true);
+    assert_leaves_out(b"a\\  ", b"a ", true);
+    assert_leaves_out(b"a \r", b"a", true);
+    assert_leaves_out(b"a\\", b"a", false);
+    assert_leaves_out(b"a\0b", b"a", true);
+}

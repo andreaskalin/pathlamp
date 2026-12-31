@@ -1,7 +1,9 @@
-//! What an ignore file may cost: a line that is too long or has too many
-//! braces is passed over and the other lines hold, and a file or many
-//! files full of star patterns take neither the memory nor the time.
-//! Story project-files-looked-at-first, settled after the review.
+//! What an ignore file may cost: a line that is too long is passed over
+//! and the other lines hold, and a file or many files full of star
+//! patterns take neither the memory nor the time. Story
+//! project-files-looked-at-first, settled after the review. Braces are
+//! plain characters, as to git, however many they are: story
+//! ignore-rules-as-git-reads-them.
 #![cfg(unix)]
 
 mod common;
@@ -17,9 +19,6 @@ const MOST: usize = 128 * 1024;
 
 /// The most bytes of a line that is a rule.
 const LONGEST_LINE: usize = 4096;
-
-/// The most open braces of a line that is a rule.
-const MOST_BRACES: usize = 32;
 
 const IGNORE_FILES: [&str; 3] = [".gitignore", ".ignore", ".git/info/exclude"];
 
@@ -60,24 +59,9 @@ fn finder(project: &Project) -> Vec<String> {
 
 /// A pattern of `bytes` bytes that matches `middle.rs`.
 fn long(bytes: usize) -> String {
-    let line = format!("{{middle.rs,{}}}", "z".repeat(bytes - 12));
+    let line = format!("m[{}i]ddle.rs", "z".repeat(bytes - 11));
     assert_eq!(line.len(), bytes);
     line
-}
-
-/// A pattern with `count` open braces, one in the other, that matches
-/// `middle.rs`.
-fn nested(count: usize) -> String {
-    format!(
-        "{{middle.rs,{}{}",
-        "{z,".repeat(count - 1),
-        "}".repeat(count)
-    )
-}
-
-/// The same with the braces beside each other.
-fn beside_each_other(count: usize) -> String {
-    format!("{{middle.rs,{}}}", "{z}".repeat(count - 1))
 }
 
 #[test]
@@ -88,18 +72,26 @@ fn a_line_that_is_too_long_is_passed_over_and_the_rest_holds() {
     }
 }
 
+/// One in the other and beside each other. The rule names the file whose
+/// name is the same characters, and no alternative of a brace.
 #[test]
-fn a_line_with_too_many_braces_is_passed_over_and_the_rest_holds() {
-    for name in IGNORE_FILES {
-        for line in [nested(MOST_BRACES + 1), beside_each_other(MOST_BRACES + 1)] {
-            let found = finder(&project(name, &line));
-            assert_eq!(found, ["kept.rs", "middle.rs"], "{name}: {line}");
+fn braces_are_plain_characters_whatever_their_number() {
+    for file in IGNORE_FILES {
+        for count in [1, 40] {
+            let nested = format!("{}z{}", "{middle.rs,".repeat(count), "}".repeat(count));
+            // A name has 255 bytes.
+            let nested = nested.replace("middle.rs,{", "{");
+            let beside = format!("{{middle.rs,{}}}", "{z}".repeat(count));
+            for name in [nested, beside] {
+                let project = project(file, &name);
+                project.write(&format!("project/{name}"), "fn main() {}\n");
+                assert_eq!(finder(&project), ["kept.rs", "middle.rs"], "{file}: {name}");
+            }
         }
     }
 }
 
-/// As many as the file has room for: the stack ends in the reading of
-/// the pattern.
+/// As many as the file has room for.
 #[test]
 fn braces_16_000_deep_do_not_end_the_program() {
     let line = "{a,".repeat(16_000) + &"}".repeat(16_000);
@@ -143,13 +135,8 @@ fn a_file_of_1_mb_of_star_patterns_is_left_out() {
 #[test]
 fn guard_a_line_at_the_limits_is_a_rule() {
     for name in IGNORE_FILES {
-        for line in [
-            long(LONGEST_LINE),
-            nested(MOST_BRACES),
-            beside_each_other(MOST_BRACES),
-        ] {
-            assert_eq!(finder(&project(name, &line)), ["kept.rs"], "{name}: {line}");
-        }
+        let project = project(name, &long(LONGEST_LINE));
+        assert_eq!(finder(&project), ["kept.rs"], "{name}");
     }
 }
 
