@@ -145,6 +145,13 @@ What a user notices in each version of pathlamp, newest first.
   `less` does. `tab` scrolls sideways to the link it selects in the same way.
 * **A click no longer scrolls the text away.** In a line taller than the screen it jumped to the start of the line, and
   in the directory pane the rows could move, so that a second click hit another file.
+* **Git is asked in your directory also when its name is not UTF-8.** `git.status` and the other git commands failed
+  there, or answered for another directory: one with the replacement character U+FFFD where yours has the bytes that are
+  no text.
+* **The diff and the change marks of a file are its own.** For a renamed file they could also show files of a new
+  directory with the old name, and mark the first line as added. `git.diff` now shows the asked file only, also with
+  `diff.relative` set and in a repository whose `core.worktree` names a directory above it. A file that is outside its
+  repository's work tree shows `no changes`.
 * **The viewer says why a git command gave nothing**, for instance that a file is in no repository. It said nothing.
 * **Nothing of a strange markdown file is dropped or taken for something else.** A footnote's reference within more than
   16 levels of emphasis and links was not shown, and a NUL counted as a space, so that a damaged line could become a
