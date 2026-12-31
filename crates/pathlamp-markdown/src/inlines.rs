@@ -188,7 +188,8 @@ impl Ctx<'_> {
                         .with_class("footnote.ref")
                         .with_link(links::footnote(&self.written(&r.name)))
                 }
-                // Replaced by the gfm-extras story.
+                // comrak makes no other inline node with the options that are
+                // set.
                 _ => {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
                     Span::new(SpanKind::Text, range, raw)

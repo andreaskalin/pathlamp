@@ -23,9 +23,9 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
-        // comrak would drop or shift positions after front matter, and
-        // picks a later closing line when line endings are mixed. Blank it
-        // out instead, byte for byte, so every position stays the store's.
+        // comrak is not asked to read front matter, and would take these
+        // lines for markdown. Blank them out, byte for byte, so every
+        // position stays the store's.
         let blank: String = input[matter.clone()]
             .chars()
             .map(|c| match c {
