@@ -744,6 +744,9 @@ impl DocView {
         if let Some(selection) = &mut self.selection {
             let moved = jumped && !there;
             let free = if moved { end } else { was.free };
+            // A range given stands for itself only with its free end where
+            // that was put; a motion has made it one by rows.
+            selection.as_given &= was.free == (selection.free, selection.free_spacer);
             (selection.free, selection.free_spacer) = free;
             selection.kept = was.rows.filter(|_| !moved);
             selection.parked = end;
