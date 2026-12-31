@@ -378,14 +378,14 @@ mod tests {
     /// A NUL is no blank and no end of anything, as to comrak.
     #[test]
     fn a_nul_is_part_of_an_address() {
-        for (s, end) in [("a<http://a\0b>c", Some(14)), ("a<ab:\0$x$>c", Some(11))] {
+        for (s, end) in [("a<http://a\0b>c", Some(13)), ("a<ab:\0$x$>c", Some(10))] {
             assert_eq!(angle_of(s), end, "{s:?}");
             assert_eq!(in_comrak(s, 1, is_angle), end, "{s:?}");
         }
         for (s, end) in [
             ("[a](u\0)b", Some(7)),
             ("[a](\0$x$)b", Some(9)),
-            ("[a](u\0 \"$x$\")b", Some(12)),
+            ("[a](u\0 \"$x$\")b", Some(13)),
         ] {
             assert_eq!(target(s, 3), end, "{s:?}");
             assert_eq!(in_comrak(s, 0, is_link), end, "{s:?}");
