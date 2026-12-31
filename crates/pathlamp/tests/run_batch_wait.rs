@@ -154,7 +154,12 @@ impl Batch {
     /// Starts the job of `method` and gives its id.
     #[track_caller]
     fn start(&mut self, method: &str) -> String {
-        let answer = self.call(method, json!({}));
+        self.start_with(method, json!({}))
+    }
+
+    #[track_caller]
+    fn start_with(&mut self, method: &str, params: Value) -> String {
+        let answer = self.call(method, params);
         assert_eq!(answer["result"]["state"], "running", "{answer}");
         answer["result"]["job"].as_str().unwrap().to_owned()
     }
@@ -325,4 +330,38 @@ fn a_search_and_the_wait_for_it_give_the_result_and_what_was_left_out() {
     ]);
     assert_eq!(answers[1]["result"]["matches"], 400, "{}", answers[1]);
     ended.assert_names_once(&ignore);
+}
+
+/// The input ends after the last answer and the end of the job, with no
+/// request between them: what the job left out is said all the same. The
+/// ignore file is at the bottom of a deep chain of directories, so the walk
+/// comes to it after the answer that started it; that the job has ended
+/// shows in its worker's thread, which is gone.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_a_job_left_out_after_the_last_answer_is_said_when_the_input_ends() {
+    let mut batch = Batch::new();
+    fs::create_dir(batch.path(".git")).unwrap();
+    let deep = batch.path(&"d/".repeat(1000));
+    fs::create_dir_all(&deep).unwrap();
+    let ignore = deep.join(".gitignore");
+    fs::File::create(&ignore)
+        .unwrap()
+        .set_len(project_files_common::HUGE)
+        .unwrap();
+    batch.call("rpc.ping", json!({}));
+    let tasks = PathBuf::from(format!("/proc/{}/task", batch.child.id()));
+    let threads = || fs::read_dir(&tasks).unwrap().count();
+    let before = threads();
+    batch.start_with("search.tree", json!({"pattern": "main"}));
+    let give_up = Instant::now() + TIMEOUT;
+    while threads() > before {
+        assert!(Instant::now() < give_up, "the job did not end");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    batch.stdin = None;
+    assert_eq!(batch.exit().code(), Some(0));
+    let said = fs::read_to_string(batch.path("stderr")).unwrap();
+    let ignore = ignore.to_str().unwrap();
+    assert_eq!(said.matches(ignore).count(), 1, "{said}");
 }
