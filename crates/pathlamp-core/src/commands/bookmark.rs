@@ -44,9 +44,20 @@ struct Bookmarks {
 #[derive(Default)]
 struct Held {
     named: Named,
-    /// The names set (to a path) or deleted by this session that no
-    /// write has put in the file yet.
-    unwritten: BTreeMap<String, Option<String>>,
+    /// The names set or deleted by this session that no write has put
+    /// in the file yet.
+    unwritten: BTreeMap<String, Unwritten>,
+}
+
+/// A change of one name that could not be written. It is given up when
+/// the file shows that the name has changed since; where another session
+/// set it and deleted it again, or set it to the path it had, that cannot
+/// be seen, and the change is still made.
+struct Unwritten {
+    /// The path it is set to, or nothing for a deletion.
+    path: Option<String>,
+    /// What the file held for the name when the first write failed.
+    was: Option<String>,
 }
 
 /// Sets `name` to `path` in `named`, or deletes it.
@@ -121,8 +132,10 @@ fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
             }
         };
         if let Some(mut named) = kept {
-            for (name, path) in &held.unwritten {
-                change(&mut named, name.clone(), path.clone());
+            held.unwritten
+                .retain(|name, unwritten| named.get(name) == unwritten.was.as_ref());
+            for (name, unwritten) in &held.unwritten {
+                change(&mut named, name.clone(), unwritten.path.clone());
             }
             held.named = named;
         }
@@ -135,7 +148,8 @@ fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
 /// is a state directory. Over a file that cannot be read nothing is
 /// written or held, and that is the command's failure; a write that
 /// fails otherwise is told of, the list stays in memory, and the change
-/// is made again in what the next command reads.
+/// is made again in what the next command reads, unless the name has
+/// changed there since ([`Unwritten`]).
 fn save(
     context: &mut Context<'_, Open>,
     key: String,
@@ -157,7 +171,13 @@ fn save(
             Err(NotWritten::Unreadable { file, why }) => return Err(unreadable(&file, why)),
             Err(not_written) => {
                 not_written.tell();
-                held.unwritten.insert(name, path);
+                // For a name with no change waiting, the list has what
+                // the file held.
+                let was = held.named.get(&name).cloned();
+                held.unwritten
+                    .entry(name)
+                    .or_insert(Unwritten { path: None, was })
+                    .path = path;
             }
         }
     }
