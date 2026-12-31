@@ -11,7 +11,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Output;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pathlamp_ptytest::{Harness, Options, Screen, Signal, Size};
 use serde_json::{Value, json};
@@ -82,6 +82,21 @@ impl Scratch {
             .env("XDG_RUNTIME_DIR", self.root().join("run"))
             .output()
             .unwrap()
+    }
+
+    /// Returns once the session answers. It asks in a loop of its own: a
+    /// wait of the harness asks again only when output comes.
+    #[track_caller]
+    fn answers(&self) {
+        let give_up = Instant::now() + TIMEOUT;
+        loop {
+            let output = self.ctl("view.info", &json!({}));
+            if output.status.code() == Some(0) {
+                return;
+            }
+            assert!(Instant::now() < give_up, "no answer: {output:?}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
     }
 
     fn ok(&self, method: &str, params: Value) -> Value {
@@ -239,9 +254,7 @@ const CLICK: &str = "\x1b[<0;1;3M\x1b[<0;1;3m";
 /// been taken.
 fn clicked(scratch: &Scratch, env: &[(&str, &str)], reports: &str) -> (Harness, Value) {
     let harness = scratch.view("--session foc", env);
-    wait(&harness, |_| {
-        scratch.ctl("view.info", &json!({})).status.code() == Some(0)
-    });
+    scratch.answers();
     scratch.ok(
         "sel.set",
         json!({"range": {"start": {"offset": 0}, "end": {"offset": 5}}}),
@@ -335,9 +348,7 @@ fn the_focus_reports_go_off_and_on_with_the_mouse_and_stay_off_after_an_editor()
     let path = format!("{}:/usr/bin:/bin", bin.display());
     let harness = scratch.view("--session foc", &[("EDITOR", "vim"), ("PATH", &path)]);
     wait_asked(&harness);
-    wait(&harness, |_| {
-        scratch.ctl("view.info", &json!({})).status.code() == Some(0)
-    });
+    scratch.answers();
     let given_back = |harness: &Harness| {
         let done = |bytes: &[u8]| !asked(&String::from_utf8_lossy(bytes));
         if let Err(error) = harness.wait_for_output(done, TIMEOUT) {

@@ -103,15 +103,18 @@ Design stances:
   Demo: a subscriber that stops reading; the server's memory stays
   flat and the subscriber sees a gap in `seq`.
 
-* [ ] **Milestone 6 — Upkeep before the language servers** ([milestone-6-upkeep.md](milestone-6-upkeep.md)) — 16 pts
-  Phase 6 (0.4): one language table, `view.rs` and `sym.rs` split, large
+* [ ] **Milestone 6 — Upkeep before the language servers** ([milestone-6-upkeep.md](milestone-6-upkeep.md)) — 9 pts
+  Phase 9, or earlier when a version needs one (P144): one language table, `view.rs` and `sym.rs` split, large
   files opened faster.
   Demo: a 2 MiB markdown file opens with no wait to notice.
 
-* [ ] **Milestone 7 — Fewer faults** ([milestone-7-fewer-faults.md](milestone-7-fewer-faults.md)) — 47 pts
-  Phase 6 (0.4, P139): tests that find slow commands and lost places by
-  themselves; one owner of the reader's place, one table of what an action
-  ends, one way to ask for a job.
+* [ ] **Milestone 7 — Fewer faults** ([milestone-7-fewer-faults.md](milestone-7-fewer-faults.md)) — 32 pts
+  Phase 6 (0.4, P139, P144): tests that find slow commands and lost places by
+  themselves; the reader's place is brought over a change in one way.
   Demo: a command that is made slow on purpose fails the tests by name.
+* [ ] **Milestone 8 — One owner for each thing** ([milestone-8-one-owner.md](milestone-8-one-owner.md)) — 45 pts
+  Phase 9 (0.7, P143, P144): one owner of the reader's place, messages that
+  know whose they are, one way to ask for a job.
+  Demo: a file is written over and over while the terminal changes its size, and the reader's line stays.
 
-Total: 174 pts across 8 milestones.
+Total: 197 pts across 9 milestones.

@@ -5,8 +5,10 @@
 //! opener (`pathlamp_platform::spawn::opener`). The file is the
 //! program's last argument, one argument as it is. A rule runs as a
 //! user command's declaration does ([`run_rule`]), `async` unless it
-//! says otherwise; the opener runs `async`, its input closed and its
-//! output ignored.
+//! says otherwise; the opener runs `async`, its input closed. The output
+//! of the opener, and of an `async` rule that does nothing with it, goes
+//! nowhere: the program may be the application itself, which is to live on
+//! when pathlamp has ended.
 //!
 //! On Windows the opener is no program but the shell's `open`
 //! (`pathlamp_platform::spawn::shell_open`), so that no path reaches
@@ -156,7 +158,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              extension; a link or a short name is judged also by the file \
              it leads to. Runs `async` unless the rule says otherwise. \
              Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not \
-             an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
+             an error. The output of the opener, and of an `async` rule with \
+             `stdout = \"ignore\"`, goes nowhere, so that the program can go on \
+             when pathlamp has ended: `stdout` and `stderr` are empty. \
+             Error 1001 `fs.not_found`, 1003 `fs.unreadable`; \
              without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; \
              1003 `open_with.executable` for a file of such a type with no \
              rule for its extension; 1004 `user.program_missing` for a program that \

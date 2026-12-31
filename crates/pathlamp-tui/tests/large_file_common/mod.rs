@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 pub use job_gate_common::{Gate, batch, ok, rows, settle, unwatched};
 use pathlamp_core::Session;
+use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_core::jobs::State;
 use pathlamp_layout::Glyphs;
 use pathlamp_term::ColorDepth;
@@ -108,7 +109,11 @@ pub struct Held {
 }
 
 fn session(held: &Held) -> Session {
-    let mut session = job_gate_common::session();
+    holding(job_gate_common::session(), held)
+}
+
+/// `session` with its jobs held as `held` says.
+fn holding(mut session: Session, held: &Held) -> Session {
     let (wait, broken) = (held.reading.hook(), Arc::clone(&held.broken));
     session.hold_reading(move || {
         wait();
@@ -133,6 +138,21 @@ pub fn held(path: &Path, size: Size, glyphs: Glyphs) -> (EventLoop, Held) {
     let held = Held::default();
     held.reading.close();
     (shown(session(&held), path, size, glyphs), held)
+}
+
+/// [`held`] with the configuration file `config`, which has no issue.
+pub fn held_with(config: &Path, path: &Path, size: Size, glyphs: Glyphs) -> (EventLoop, Held) {
+    let spec = ConfigSpec {
+        file: Some(config.to_owned()),
+        ..ConfigSpec::default()
+    };
+    let mut session = Session::with_config(&[pathlamp_tui::register], load(spec));
+    assert_eq!(session.config_issues(), []);
+    session.set_cache_dir(None);
+    unwatched(&mut session);
+    let held = Held::default();
+    held.reading.close();
+    (shown(holding(session, &held), path, size, glyphs), held)
 }
 
 /// A viewer on `path`, which was parsed at once, as [`at_once`]; the

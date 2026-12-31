@@ -181,3 +181,53 @@ fn a_doc_opened_hook_runs_in_the_server_s_loop_with_the_file_just_opened() {
         .collect();
     assert_eq!(hooks.len(), 1, "{jobs}");
 }
+
+/// A hook that asks back is answered about the parsed document, whether a
+/// job parsed it or the opening did; and it is told of no reload.
+#[test]
+fn a_hook_that_asks_back_with_ctl_finds_a_large_file_parsed() {
+    let part = "# Part\n\nSome *words* and a [link](other.md).\n\n";
+    let large = part.repeat(300 * 1024 / part.len());
+    let mut almost_large = large.clone();
+    almost_large.truncate(256 * 1024 - 1);
+    for (text, revision) in [(large, 2), (almost_large, 1)] {
+        let scratch = Scratch::new();
+        let answers = scratch.path("answers");
+        let reloaded = scratch.path("reloaded");
+        let ctl = format!("'{}' ctl", env!("CARGO_BIN_EXE_pathlamp"));
+        let asking = scratch.program(
+            "on-open",
+            &format!(
+                "{{ {ctl} doc.info; {ctl} doc.outline; }} > '{0}.new'\nmv '{0}.new' '{0}'",
+                answers.display()
+            ),
+        );
+        let telling = scratch.program("on-reload", &format!("echo > '{}'", reloaded.display()));
+        scratch.config(
+            "config.toml",
+            &format!(
+                "[hooks.\"doc.opened\"]\nrun = \"{asking}\"\n\
+                 [hooks.\"doc.reloaded\"]\nrun = \"{telling}\"\n"
+            ),
+        );
+        let document = scratch.path("work").join("big.md");
+        fs::write(&document, text).unwrap();
+        let _server = Server::start(&scratch);
+        scratch.call(&["doc.open", &format!("path={}", document.display())]);
+        let answers = until("the hook's answers", || fs::read_to_string(&answers).ok());
+        let answers = serde_json::Deserializer::from_str(&answers).into_iter::<Value>();
+        let answers: Vec<Value> = answers.map(Result::unwrap).collect();
+        let [info, outline] = &answers[..] else {
+            panic!("{answers:?}");
+        };
+        assert_eq!(info["kind"], "markdown", "{info}");
+        assert_eq!(info["revision"], revision, "{info}");
+        assert_eq!(info.get("complete"), None, "{info}");
+        assert_eq!(outline["complete"], true);
+        assert_eq!(outline["headings"][0]["text"], "Part");
+        let jobs = scratch.call(&["job.list"]);
+        let jobs = jobs["jobs"].as_array().unwrap();
+        assert!(jobs.iter().all(|job| job["command"] != "hook:doc.reloaded"));
+        assert!(!reloaded.exists());
+    }
+}

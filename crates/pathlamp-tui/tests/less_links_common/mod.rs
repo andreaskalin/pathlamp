@@ -185,6 +185,25 @@ pub fn scroll_to_top(view: &mut EventLoop, wanted: u64) {
     panic!("the top is {}, not {wanted}", top(view));
 }
 
+/// Scrolls as the wheel does, which leaves a choice, until the first row
+/// shown is `wanted`.
+pub fn wheel_to_top(view: &mut EventLoop, wanted: u64) {
+    for _ in 0..40 {
+        let now = top(view);
+        if now == wanted {
+            return;
+        }
+        wheel_line(view, if now < wanted { 1 } else { -1 });
+    }
+    panic!("the top is {}, not {wanted}", top(view));
+}
+
+/// What a step of the wheel runs, `count` of them.
+pub fn wheel_line(view: &mut EventLoop, count: i64) {
+    let step = json!({"unit": "line", "count": count, "keep_selection": true});
+    ok(view, "view.scroll", step);
+}
+
 /// A selection of the first two characters of source line `line`, with
 /// no column cursor.
 pub fn select_text(view: &mut EventLoop, line: u64) {

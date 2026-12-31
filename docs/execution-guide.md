@@ -114,6 +114,17 @@ has answered the open questions that block it.
    `pathlamp` binary's tests when they change a command), fmt and
    clippy; they do not run `cargo xtask ci`. A story sent back is
    verified again.
+   **A story branch may be tested on GitHub** (P141), best in the evening,
+   when the developer's machine is turned off: `git push origin
+   <branch>:refs/heads/test/<story>`, then `gh workflow run ci --ref
+   test/<story>`, and `git push origin --delete test/<story>` when the
+   run has been read. Some 2.5 hours; at most three at once, since few
+   Macs are given to one account. It finds what fails on other systems; a time
+   limit missed on a slow runner is looked at, and the suite here
+   decides before the merge. **Never a branch with a security fix that
+   is not released**: whoever reads the branch reads the fault.
+   So look first at `git log origin/main..<branch>`: when it lists commits
+   that came in with `main`, `main` is pushed before the branch is.
    **Stress** (`cargo xtask stress`: the timing-sensitive tests, ten
    times, pinned to one CPU) runs once a week on `main`, in the
    daytime, and for a story that adds or changes threads, the main

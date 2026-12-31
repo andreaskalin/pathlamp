@@ -12,6 +12,13 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-31, all day, the 0.3 session. A release, four joint rounds, and the reader's place.** 0.2.3 is published: `pathlamp *` in a folder that others made took file names for options or commands. It was found by looking at what a file name can do, and its review widened the mend from options to subcommands. It was the first patch
+of a line that was never merged into `main`, so the mend was carried over as a difference between tags.
+Twenty-odd stories went to `main` in four rounds, each with one full `ci` (15,132, 15,266, 15,282 and 15,395 tests); one more `ci` failed in three tests that held the old behaviour. The first joint branch was committed over an unresolved conflict; `join.sh` came of it, and later the same mistake was made once more by a line that did not depend on the one before it, and seen by the next build.
+wheel-leaves-a-selection was designed twice. The first version let the cursor itself leave the screen, and its review found that too much takes for granted that it is on it; in the second the view remembers the place in the text, and a twin viewer without a wheel is compared with it at random.
+GitHub's first test branches (P141) paid at once: a file called `nul.rs` kept Windows from checking out `main`, both Macs hung on a lock that our own harness held, and a random test found a small fault. The own-sequence story, built as it was worded, would have taken `g` from a reader with `g s`; the shipped keys that give way are now a list in each profile.
+In the afternoon Andreas gave his principles (P147): small bugs go to triage now, and are not mended as they are found.
+
 **2026-12-31, afternoon. 0.3 stops growing (P138).** Asked for the date of 0.3, the count showed that more was found than done in three days. 17 open stories (44 points) moved to 0.7, and new findings go there but for grave ones. Then the question why there are so many: a look at 443 stories gave three causes in the design, and a milestone for them, core 7 (P139). Versions get release branches from 0.3 on (P140). No code.
 
 **2026-12-31. A version 0.7 for what 0.3 need not wait for (P136).** Andreas asked what was left for 0.3. Installing without cargo, PuTTY and six other stories moved to 0.7, and three from the backlog came with them; 0.4 keeps its scope. Plugins and web are phase 10 now. No code.

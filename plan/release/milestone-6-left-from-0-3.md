@@ -14,8 +14,9 @@ earlier if that comes out.
 
 Demo: a record taller than the screen is scrolled, and its formulas are drawn.
 
-**New findings go here** from 2026-12-31, but for those that 0.3 must
-have (P138, in [milestone 5](milestone-5-after-0-2.md)).
+**New findings do not go here any more** (P147): one that is not serious
+goes to "Bugs to triage" in the [backlog](../backlog.md), a serious one to
+0.3 ([milestone 5](milestone-5-after-0-2.md)).
 
 More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 
@@ -44,5 +45,10 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [`search.matches` has a limit and says so](milestone-6-left-from-0-3/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
 * [ ] [The check `opened-files` sees the rest of the ways to open a file](milestone-6-left-from-0-3/opened-files-more-forms.md) — 2 pts (found 2026-12-27 by the same review; after tags-and-ignores-in-bounds; split roles)
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-6-left-from-0-3/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles); first criterion done 2026-12-26
+* [ ] [A program that codegraph leaves behind does not hold the answer](milestone-6-left-from-0-3/codegraph-output-kept-open.md) — 1 pts (found 2026-12-31 by the review of the system before 0.3; older)
+* [ ] [No program and no settings are taken from the folder one stands in](milestone-6-left-from-0-3/nothing-found-by-the-folder.md) — 2 pts (found 2026-12-31 by the review of the system before 0.3; older; security, low)
+* [ ] [A place left in a large file has the anchor of its own line](milestone-6-left-from-0-3/left-place-in-a-large-file-has-its-anchor.md) — 1 pts (found 2026-12-31 by a comparison with 0.2; misleads a script only)
+* [ ] [Tall formulas and extreme widths cost in proportion](milestone-6-left-from-0-3/extremes-of-drawings-and-widths.md) — 2 pts (found 2026-12-31 by the review of hostile files; low)
+* [ ] [A selection that a script made keeps its end when a key moves the cursor](milestone-6-left-from-0-3/scripted-selection-keeps-its-end.md) — 1 pts (found 2026-12-31 by the second review of wheel-leaves-a-selection; older)
 
-Total: 62 pts
+Total: 69 pts

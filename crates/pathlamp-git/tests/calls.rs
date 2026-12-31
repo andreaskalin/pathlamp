@@ -8,7 +8,7 @@ use std::path::Path;
 
 use pathlamp_git::blame::blame_call;
 use pathlamp_git::call::{
-    GitCall, diff_call, repository_call, settings_call, show_call, status_call,
+    GitCall, diff_call, prefix_call, repository_call, settings_call, show_call, status_call,
 };
 
 /// Every function that builds a call, with the calls it can build.
@@ -20,6 +20,7 @@ fn calls() -> Vec<(&'static str, Vec<GitCall>)> {
             "diff_call",
             vec![diff_call("a", None), diff_call("a", Some("b"))],
         ),
+        ("prefix_call", vec![prefix_call()]),
         ("repository_call", vec![repository_call()]),
         ("settings_call", vec![settings_call()]),
         ("show_call", vec![show_call("HEAD")]),

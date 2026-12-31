@@ -7,6 +7,9 @@
 # rest falls through to `document`. `ctrl-z` has no bare key: the
 # command prompt (`:`) is its unmodified path.
 
+# New since 0.2.2 (base.toml says what the list does): the send key.
+give_way = { document = ["S"] }
+
 document = [
     ["j", "view.scroll unit=line"],
     ["k", "view.scroll unit=line count=-1"],

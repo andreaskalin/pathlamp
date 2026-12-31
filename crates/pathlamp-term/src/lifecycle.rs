@@ -70,6 +70,17 @@
 //! that entered, panic waits for that end instead (`ENDING`): nobody
 //! takes the terminal again or exits first with a status of its own.
 //!
+//! What holds, whatever the order of the threads:
+//!
+//! * Whoever enters and gets an error still leaves. A giving back that fails
+//!   under the lock keeps what it could not undo, and the next one tries that
+//!   again, in the foreground. Past the lock (a forced end, or a panic in the
+//!   middle of a frame) what is written is tried once.
+//! * The signal thread waits for nothing but signals: `SIGTSTP` and `SIGCONT`
+//!   are only noted there, for the thread that may wait for the lock.
+//! * A giving back that is for good (leave, a panic, the end) clears
+//!   `suspended`, so that a resume still on its way takes nothing.
+//!
 //! A frame that the terminal does not take holds the lock for as long as
 //! that lasts. The end waits for it with a limit ([`signals::END_LIMIT`]),
 //! after which the terminal is given back past the lock, by `force_back`. On
@@ -322,7 +333,8 @@ struct Taken {
 /// The modes set by writing to the terminal that can be undone twice.
 #[derive(Clone)]
 struct Modes {
-    screen: Screen,
+    /// `None` once it is given back.
+    screen: Option<Screen>,
     /// Whether the session uses the mouse; that it is reported now is
     /// [`State`]'s.
     mouse: bool,
@@ -330,6 +342,9 @@ struct Modes {
     pictures: Vec<u32>,
     /// The title a Windows console had, which has no title stack.
     console_title: Option<Vec<u16>>,
+    /// Whether a [`restore`] has switched mouse reporting off; one that
+    /// comes after it, for what failed, does not write that again.
+    mouse_given_back: bool,
 }
 
 static TAKEN: Mutex<Taken> = Mutex::new(Taken {
@@ -431,6 +446,37 @@ pub fn entered() -> bool {
     lock().entered
 }
 
+/// What [`fail_once`] makes fail.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fails {
+    /// A take-over, once it has raw mode and has written everything.
+    TakeOver,
+    /// The writing of the modes that are given back: nothing of them is.
+    GivingBack,
+    /// The switching off of mouse reporting, and no other part.
+    MouseOff,
+    /// The switching off of raw mode.
+    RawModeOff,
+}
+
+static FAILS: Mutex<Option<Fails>> = Mutex::new(None);
+
+/// Makes the next `what` fail: for the tests of what is left then.
+#[doc(hidden)]
+pub fn fail_once(what: Fails) {
+    *FAILS.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
+}
+
+/// The error [`fail_once`] asked for, if it is for `what`.
+fn injected(what: Fails) -> io::Result<()> {
+    let mut fails = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    match fails.take_if(|fails| *fails == what) {
+        Some(_) => Err(io::Error::other(format!("injected failure: {what:?}"))),
+        None => Ok(()),
+    }
+}
+
 /// Takes over the terminal on standard output: raw mode, the alternate
 /// screen, a hidden cursor, bracketed paste, and mouse reporting when
 /// [`crate::mouse::allow`] said so. The first call also
@@ -491,19 +537,29 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 
 /// The part of [`take_over`] that writes, with raw mode on.
 fn take_modes(state: &mut State) -> io::Result<()> {
-    if state.entered {
+    // Also what a giving back that failed has left.
+    if state.entered || taken().modes.is_some() {
         undo_to_take_again(state)?;
+        taken().modes = None;
     }
     let screen = state.wanted;
+    // Before anything says that there is something to undo: in place,
+    // undoing erases a row.
+    let rows = if screen.alternate_screen {
+        0
+    } else {
+        tty::size()?.rows
+    };
     state.entered = true;
     state.suspended = false;
     // It may have been resized, or have other colours, since.
     query::resumed();
     taken().modes = Some(Modes {
-        screen,
+        screen: Some(screen),
         mouse: state.mouse_allowed,
         pictures: state.pictures.ids(),
         console_title: None,
+        mouse_given_back: false,
     });
     // Once `modes` says what is to be undone: this may wait for another
     // thread that writes, and the terminal be given back meanwhile.
@@ -516,7 +572,6 @@ fn take_modes(state: &mut State) -> io::Result<()> {
         // From wherever the cursor is, one newline per row scrolls every
         // row up to the cursor's into the scrollback and leaves the
         // screen blank.
-        let rows = tty::size()?.rows;
         queue!(out, Print("\r\n".repeat(usize::from(rows))), MoveTo(0, 0))?;
     }
     queue!(out, Hide)?;
@@ -540,7 +595,7 @@ fn take_modes(state: &mut State) -> io::Result<()> {
         out.write_all(state.title.as_deref().unwrap_or_default().as_bytes())?;
         out.flush()?;
     }
-    Ok(())
+    injected(Fails::TakeOver)
 }
 
 /// Undoes what the last take-over wrote, for the next one: the process was
@@ -567,12 +622,14 @@ fn undo_to_take_again(state: &mut State) -> io::Result<()> {
     if let Some(title) = &modes.console_title {
         let _ = tty::set_console_title(title);
     }
-    if modes.screen.bracketed_paste {
-        queue!(out, DisableBracketedPaste)?;
-    }
-    queue!(out, SetAttribute(Attribute::Reset))?;
-    if modes.screen.alternate_screen {
-        queue!(out, LeaveAlternateScreen)?;
+    if let Some(screen) = modes.screen {
+        if screen.bracketed_paste {
+            queue!(out, DisableBracketedPaste)?;
+        }
+        queue!(out, SetAttribute(Attribute::Reset))?;
+        if screen.alternate_screen {
+            queue!(out, LeaveAlternateScreen)?;
+        }
     }
     out.flush()
 }
@@ -580,8 +637,9 @@ fn undo_to_take_again(state: &mut State) -> io::Result<()> {
 /// Gives the terminal back: the pictures deleted, mouse reporting off,
 /// bracketed paste off, attributes reset, the main screen (in place: the
 /// cursor at the start of the last row, which is erased), the cursor
-/// shown, then raw mode off, everything flushed. Calling it when not
-/// entered does nothing, so calling it twice is harmless.
+/// shown, then raw mode off, everything flushed. Calling it when nothing
+/// is taken does nothing, so calling it twice is harmless. After an error
+/// the next call tries again what is left.
 pub fn leave() -> io::Result<()> {
     let mut state = lock_to_switch();
     state.suspended = false;
@@ -596,24 +654,56 @@ pub fn leave() -> io::Result<()> {
 
 /// The one restore routine. Every exit path, and suspending, reaches it
 /// holding the lock.
+///
+/// The terminal counts as not entered from here on, whatever fails: nothing
+/// is to be drawn on it. What could not be undone stays in [`TAKEN`] for the
+/// next call, and only that: each part is taken off as it succeeds. A pop of
+/// the title is tried once all the same, since a second one would take the
+/// shell's.
+///
+/// What is left is tried again only in the foreground: the job may be stopped
+/// by now, or end as the shell's `kill` of a stopped job has it.
 pub(crate) fn restore(state: &mut State) -> io::Result<()> {
-    if !state.entered {
+    if !state.entered && (!is_left() || tty::in_background()) {
         return Ok(());
     }
     state.entered = false;
+    // Raw mode went off before what was written failed, and with it what
+    // lets a Windows console process sequences.
+    let _sequences = if taken().raw.is_none() {
+        Some(tty::output_sequences()?)
+    } else {
+        None
+    };
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
     let deleted = state.pictures.give_back(&mut output::stdout());
-    let modes = taken().modes.clone();
-    let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
-    let written = deleted.and(modes);
+    let mut modes = taken().modes.clone();
+    let undone = modes
+        .as_mut()
+        .map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
+    if let Some(modes) = modes {
+        // Kept for the pictures too, which [`State`] has.
+        let is_done = deleted.is_ok() && modes.mouse_given_back && modes.screen.is_none();
+        let mut taken = taken();
+        // Not if it was taken meanwhile, to be undone past the lock.
+        if taken.modes.is_some() {
+            taken.modes = (!is_done).then_some(modes);
+        }
+    }
+    let written = deleted.and(undone);
     let cooked = give_back_raw_mode();
-    taken().modes = None;
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
     panics::write_kept();
     written.and(cooked)
+}
+
+/// Whether something that was taken is not given back.
+fn is_left() -> bool {
+    let taken = taken();
+    taken.raw.is_some() || taken.modes.is_some()
 }
 
 /// Raw mode off, if it is on. After an error it still counts as on, so
@@ -621,6 +711,7 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
 fn give_back_raw_mode() -> io::Result<()> {
     let mut taken = taken();
     if let Some(raw) = &mut taken.raw {
+        injected(Fails::RawModeOff)?;
         raw.give_back()?;
     }
     taken.raw = None;
@@ -633,24 +724,36 @@ fn take_title_push() -> bool {
 }
 
 /// The half of [`restore`] that writes: undoes `modes`, and the mouse
-/// reporting if it is on. Each is undone whatever becomes of the others.
-fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
+/// reporting if it is on. Each is undone whatever becomes of the others, and
+/// taken off `modes` when it is.
+fn give_back_modes(mouse: bool, modes: &mut Modes) -> io::Result<()> {
+    injected(Fails::GivingBack)?;
     let write = |sequence: &str| {
         let mut stdout = output::stdout();
         stdout.write_all(sequence.as_bytes())?;
         stdout.flush()
     };
-    let mouse = mouse::switch(mouse, false).map_or(Ok(()), |off| write(&off));
+    let is_on = mouse && !modes.mouse_given_back;
+    let mouse = mouse::switch(is_on, false).map_or(Ok(()), |off| {
+        injected(Fails::MouseOff)?;
+        write(&off)
+    });
+    modes.mouse_given_back = mouse.is_ok();
     let popped = if take_title_push() {
         write(title::POP)
     } else {
         Ok(())
     };
-    if let Some(title) = &modes.console_title {
+    if let Some(title) = modes.console_title.take() {
         // A title that stays is no reason to say that leaving failed.
-        let _ = tty::set_console_title(title);
+        let _ = tty::set_console_title(&title);
     }
-    let written = give_back_screen(&mut output::stdout(), modes.screen);
+    let written = modes.screen.map_or(Ok(()), |screen| {
+        give_back_screen(&mut output::stdout(), screen)
+    });
+    if written.is_ok() {
+        modes.screen = None;
+    }
     mouse.and(popped).and(written)
 }
 
@@ -807,7 +910,9 @@ fn undo_modes(out: &mut impl Write, modes: &Modes) -> io::Result<()> {
     if take_title_push() {
         sequences.extend_from_slice(title::POP.as_bytes());
     }
-    give_back_screen(&mut sequences, modes.screen)?;
+    if let Some(screen) = modes.screen {
+        give_back_screen(&mut sequences, screen)?;
+    }
     out.write_all(&sequences)?;
     out.flush()
 }
@@ -1214,5 +1319,25 @@ mod tests {
         assert!(child.status.success(), "{child:?}");
         let stderr = String::from_utf8_lossy(&child.stderr);
         assert!(stderr.contains("panics beside the lock"), "{child:?}");
+    }
+
+    /// The end of the process lets a terminal that is being given back once
+    /// more be written whole, but does not wait for ever for one that takes
+    /// nothing.
+    #[test]
+    fn the_end_waits_a_while_and_not_for_ever_for_a_giving_back_under_way() {
+        let held = forced();
+        let (says, said) = mpsc::channel();
+        thread::spawn(move || {
+            let start = Instant::now();
+            let got = no_more_restoring().is_some();
+            let _ = says.send((got, start.elapsed()));
+        });
+        let (got, waited) = said
+            .recv_timeout(Duration::from_secs(20))
+            .expect("it waits for ever");
+        drop(held);
+        assert!(!got);
+        assert!(waited >= FORCED_PATIENCE, "only {waited:?}");
     }
 }

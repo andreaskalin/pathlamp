@@ -100,7 +100,8 @@ fn marked(view: &EventLoop) -> usize {
 /// one that has marked them.
 fn viewers(open: &str, close: &str, run: usize) -> [(EventLoop, TempDir); 2] {
     let plain = viewer(open, close, run);
-    assert_eq!(marked(&plain.0), 0, "the premise");
+    // The cursor is on an empty row, which has one reversed cell.
+    assert_eq!(marked(&plain.0), 1, "the premise");
     let (mut view, tmp) = viewer(open, close, run);
     ok(
         &mut view,

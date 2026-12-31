@@ -2,7 +2,8 @@
 //! files embedded in the binary.
 //!
 //! A file has one array per context, named after it; each row is
-//! `[keys, command]` (see `profiles/base.toml` for the schema comment).
+//! `[keys, command]`, and an optional `give_way` table lists keys per
+//! context (see `profiles/base.toml` for the schema comment).
 //! The loader returns the [`Layer`] and the raw rows, because a layer is
 //! a map and drops a duplicate silently while the lint must see it.
 
@@ -41,6 +42,8 @@ pub enum LoadErrorKind {
     NotRows,
     /// A row is not two strings.
     BadRow,
+    /// `give_way` is not key contexts, each with an array of single keys.
+    BadGiveWay,
     /// The key sequence has no keys.
     EmptySequence,
     /// A key of the sequence does not parse.
@@ -72,6 +75,9 @@ impl fmt::Display for LoadError {
             LoadErrorKind::UnknownContext => f.write_str("unknown context"),
             LoadErrorKind::NotRows => f.write_str("expected an array of [keys, command] rows"),
             LoadErrorKind::BadRow => f.write_str("expected [keys, command], two strings"),
+            LoadErrorKind::BadGiveWay => {
+                f.write_str("expected key contexts, each with an array of single keys")
+            }
             LoadErrorKind::EmptySequence => f.write_str("empty key sequence"),
             LoadErrorKind::BadKey(e) => write!(f, "{e}"),
         }
@@ -79,6 +85,20 @@ impl fmt::Display for LoadError {
 }
 
 impl std::error::Error for LoadError {}
+
+/// The top-level key that is no context: per context, the keys whose
+/// binding alone gives way to a sequence of the `user` layer.
+const GIVE_WAY: &str = "give_way";
+
+fn load_give_way(layer: &mut Layer, value: &toml::Value) -> Option<()> {
+    for (name, keys) in value.as_table()? {
+        let context = name.parse::<Context>().ok()?;
+        for key in keys.as_array()? {
+            layer.let_give_way(context, parse(key.as_str()?).ok()?);
+        }
+    }
+    Some(())
+}
 
 /// Parses profile file `text`. `file` names it in errors.
 pub fn load(file: &str, text: &str) -> Result<Loaded, LoadError> {
@@ -94,6 +114,11 @@ pub fn load(file: &str, text: &str) -> Result<Loaded, LoadError> {
     let mut layer = Layer::new();
     let mut entries = Vec::new();
     for (name, value) in &table {
+        if name == GIVE_WAY {
+            load_give_way(&mut layer, value)
+                .ok_or_else(|| error(Some(name), None, LoadErrorKind::BadGiveWay))?;
+            continue;
+        }
         let Ok(context) = name.parse::<Context>() else {
             return Err(error(Some(name), None, LoadErrorKind::UnknownContext));
         };

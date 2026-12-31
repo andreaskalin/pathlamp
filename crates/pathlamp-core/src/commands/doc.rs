@@ -37,6 +37,7 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Handle, Jobs, State};
 use crate::links::{self, Known, Links};
+use crate::reading::ReadAt;
 use crate::reading::{self, OtherView, Readings};
 use crate::stream::{Taken, leads_to_pipe, names_stdin};
 use crate::symbols::Outline;
@@ -762,7 +763,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let watched = context
                     .other_state::<Watch>()
                     .is_some_and(|w| w.is_active());
-                let read_at = Instant::now();
+                let at = Instant::now();
                 let (decoded, read) = match read_stamped(&path, watched) {
                     Ok(read) => read,
                     Err(unread) => {
@@ -773,6 +774,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         return Err(unread_error(&path, unread));
                     }
                 };
+                let stamp = read.as_ref().map(|read| read.stamp.clone());
+                let read_at = ReadAt { at, stamp };
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&path, read);
                 }
@@ -795,7 +798,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     });
                 }
                 let document = parse_decoded(&path, decoded, threshold);
-                reload(registry, document, None, read_at)
+                match reading::asked_for(registry, &path) {
+                    // It takes the place of a reload that a job makes.
+                    Some(others) => super::asked_for_too(registry, &others, |registry| {
+                        reload(registry, document, None, read_at)
+                    }),
+                    None => reload(registry, document, None, read_at),
+                }
             }
         },
     )?;
@@ -957,14 +966,14 @@ impl Reloaded {
 }
 
 /// Replaces the open document of `document`'s path by it, which was read
-/// again at `read`, and notes that for the change feed.
+/// again as `read` says, and notes that for the change feed.
 fn reload(
     registry: &mut Registry,
     document: Document,
     compared: Option<Compared>,
-    read: Instant,
+    read: ReadAt,
 ) -> Result<ReloadInfo, Error> {
-    let info = replace(registry, document, compared)?;
+    let info = replace(registry, document, compared, false)?;
     if let Some(changes) = registry.state_mut::<Changes>() {
         changes.note_reload(&info.info.path, info.line, read);
     }
@@ -975,10 +984,14 @@ fn reload(
 /// higher, re-anchoring what points into it, and publishes
 /// `doc.reloaded`. The job that reads the file is cancelled. What was
 /// `compared` with another text than the open one is worked out here.
+/// The highlights of an accepted search stay when `document` is what the
+/// open one was, parsed (`exchanged`), or more of standard input or of a
+/// pipe; with a file that has changed they go.
 fn replace(
     registry: &mut Registry,
     document: Document,
     compared: Option<Compared>,
+    exchanged: bool,
 ) -> Result<ReloadInfo, Error> {
     let path = document.path.clone();
     reading::stop(registry, &path);
@@ -986,6 +999,7 @@ fn replace(
     let old = open.get(&path).ok_or_else(|| not_open(&path))?.text.clone();
     let streamed = path == STDIN || open.is_pipe(&path);
     let compared = compared.filter(|compared| compared.old.is_same(&old));
+    let highlighted = (exchanged || streamed) && open.keeps_highlights(&path);
     let (mut lines, mut diagrams) = (None, None);
     let (line, old_headings, new_headings) = if old.is_same(&document.text) {
         // Each place in the text is where it was: none is looked for.
@@ -1012,6 +1026,9 @@ fn replace(
         stage: stage.map(pathlamp_nav::Stage::name),
         line,
     };
+    if highlighted {
+        open_in(registry).highlight_in_new_revision(&path);
+    }
     if diagrams.is_some() {
         // Of a large text: hundreds of thousands.
         drop_aside((old_headings, new_headings));
@@ -1032,16 +1049,16 @@ fn replace(
 /// Puts `document`, a large file that its job has parsed, in the place of
 /// its text: no change of the file, so the change feed is told of none.
 pub(crate) fn exchange(registry: &mut Registry, document: Document) -> Option<Reloaded> {
-    Reloaded::of(replace(registry, document, None))
+    Reloaded::of(replace(registry, document, None, true))
 }
 
-/// Puts `document`, a large file that was read again at `read` and that its
+/// Puts `document`, a large file that was read again as `read` says and that its
 /// job has parsed, in the place of the one that is open: a reload.
 pub(crate) fn reload_parsed(
     registry: &mut Registry,
     document: Document,
     compared: Option<Compared>,
-    read: Instant,
+    read: ReadAt,
 ) -> Option<Reloaded> {
     Reloaded::of(reload(registry, document, compared, read))
 }
@@ -1117,7 +1134,12 @@ fn reload_stream(
     match open.streams_mut().take(name) {
         Some(taken) => {
             let document = stream_parse(open, name, taken, threshold);
-            reload(context.registry_mut(), document, None, Instant::now())
+            reload(
+                context.registry_mut(),
+                document,
+                None,
+                Instant::now().into(),
+            )
         }
         None => open
             .get(name)

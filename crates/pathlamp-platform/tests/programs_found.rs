@@ -84,7 +84,7 @@ fn child(role: &str) -> Command {
 fn finish(program: PathBuf, args: &[&str], env: &[(&str, &OsStr)]) -> Result<Finished, String> {
     let mut running = spawn::run(RunSpec {
         program,
-        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+        args: args.iter().map(Into::into).collect(),
         env: env
             .iter()
             .map(|(name, value)| (name.into(), Some((*value).to_owned())))

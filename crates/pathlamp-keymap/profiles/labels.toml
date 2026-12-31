@@ -6,10 +6,13 @@
 # command string, exactly as the profiles write it, to `[group, label]`.
 # A label is lower case, at most 20 characters, two or three words, and
 # says what the key does for a reader. `keys.lint` fails on a command
-# string a shipped profile binds without a label here, on an entry no
-# shipped profile binds, and on a group that is not listed.
+# string a shipped profile binds without a label here, on an entry that
+# no shipped profile binds and `own` does not name, and on a group that
+# is not listed. `own` names the command strings that no shipped profile
+# binds and a reader may: one that a profile bound once keeps its label.
 
 groups = ["move", "search", "links", "panes", "select", "view", "session", "prompt"]
+own = ["search.filter_lines"]
 
 [titles]
 links = "Links & history"
@@ -55,6 +58,7 @@ links = "Links & history"
 "search.next" = ["search", "next match"]
 "search.prev" = ["search", "previous match"]
 "search.clear" = ["search", "clear search"]
+"search.filter_lines" = ["search", "filter lines"]
 "prompt.open kind=lines" = ["search", "filter lines"]
 "prompt.open kind=filter" = ["search", "filter list"]
 "prompt.open kind=find" = ["search", "find in list"]
@@ -105,6 +109,7 @@ links = "Links & history"
 "sel.start mode=char" = ["select", "select text"]
 "sel.start mode=line" = ["select", "select lines"]
 "sel.clear" = ["select", "end selection"]
+"view.clear_link" = ["select", "unselect link"]
 "sel.yank target=selection" = ["select", "copy selection"]
 "sel.yank target=line" = ["select", "copy line"]
 "sel.yank target=location" = ["select", "copy location"]

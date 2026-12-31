@@ -101,9 +101,17 @@ struct Walked {
     sections: Vec<Section>,
 }
 
-/// Whether `line` starts a file's section.
+/// What the lines that start a file's part of git's patch begin with.
+const SECTION_STARTS: [&str; 4] = [
+    "diff --git ",
+    "diff --cc ",
+    "diff --combined ",
+    "* Unmerged path ",
+];
+
+/// Whether `line` starts a file's section of a document.
 fn starts_section(line: &str) -> bool {
-    ["diff --git ", "diff --cc ", "diff --combined "]
+    SECTION_STARTS[..3]
         .iter()
         .any(|start| line.starts_with(start))
 }
@@ -207,6 +215,88 @@ fn walk(text: &str) -> Walked {
         lines.push((range, role));
     }
     Walked { lines, sections }
+}
+
+/// A file of git's answer, as one of its raw entries names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Changed<'a> {
+    /// From the top of the work tree, any bytes; of a renamed or copied
+    /// file, the new path.
+    pub path: &'a [u8],
+    pub deleted: bool,
+}
+
+/// The patch of `answer`, git's output for
+/// [`diff_call`](crate::call::diff_call), without the sections of the
+/// files that `left_out` says.
+///
+/// The answer is git's raw entries (`--patch-with-raw -z`), which name
+/// the files byte for byte, then the patch, whose sections come in the
+/// same order: one for each entry, two for a change of the type, which is
+/// a removal and an addition. When they do not match up, as for output
+/// that was cut, the whole patch is given: better a file too many than a
+/// change lost.
+pub fn patch_without(answer: &[u8], left_out: impl Fn(Changed<'_>) -> bool) -> Vec<u8> {
+    let mut rest = answer;
+    // What becomes of each section, in order.
+    let mut out: Vec<bool> = Vec::new();
+    while rest.first() == Some(&b':') {
+        // An entry that was cut off has no patch after it.
+        let Some((status, path)) = raw_entry(&mut rest) else {
+            return Vec::new();
+        };
+        let changed = Changed {
+            path,
+            deleted: status == b'D',
+        };
+        let sections = if status == b'T' { 2 } else { 1 };
+        out.extend(std::iter::repeat_n(left_out(changed), sections));
+    }
+    // A NUL ends the entries.
+    let patch = rest.strip_prefix(b"\0").unwrap_or(rest);
+    let starts: Vec<usize> = patch
+        .split_inclusive(|&byte| byte == b'\n')
+        .scan(0, |offset, line| {
+            let start = *offset;
+            *offset += line.len();
+            Some((start, line))
+        })
+        .filter(|(_, line)| {
+            SECTION_STARTS
+                .iter()
+                .any(|s| line.starts_with(s.as_bytes()))
+        })
+        .map(|(start, _)| start)
+        .collect();
+    if starts.len() != out.len() {
+        return patch.to_vec();
+    }
+    let ends = starts.iter().skip(1).copied().chain([patch.len()]);
+    let mut kept = patch[..starts.first().copied().unwrap_or(patch.len())].to_vec();
+    for ((&start, end), left_out) in starts.iter().zip(ends).zip(out) {
+        if !left_out {
+            kept.extend_from_slice(&patch[start..end]);
+        }
+    }
+    kept
+}
+
+/// The status letter and the (new) path of the raw entry at the start of
+/// `rest`, which is moved past it: `:<modes and ids> <status>`, NUL, the
+/// path, NUL, and for a rename or a copy the new path, NUL.
+fn raw_entry<'a>(rest: &mut &'a [u8]) -> Option<(u8, &'a [u8])> {
+    let mut field = || {
+        let end = rest.iter().position(|&byte| byte == 0)?;
+        let field = &rest[..end];
+        *rest = &rest[end + 1..];
+        Some(field)
+    };
+    let status = *field()?.rsplit(|&byte| byte == b' ').next()?.first()?;
+    let mut path = field()?;
+    if matches!(status, b'R' | b'C') {
+        path = field()?;
+    }
+    Some((status, path))
 }
 
 /// The hunks of `text`, git's unified diff output, in order.

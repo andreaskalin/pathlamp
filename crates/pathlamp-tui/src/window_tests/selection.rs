@@ -15,8 +15,8 @@
 use serde_json::json;
 
 use super::{
-    EventLoop, SIZE, assert_bounded, copied, laid_out, large, large_text, line_start, ok, text_of,
-    viewing, window_bound,
+    EventLoop, SIZE, Viewing, assert_bounded, copied, laid_out, large, large_text, line_start, ok,
+    text_of, viewing, window_bound,
 };
 
 /// Each document row of the screen, as a mask of its cells: `S` for a
@@ -107,4 +107,51 @@ fn a_selection_from_line_10_to_line_99990_yanks_its_text_with_two_windows_laid_o
         want.len()
     );
     step(&mut view, "sel.yank target=selection");
+}
+
+/// Where the wheel leaves a selection does not matter for what is laid out:
+/// scrolling on far from it, a new layout there and the way back cost what
+/// they cost without one, and a jump.
+#[test]
+fn far_from_the_selection_the_wheel_lays_out_what_it_does_without_one() {
+    let (_tmp, large_path) = large();
+    let far = json!({ "unit": "page", "count": 3000, "keep_selection": true });
+    let mut costs = Vec::new();
+    for select in [None, Some("line"), Some("char")] {
+        let (mut view, runs) = viewing(&large_path, SIZE, false);
+        ok(&mut view, "view.cursor", json!({ "line": 10 }));
+        if let Some(mode) = select {
+            ok(&mut view, "sel.start", json!({ "mode": mode }));
+        }
+        laid_out(&runs);
+        ok(&mut view, "view.scroll", far.clone());
+        let scrolled = laid_out(&runs);
+        ok(
+            &mut view,
+            "view.resize",
+            json!({ "width": 70, "height": 24 }),
+        );
+        view.draw().unwrap();
+        let resized = laid_out(&runs);
+        ok(
+            &mut view,
+            "view.scroll",
+            json!({ "unit": "line", "count": 1, "keep_selection": true }),
+        );
+        let window = view.view_mut().area().window();
+        assert!(window.len() <= window_bound(SIZE.height), "{window:?}");
+        let ticked = laid_out(&runs);
+        ok(&mut view, "view.cursor", json!({ "line": 11 }));
+        let back = laid_out(&runs);
+        costs.push([scrolled, resized, ticked, back]);
+    }
+    let plain = costs[0];
+    for (what, cost) in ["line", "char"].iter().zip(&costs[1..]) {
+        for (step, (cost, plain)) in cost.iter().zip(plain).enumerate() {
+            assert!(
+                *cost <= plain + window_bound(SIZE.height),
+                "{what}: step {step} of {costs:?}"
+            );
+        }
+    }
 }

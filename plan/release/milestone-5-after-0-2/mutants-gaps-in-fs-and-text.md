@@ -8,7 +8,7 @@ so that ignore rules, editorconfig, image headers and the text store are held by
 
 * **Decided** (Andreas, 2026-12-31): pathlamp-term, pathlamp-platform, pathlamp-fs and pathlamp-text are run before 0.3. The other crates wait until after it (mutants-of-the-other-crates in release 6) and do not hold it.
 * **What is run:** the code changed since v0.1.0 (`cargo mutants --in-diff` with `git diff v0.1.0..main -- 'crates/*/src/*'`), counted 2026-12-31. fs: 790 mutants of 1,029, `editorconfig/pattern.rs` 207, `image.rs` 172, `rules.rs` 110, `rules/wildcards.rs` 104, `image_file.rs` 53, the rest 144. text: 131 of 423, `store.rs` 73, `names.rs` 54, `json.rs` 4. Perhaps 1 to 2 hours.
-* After the stories that change pathlamp-fs: ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them, document-in-a-directory-made-again.
+* After the stories that change pathlamp-fs: ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them.
 * **For each survivor:** first apply it by hand to `main` as it is and run the tests of pathlamp-core, pathlamp-tui and pathlamp that use the code; if one fails it is caught, and is noted without a new test. A real gap gets a test that fails with the mutant. An equivalent one is noted with one line of why. A survivor that shows a fault becomes a story of its own.
 * **Order:** first what sanitises, what starts and ends programs, and what decides which file may be opened.
 * The runs are started by the orchestrator: in the afternoon, one heavy run at a time over all sessions, never beside a stress run.

@@ -8,8 +8,8 @@ use std::fmt;
 
 use crate::layers::hidden_by;
 use crate::{
-    Bindings, Context, Key, KeyCode, Labels, LoadError, Loaded, Modifiers, PROFILE_NAMES, RawEntry,
-    load, notation, parse,
+    Bindings, Context, Key, KeyCode, Labels, Layer, Layers, LoadError, Loaded, Modifiers,
+    PROFILE_NAMES, RawEntry, load, notation, parse,
 };
 
 /// One finding: where, which command, and what is wrong.
@@ -103,6 +103,40 @@ pub fn lint_shipped(names: &[&str]) -> Result<Report, LintError> {
     Ok(report)
 }
 
+/// What the reader's `user` layer takes from the shipped profiles called
+/// `names`, every one when `names` is empty: each shipped key that gives
+/// way to a sequence that begins with it. Information, not errors. A name
+/// that is no profile's gives nothing; [`lint_shipped`] reports it.
+pub fn lint_user(names: &[&str], user: &Layer) -> Vec<Problem> {
+    let names = if names.is_empty() {
+        &PROFILE_NAMES[..]
+    } else {
+        names
+    };
+    let mut found = Vec::new();
+    for name in names {
+        let Some(profile) = crate::profile(name) else {
+            continue;
+        };
+        let mut layers = Layers::new(crate::base().layer);
+        layers.set_profile(*name, profile.layer);
+        layers.set_user(user.clone());
+        for (shipped, own) in layers.given_way() {
+            let (key, own) = (shipped.notation(), notation(own));
+            found.push(Problem {
+                profile: (*name).to_string(),
+                context: shipped.context,
+                command: shipped.command,
+                problem: format!(
+                    "the shipped `{key}` gives way to `{own}` of your own keys, so `{key}` \
+                     alone does nothing; bind `{key}` too to have both"
+                ),
+            });
+        }
+    }
+    found
+}
+
 /// Checks the label table `labels` against the shipped files `base` and
 /// `profiles`: a bound command with no label, a label for a command no
 /// file binds, a group not in the group list. These problems have the
@@ -141,7 +175,7 @@ fn label_problems(
         }
     }
     for (command, label) in labels.entries() {
-        if unused && !bound.iter().any(|e| &e.command == command) {
+        if unused && !labels.is_own(command) && !bound.iter().any(|e| &e.command == command) {
             found.push(problem(
                 Context::Document,
                 command,
@@ -177,6 +211,7 @@ pub fn lint(name: &str, base: &Loaded, profile: &Loaded) -> Report {
     };
     cx.duplicates("base", base);
     cx.duplicates(name, profile);
+    cx.give_way(&[base, profile]);
     cx.reachability();
     cx.backspace();
     cx.prefixes();
@@ -369,6 +404,32 @@ impl<'a> Cx<'a> {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// Every key a `give_way` list names is bound alone in that context
+    /// by the files.
+    fn give_way(&mut self, files: &[&Loaded]) {
+        for context in Context::ALL {
+            let mut unbound: Vec<String> = files
+                .iter()
+                .flat_map(|loaded| loaded.layer.giving_way(context))
+                .filter(|key| {
+                    !self
+                        .effective
+                        .iter()
+                        .any(|e| e.context == context && e.keys == [*key])
+                })
+                .map(|key| crate::format(&key))
+                .collect();
+            unbound.sort();
+            for key in unbound {
+                self.error(
+                    context,
+                    "give_way",
+                    format!("`{key}` is in `give_way` but is not bound in `{context}`"),
+                );
             }
         }
     }
