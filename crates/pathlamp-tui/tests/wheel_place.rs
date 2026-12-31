@@ -503,3 +503,85 @@ fn a_double_or_triple_click_after_the_wheel_moves_no_text_where_no_focus_is_told
     }
     assert!(moved.is_empty(), "{moved:?}");
 }
+
+/// JSON on one line, an array of 80 objects of a member each.
+fn json_text() -> String {
+    let objects: Vec<_> = (1..=80).map(|n| format!("{{\"k{n}\":{n}}}")).collect();
+    format!("[{}]", objects.join(","))
+}
+
+/// Paragraphs with a block of code after each, whose line is wider than the
+/// screen.
+fn code() -> String {
+    (1..=30)
+        .map(|n| {
+            format!(
+                "para {n}\n\n```text\nlong {n} {}\n```\n\n",
+                "word ".repeat(12)
+            )
+        })
+        .collect()
+}
+
+/// `Y` copies the line of the cursor, also as rows of a formatted document.
+#[test]
+fn the_line_of_the_cursor_is_copied_after_the_wheel() {
+    let json = |view: &mut EventLoop| {
+        ok(view, "view.format", json!({ "enabled": true }));
+        for chord in ["j", "j", "V"] {
+            key(view, chord);
+        }
+    };
+    let lines = |view: &mut EventLoop| by_lines(view, 4, 4);
+    let mut other = Vec::new();
+    for (name, text, select) in [
+        ("a.json", json_text(), &json as &dyn Fn(&mut EventLoop)),
+        ("log.txt", text(), &lines),
+        ("doc.md", code(), &lines),
+    ] {
+        let copies = wheeled(&text, name, select, (true, 40)).map(|(mut view, _dir)| {
+            key(&mut view, "Y");
+            copied().last().cloned()
+        });
+        if copies[0] != copies[1] {
+            other.push((name, copies));
+        }
+    }
+    assert!(other.is_empty(), "{other:?}");
+}
+
+/// `W` wraps the block that the cursor is in, wherever the wheel went.
+#[test]
+fn the_block_of_the_cursor_is_wrapped_after_the_wheel() {
+    let [(mut view, _dir), (mut twin, _twin_dir)] =
+        wheeled(&code(), "doc.md", |view| by_lines(view, 4, 4), (true, 40));
+    for _ in 0..2 {
+        let answer = ok(&mut view, "view.wrap", json!({}));
+        assert_eq!(answer, ok(&mut twin, "view.wrap", json!({})));
+        assert_eq!(answer["kind"], "code");
+    }
+}
+
+/// A step of no records moves nothing, and answers for the cursor.
+#[test]
+fn a_step_of_no_records_tells_the_row_of_the_cursor_after_the_wheel() {
+    let answers = wheeled(&tables(), "doc.md", |view| by_lines(view, 5, 5), (true, 41))
+        .map(|(mut view, _dir)| ok(&mut view, "view.record_step", json!({ "count": 0 })));
+    assert_eq!(answers[0], answers[1]);
+    assert!(answers[1]["row"].is_u64(), "{answers:?}");
+}
+
+/// In a list the entry of the cursor is followed.
+#[test]
+fn the_entry_of_the_cursor_is_followed_after_the_wheel() {
+    let select = |view: &mut EventLoop| {
+        let lines = json!({ "pattern": "alpha", "mode": "regex" });
+        ok(view, "search.filter_lines", lines);
+        by_lines(view, 4, 4);
+    };
+    let places = wheeled(&text(), "log.txt", select, (true, 40)).map(|(mut view, _dir)| {
+        ok(&mut view, "view.follow", json!({}));
+        ok(&mut view, "session.info", json!({}))["location"]["pos"]["line"].clone()
+    });
+    assert_eq!(places, [json!(4), json!(4)]);
+}
