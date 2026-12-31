@@ -785,8 +785,9 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         }
     });
     let stdio = |output: Output| match output {
-        Output::Capture | Output::Nowhere => Stdio::piped(),
+        Output::Capture => Stdio::piped(),
         Output::Inherit => Stdio::inherit(),
+        Output::Nowhere => Stdio::null(),
     };
     command
         .stdout(stdio(spec.stdout))
