@@ -43,6 +43,11 @@ What a user notices in each version of pathlamp, newest first.
 * **`&` with an empty line shows the whole file again, as in `less`.** It closed the prompt and left the filtered list.
   Now it goes to the file, at the line you were on in the list, however many filters you had made on top of each other;
   `left` goes back to the list. The entries of a list filtered twice now open the file too.
+* **An application that you opened with `user.open_with` goes on when you quit pathlamp.** On a desktop that `xdg-open`
+  does not know, such as i3, the application was ended the next time it wrote a message, with what you had not saved in
+  it. The same went for the program of an `[open_with.EXT]` rule. That opening failed is still shown, with the exit
+  status; what the program wrote about it is no longer in the status line or the result, unless the rule has
+  `stdout = "status"` or `"commands"`.
 * **`doc.links` takes a `range`** and lists the links there, as its documentation said it would.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
   `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it

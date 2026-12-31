@@ -286,7 +286,8 @@ pub(super) fn run_composed(
 /// Runs the program `argv[0]` with the arguments `argv[1..]`, each passed
 /// as it is, with the mode, input, output handling and timeout of `rule`,
 /// as a job of `command`: a call a command composes that a declaration
-/// still governs, such as an open-with rule.
+/// still governs, such as an open-with rule. The output of an `async` one
+/// that nothing is done with goes nowhere, as for [`run_composed`].
 pub(super) fn run_rule(
     registry: &mut Registry,
     argv: Vec<String>,
@@ -295,6 +296,7 @@ pub(super) fn run_rule(
 ) -> Result<Handle, Error> {
     let composed = Run {
         argv,
+        captured: rule.mode != Mode::Async || rule.stdout != Stdout::Ignore,
         ..Run::of(rule)
     };
     run(registry, &composed, command, |_, follow| follow)
