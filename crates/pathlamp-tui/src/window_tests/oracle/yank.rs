@@ -37,7 +37,9 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::window_tests::oracle::selection::{Shown, no_document, none, range_text, shown};
+use crate::window_tests::oracle::selection::{
+    Shown, no_document, none, range_text, shown, taken_range,
+};
 use crate::window_tests::oracle::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -83,6 +85,7 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
     match target {
         Target::Selection => {
             let range = shown(context.state_mut())?.selected().ok_or_else(none)?;
+            let range = taken_range(context.state_mut(), &range);
             let text = range_text(context, Shown::Area, &range)?;
             Ok(Resolved { text, lines: true })
         }

@@ -164,6 +164,8 @@ pub struct Client {
     /// The last left click while the next one may still be part of its
     /// multi-click.
     pub(crate) last_click: Option<LastClick>,
+    /// The cell a triple click that is being dragged on was pressed at.
+    pub(crate) row_drag: Option<(u16, u16)>,
 }
 
 impl Client {
@@ -180,6 +182,7 @@ impl Client {
             virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
+            row_drag: None,
         }
     }
 
@@ -196,6 +199,7 @@ impl Client {
             virtual_clock: VirtualClock::new(),
             started: Instant::now(),
             last_click: None,
+            row_drag: None,
         }
     }
 

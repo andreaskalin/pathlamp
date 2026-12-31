@@ -172,7 +172,13 @@ fn clicks_on_each_cell_of_the_first_row_are_on_the_formula_alone() {
                     clicks(&mut v, (x, y), count);
                     let what = format!("{count} clicks at {what}");
                     assert_is(&mut v, text, &range, &what);
-                    assert_eq!(copy(&mut v, "y"), text[range.clone()], "{what}");
+                    // Three clicks take whole lines, the last line end left
+                    // out.
+                    let taken = match count {
+                        3 => text[whole_lines(text, range.clone())].trim_end_matches(['\r', '\n']),
+                        _ => &text[range.clone()],
+                    };
+                    assert_eq!(copy(&mut v, "y"), taken, "{what}");
                     let _ = dispatch(&mut v.view, "sel.clear", json!({}));
                 }
             }
