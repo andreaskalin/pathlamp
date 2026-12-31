@@ -10,15 +10,15 @@ as an unpacked archive or a cloned project, update.
 * **File names are no longer taken for options or commands.** With `pathlamp *` the shell gives pathlamp the names of
   the files, and pathlamp could read them as an option, or as a subcommand and its command. Whoever made the folder could
   so have a program run with your rights, either as soon as the viewer opened, or in another pathlamp that you had open.
-  You had to run `pathlamp *` in that folder; opening its files by name, or the folder itself, was safe. Now pathlamp
-  stops with status 2 before it reads anything, and says which names it means, when
+  You had to run `pathlamp *` there, or another pattern such as `*/*`; opening its files by name, or the folder itself,
+  was safe. Now pathlamp stops with status 2 before it reads anything, and says which names it means, when
   * an argument that starts with a `-` is also the name of a file in the working directory, or
   * after `run` or `ctl`, both that word and the command are names of files there.
 
-  To open such files write `pathlamp ./*` or `pathlamp -- *`. With an older version write one of these always. What you
-  may notice: an option or a command that you do mean is refused in a folder that has files of the same names; start
-  pathlamp in another directory then. Names that come from elsewhere, as in `pathlamp $(ls folder)`, cannot be told from
-  what you typed: put `--` before them.
+  To open such files write `pathlamp ./*`. With an older version write it always. What you may notice: an option or a
+  command that you do mean is refused in a folder that has files of the same names, or that you may not enter; start
+  pathlamp in another directory then. Not covered are names that another program lists, also of this folder, as in
+  `pathlamp $(ls)` or with `xargs`: pathlamp cannot always tell them from what you typed. Put `--` before them.
 
 ## 0.2.2 (2026-12-28)
 

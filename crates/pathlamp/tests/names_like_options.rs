@@ -83,6 +83,8 @@ fn a_name_that_reads_as_an_option_stops_the_program() {
         let dir = folder(&[name, "a.md", "evil.toml"]);
         assert_refused(dir.path(), &[name, "a.md", "evil.toml"], name);
         assert_refused(dir.path(), &["a.md", "evil.toml", name], name);
+        // Alone, as the hooks for tests in a debug build are given.
+        assert_refused(dir.path(), &[name], name);
     }
 }
 
@@ -126,6 +128,8 @@ fn a_name_with_a_directory_in_it_is_one_too() {
     let name = "--config=sub/evil.toml";
     let dir = folder(&[name, "sub/evil.toml"]);
     assert_refused(dir.path(), &[name, "sub/evil.toml"], name);
+    let deep = format!("--config=sub{}", "/x".repeat(5000));
+    assert_refused(dir.path(), &[&deep], &deep);
 }
 
 /// Sets the permissions of `dir`; false when this user may enter it all
