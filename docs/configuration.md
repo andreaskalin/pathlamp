@@ -348,7 +348,9 @@ The rows `j` and `k` go to are the ones with text and every blank row,
 the empty lines of the source and the blank rows between two blocks
 alike; the top and bottom of a code block's frame, a table's rule and a
 thematic break are stepped over. On a blank row the cursor is one
-reversed cell where the line's text would start. The document's keys
+reversed cell where the line's text would start. Outside the mode the
+line you are on is in bold, and a blank row, where bold is not seen, has
+the same one reversed cell, unless something is selected. The document's keys
 that the mode does not take still work in it (`d` and `u` for half a
 page, say): they scroll as they always do, with the pager's margin, and
 the cursor rides along.

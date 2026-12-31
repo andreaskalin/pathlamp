@@ -95,6 +95,8 @@ What a user notices in each version of pathlamp, newest first.
 
 ### Mended faults
 
+* **The line you are on is seen when it is empty.** After a jump to an empty line, such as `enter` on an empty entry of
+  a list, no row had a mark. Now its row has one reversed cell.
 * **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
   parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
   the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and

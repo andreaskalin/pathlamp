@@ -97,12 +97,18 @@ fn plain(name: &str, text: &str) -> (EventLoop, TempDir) {
 }
 
 fn jump(view: &mut EventLoop, line: u64) {
-    ok(view, "view.goto", json!({ "target": "line", "value": line }));
+    ok(
+        view,
+        "view.goto",
+        json!({ "target": "line", "value": line }),
+    );
 }
 
 /// The screen row, from 1, of the cursor line.
 fn cursor_row(view: &mut EventLoop) -> u16 {
-    let index = ok(view, "view.cursor", json!({}))["index"].as_u64().unwrap();
+    let index = ok(view, "view.cursor", json!({}))["index"]
+        .as_u64()
+        .unwrap();
     let top = ok(view, "view.info", json!({}))["top"].as_u64().unwrap();
     u16::try_from(index - top + 2).unwrap()
 }
@@ -153,7 +159,7 @@ fn a_jump_to_an_empty_line_marks_one_cell_of_its_row() {
 #[test]
 fn a_typed_line_number_and_a_mark_mark_the_empty_line() {
     let (mut view, _dir) = plain("a.txt", "alpha\n\nbeta\n");
-    for keys in [":", "2", "enter"] {
+    for keys in ["2", "G"] {
         key(&mut view, keys);
     }
     assert_eq!(marked(&mut view), [1], "typed");
@@ -252,8 +258,7 @@ fn guard_the_text_of_the_screen_and_of_a_copy_is_the_same() {
     jump(&mut view, 2);
     let after = screen(&mut view);
     assert_eq!(after[..after.len() - 1], before[..before.len() - 1]);
-    let copy: Result<Value, Value> =
-        dispatch(&mut view, "sel.yank", json!({ "target": "line" }));
+    let copy: Result<Value, Value> = dispatch(&mut view, "sel.yank", json!({ "target": "line" }));
     assert!(copy.is_ok(), "{copy:?}");
     assert_eq!(copied(), [""]);
 }

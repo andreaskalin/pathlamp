@@ -3520,6 +3520,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
         crate::hints::draw(&mut screen.buffer, row, &hints, hint_style);
     }
     let buffer = &mut screen.buffer;
+    crate::cursor::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
     crate::column::paint(view, buffer, left, size.height.saturating_sub(1));

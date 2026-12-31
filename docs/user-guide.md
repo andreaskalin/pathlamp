@@ -117,7 +117,7 @@ too.
   `[\s\S]`, which is any character.
 * `^$` goes to the empty lines, and `^\s*$` to those that have only blanks
   as well. The row of an empty line has one marked cell; the space between
-  the blocks of rendered markdown has none. Every other pattern that can
+  the blocks of rendered markdown is not marked as found. Every other pattern that can
   match no character, such as `x*`, finds the empty lines too.
 * While what you have typed is not a valid pattern yet, as `foo(`, the last
   valid one stays shown. `enter` then says what is wrong and leaves the
