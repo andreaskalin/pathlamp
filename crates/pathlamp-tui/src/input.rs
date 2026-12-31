@@ -160,7 +160,10 @@ pub fn loop_event(input: Input) -> Option<Event> {
 
 /// `event` with the time its bytes came, where the loop asks for it: a loop
 /// that is busy handles it later.
-fn stamped(event: Event, _came: Instant) -> Event {
+fn stamped(mut event: Event, came: Instant) -> Event {
+    if let Event::Focus { at, .. } | Event::Mouse(Mouse::Press { at, .. }) = &mut event {
+        *at = Some(came);
+    }
     event
 }
 

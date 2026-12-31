@@ -20,8 +20,8 @@
 //!    full present; a mouse gesture is passed to the front end, which
 //!    dispatches the commands it stands for at the cells it happened
 //!    at ([`FrontEnd::gesture`]); a focus report is told to it, and a
-//!    press only when it came within [`FOCUS_PRESS`] after the focus did
-//!    ([`Mouse::Press`]); a paste is passed to the front end
+//!    press with whether it came within [`FOCUS_PRESS`] after the focus
+//!    did ([`Mouse::Press`]); a paste is passed to the front end
 //!    too, which alone knows whether it has somewhere to put it
 //!    ([`FrontEnd::paste`]); a job's worker finishing collects the
 //!    finished jobs (`job.finished` is published then).
@@ -542,15 +542,17 @@ impl<F: FrontEnd> Runtime<F> {
 
     /// Applies `event`, or keeps it behind the key whose command waits, and
     /// then what waits, as far as it can.
-    fn apply(&mut self, event: Event<F::Size>, batch: &mut Batch) {
-        // By when they come, however long they are kept behind a key.
-        match event {
-            Event::Focus { gained, .. } => self.focus_came = gained.then(|| self.now()),
-            Event::Mouse(Mouse::Press { .. }) => {
+    fn apply(&mut self, mut event: Event<F::Size>, batch: &mut Batch) {
+        // By when the terminal sent them, however long the loop was busy or
+        // keeps them behind a key; else by when they are taken here.
+        match &mut event {
+            Event::Focus { gained, at } => {
+                self.focus_came = gained.then(|| at.unwrap_or_else(|| self.now()));
+            }
+            Event::Mouse(Mouse::Press { at, brings_focus }) => {
+                let at = at.unwrap_or_else(|| self.now());
                 let came = self.focus_came.take();
-                if came.is_none_or(|came| self.now() > came + FOCUS_PRESS) {
-                    return;
-                }
+                *brings_focus = came.is_some_and(|came| at <= came + FOCUS_PRESS);
             }
             _ => {}
         }

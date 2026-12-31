@@ -658,8 +658,8 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
     // Any gesture but a motion ends the drag.
     let press = view_of(session).area_mut().press.take();
     let brings_focus = match gesture {
-        Mouse::Press { .. } => {
-            client.brings_focus = true;
+        Mouse::Press { brings_focus, .. } => {
+            client.brings_focus = brings_focus;
             return None;
         }
         Mouse::Click { .. } | Mouse::Drag { .. } => std::mem::take(&mut client.brings_focus),
