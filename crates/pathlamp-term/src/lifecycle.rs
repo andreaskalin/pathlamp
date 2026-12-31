@@ -73,7 +73,9 @@
 //! What holds, whatever the order of the threads:
 //!
 //! * Whoever enters and gets an error still leaves. A giving back that fails
-//!   keeps what it could not undo, and the next one tries that again.
+//!   under the lock keeps what it could not undo, and the next one tries that
+//!   again, in the foreground. Past the lock (a forced end, or a panic in the
+//!   middle of a frame) what is written is tried once.
 //! * The signal thread waits for nothing but signals: `SIGTSTP` and `SIGCONT`
 //!   are only noted there, for the thread that may wait for the lock.
 //! * A giving back that is for good (leave, a panic, the end) clears
@@ -331,7 +333,8 @@ struct Taken {
 /// The modes set by writing to the terminal that can be undone twice.
 #[derive(Clone)]
 struct Modes {
-    screen: Screen,
+    /// `None` once it is given back.
+    screen: Option<Screen>,
     /// Whether the session uses the mouse; that it is reported now is
     /// [`State`]'s.
     mouse: bool,
@@ -339,6 +342,9 @@ struct Modes {
     pictures: Vec<u32>,
     /// The title a Windows console had, which has no title stack.
     console_title: Option<Vec<u16>>,
+    /// Whether a [`restore`] has switched mouse reporting off; one that
+    /// comes after it, for what failed, does not write that again.
+    mouse_given_back: bool,
 }
 
 static TAKEN: Mutex<Taken> = Mutex::new(Taken {
@@ -534,17 +540,26 @@ fn take_modes(state: &mut State) -> io::Result<()> {
     // Also what a giving back that failed has left.
     if state.entered || taken().modes.is_some() {
         undo_to_take_again(state)?;
+        taken().modes = None;
     }
     let screen = state.wanted;
+    // Before anything says that there is something to undo: in place,
+    // undoing erases a row.
+    let rows = if screen.alternate_screen {
+        0
+    } else {
+        tty::size()?.rows
+    };
     state.entered = true;
     state.suspended = false;
     // It may have been resized, or have other colours, since.
     query::resumed();
     taken().modes = Some(Modes {
-        screen,
+        screen: Some(screen),
         mouse: state.mouse_allowed,
         pictures: state.pictures.ids(),
         console_title: None,
+        mouse_given_back: false,
     });
     // Once `modes` says what is to be undone: this may wait for another
     // thread that writes, and the terminal be given back meanwhile.
@@ -557,7 +572,6 @@ fn take_modes(state: &mut State) -> io::Result<()> {
         // From wherever the cursor is, one newline per row scrolls every
         // row up to the cursor's into the scrollback and leaves the
         // screen blank.
-        let rows = tty::size()?.rows;
         queue!(out, Print("\r\n".repeat(usize::from(rows))), MoveTo(0, 0))?;
     }
     queue!(out, Hide)?;
@@ -608,12 +622,14 @@ fn undo_to_take_again(state: &mut State) -> io::Result<()> {
     if let Some(title) = &modes.console_title {
         let _ = tty::set_console_title(title);
     }
-    if modes.screen.bracketed_paste {
-        queue!(out, DisableBracketedPaste)?;
-    }
-    queue!(out, SetAttribute(Attribute::Reset))?;
-    if modes.screen.alternate_screen {
-        queue!(out, LeaveAlternateScreen)?;
+    if let Some(screen) = modes.screen {
+        if screen.bracketed_paste {
+            queue!(out, DisableBracketedPaste)?;
+        }
+        queue!(out, SetAttribute(Attribute::Reset))?;
+        if screen.alternate_screen {
+            queue!(out, LeaveAlternateScreen)?;
+        }
     }
     out.flush()
 }
@@ -641,23 +657,42 @@ pub fn leave() -> io::Result<()> {
 ///
 /// The terminal counts as not entered from here on, whatever fails: nothing
 /// is to be drawn on it. What could not be undone stays in [`TAKEN`] for the
-/// next call, raw mode apart from what is written. A pop of the title is
-/// tried once all the same, since a second one would take the shell's.
+/// next call, and only that: each part is taken off as it succeeds. A pop of
+/// the title is tried once all the same, since a second one would take the
+/// shell's.
+///
+/// What is left is tried again only in the foreground: the job may be stopped
+/// by now, or end as the shell's `kill` of a stopped job has it.
 pub(crate) fn restore(state: &mut State) -> io::Result<()> {
-    if !state.entered && !is_left() {
+    if !state.entered && (!is_left() || tty::in_background()) {
         return Ok(());
     }
     state.entered = false;
+    // Raw mode went off before what was written failed, and with it what
+    // lets a Windows console process sequences.
+    let _sequences = if taken().raw.is_none() {
+        Some(tty::output_sequences()?)
+    } else {
+        None
+    };
     // `execute!` flushes. Raw mode goes last, and goes even if writing
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
     let deleted = state.pictures.give_back(&mut output::stdout());
-    let modes = taken().modes.clone();
-    let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
-    let written = deleted.and(modes);
-    if written.is_ok() {
-        taken().modes = None;
+    let mut modes = taken().modes.clone();
+    let undone = modes
+        .as_mut()
+        .map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
+    if let Some(modes) = modes {
+        // Kept for the pictures too, which [`State`] has.
+        let is_done = deleted.is_ok() && modes.mouse_given_back && modes.screen.is_none();
+        let mut taken = taken();
+        // Not if it was taken meanwhile, to be undone past the lock.
+        if taken.modes.is_some() {
+            taken.modes = (!is_done).then_some(modes);
+        }
     }
+    let written = deleted.and(undone);
     let cooked = give_back_raw_mode();
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
@@ -689,28 +724,36 @@ fn take_title_push() -> bool {
 }
 
 /// The half of [`restore`] that writes: undoes `modes`, and the mouse
-/// reporting if it is on. Each is undone whatever becomes of the others.
-fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
+/// reporting if it is on. Each is undone whatever becomes of the others, and
+/// taken off `modes` when it is.
+fn give_back_modes(mouse: bool, modes: &mut Modes) -> io::Result<()> {
     injected(Fails::GivingBack)?;
     let write = |sequence: &str| {
         let mut stdout = output::stdout();
         stdout.write_all(sequence.as_bytes())?;
         stdout.flush()
     };
-    let mouse = mouse::switch(mouse, false).map_or(Ok(()), |off| {
+    let is_on = mouse && !modes.mouse_given_back;
+    let mouse = mouse::switch(is_on, false).map_or(Ok(()), |off| {
         injected(Fails::MouseOff)?;
         write(&off)
     });
+    modes.mouse_given_back = mouse.is_ok();
     let popped = if take_title_push() {
         write(title::POP)
     } else {
         Ok(())
     };
-    if let Some(title) = &modes.console_title {
+    if let Some(title) = modes.console_title.take() {
         // A title that stays is no reason to say that leaving failed.
-        let _ = tty::set_console_title(title);
+        let _ = tty::set_console_title(&title);
     }
-    let written = give_back_screen(&mut output::stdout(), modes.screen);
+    let written = modes.screen.map_or(Ok(()), |screen| {
+        give_back_screen(&mut output::stdout(), screen)
+    });
+    if written.is_ok() {
+        modes.screen = None;
+    }
     mouse.and(popped).and(written)
 }
 
@@ -867,7 +910,9 @@ fn undo_modes(out: &mut impl Write, modes: &Modes) -> io::Result<()> {
     if take_title_push() {
         sequences.extend_from_slice(title::POP.as_bytes());
     }
-    give_back_screen(&mut sequences, modes.screen)?;
+    if let Some(screen) = modes.screen {
+        give_back_screen(&mut sequences, screen)?;
+    }
     out.write_all(&sequences)?;
     out.flush()
 }
