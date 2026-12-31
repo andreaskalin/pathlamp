@@ -437,6 +437,10 @@ pub fn entered() -> bool {
 pub enum Fails {
     /// A take-over, once it has raw mode and has written everything.
     TakeOver,
+    /// The writing of the modes that are given back: nothing of them is.
+    GivingBack,
+    /// The switching off of raw mode.
+    RawModeOff,
 }
 
 static FAILS: Mutex<Option<Fails>> = Mutex::new(None);
@@ -646,6 +650,7 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
 fn give_back_raw_mode() -> io::Result<()> {
     let mut taken = taken();
     if let Some(raw) = &mut taken.raw {
+        injected(Fails::RawModeOff)?;
         raw.give_back()?;
     }
     taken.raw = None;
@@ -660,6 +665,7 @@ fn take_title_push() -> bool {
 /// The half of [`restore`] that writes: undoes `modes`, and the mouse
 /// reporting if it is on. Each is undone whatever becomes of the others.
 fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
+    injected(Fails::GivingBack)?;
     let write = |sequence: &str| {
         let mut stdout = output::stdout();
         stdout.write_all(sequence.as_bytes())?;

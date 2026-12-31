@@ -62,6 +62,9 @@
 //! (the main thread panics when a line is typed, and catches it) and
 //! `stalled-enter` (the main thread enters; a signal then ends the process).
 //! Raw mode is on again once it has come that far.
+//! `fail-writing` and `fail-raw-mode` make the next giving back fail, in
+//! what it writes or in switching raw mode off, and `failing-leave` leaves
+//! and expects that.
 //! `failed-resume` gives the terminal back as a suspend does and resumes
 //! twice: first without a file descriptor to be had, which raw mode needs
 //! when standard input is not the terminal, and then with one.
@@ -681,6 +684,14 @@ fn stop_for_two_signals() -> io::Result<()> {
     Ok(())
 }
 
+/// A `leave` that is to fail.
+fn failing_leave() -> io::Result<()> {
+    match lifecycle::leave() {
+        Ok(()) => Err(io::Error::other("leaving did not fail")),
+        Err(_) => say("leaving failed"),
+    }
+}
+
 /// Resumes when the terminal cannot be opened, and again when it can.
 fn resume_after_a_failure() -> io::Result<()> {
     suspend::give_back_only()?;
@@ -884,6 +895,15 @@ fn main() -> ExitCode {
             "panic-beside-a-stalled-resume" => panic_beside_a_stalled_resume(),
             "stalled-enter" => enter_stalled(),
             "failed-resume" => resume_after_a_failure(),
+            "fail-writing" => {
+                lifecycle::fail_once(lifecycle::Fails::GivingBack);
+                Ok(())
+            }
+            "fail-raw-mode" => {
+                lifecycle::fail_once(lifecycle::Fails::RawModeOff);
+                Ok(())
+            }
+            "failing-leave" => failing_leave(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
