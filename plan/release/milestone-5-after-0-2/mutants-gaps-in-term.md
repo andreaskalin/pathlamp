@@ -32,3 +32,9 @@ so that a change to the terminal's handling cannot break it unseen.
 * 613 `limit_panic` with nothing: `a_panic_waits_as_long_as_it_was_told_for_a_frame_that_never_ends` (`tests/panic_in_a_frame.rs`).
 * 840 and 845, five changes in `no_more_restoring`: `the_end_waits_a_while_and_not_for_ever_for_a_giving_back_under_way` (unit test).
 * 947 `&&` with `||` (`hold_keys`): `holding_ends_neither_at_another_key_nor_at_the_quit_key_with_ctrl` (`tests/continued.rs`).
+
+**`clipboard.rs`, `hyperlink.rs`, `caps.rs`, `pictures.rs`, `panics.rs`, `frame.rs`** (23 of the first run; 2026-12-31; no fault of pathlamp):
+
+* Equivalent: `clipboard.rs` 104 (the shifted bytes never share a bit); `pictures.rs` 311, `frames` (it only orders what is held, and after `recover` nothing is).
+* Caught by a test that was there: `clipboard.rs` 163, three changes (`pathlamp --test clip`), and 137 (`truncating_never_cuts_a_character_in_two` hangs); `hyperlink.rs` 212 and 216 (`hyperlink_target`, `hyperlink_windows` hang); `pictures.rs` 30, three changes, and 312 (`the_bytes_are_those_of_the_plain_engine`), 310 (`after_a_write_that_failed_the_next_turn_sends_the_picture_anew`); `frame.rs` 253 (six tests of `picture_output::ends`).
+* Tested now: `caps.rs` 634 (`a_value_that_is_no_number_is_ignored`, with a "0"), 721 to 723 (`the_console_class_and_dumb_say_no_to_the_xterm_trio_from_the_environment`); `pictures.rs` 118 (`a_picture_is_shown_for_debugging_by_its_size_and_not_its_bytes`), 189 twice (`pictures_that_just_fill_the_store_are_both_kept`), 335 (`a_command_longer_than_a_turn_is_written_in_one`); `panics.rs` 40 (`a_backtrace_is_in_the_message_only_when_it_is_asked_for`).
