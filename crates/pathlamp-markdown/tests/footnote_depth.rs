@@ -83,7 +83,7 @@ fn the_reference_is_shown_however_deep_it_is() {
             let at = (leaf.source.start.offset, leaf.source.end.offset);
             let cut = MAX_SPAN_DEPTH * LEVEL;
             assert_eq!(at, (cut, line.len() - cut), "{levels}");
-            assert_eq!(leaf.text, words(levels - MAX_SPAN_DEPTH - 1, "x[^n]"));
+            assert_eq!(leaf.text, words(levels - MAX_SPAN_DEPTH, "x[^n]"));
             assert_eq!(leaf.kind, SpanKind::Text, "{levels}");
             assert_eq!(footnotes.count(), 0, "{levels}");
         }
