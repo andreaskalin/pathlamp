@@ -423,12 +423,15 @@ do, through the same commands:
   `k` do there: the document by a line, the pane that has the focus by
   an entry. It never moves the focus, and over a pane without the
   focus it does nothing. While something is selected, the wheel over
-  the document only scrolls: what you marked stays marked, on the
-  screen or not, and `y` and `S` take it. In the cursor mode (`v`,
-  `V`) the cursor stays on its line too. The next key that moves it,
-  or changes the selection, brings the view back to it; the keys that
-  scroll go on from what you see. In the record view the wheel then
-  does nothing, since the record shown is the cursor's.
+  the document only scrolls (`view.scroll` with `keep_selection`):
+  what you marked stays marked, on the screen or not, and `y` and `S`
+  take it. The next key that moves the cursor, or changes the
+  selection, brings the view back and goes on from there: in the
+  cursor mode (`v`, `V`) from the cursor, which stayed on its line;
+  after a drag, a double or a triple click from the end of the
+  selection. In the cursor mode the keys that only scroll go on from
+  what you see instead. In the record view the wheel then does
+  nothing, since the record shown is the cursor's.
 * **A drag with the left button** selects text in the document, by
   character, from where the button went down to the pointer, the
   characters under both included, whichever way you drag
