@@ -71,7 +71,8 @@ struct FilterParams {
 #[derive(Serialize, JsonSchema)]
 struct Filtered {
     /// The `results` document: one `line` block per matching line, each
-    /// with a link to that line of the source.
+    /// with a link to that line of the source; of a `results` document,
+    /// with the link the line has there, when it has one.
     document: Arc<Document>,
 }
 
@@ -298,9 +299,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a document of kind `results` with one `line` block per \
              matching line, in source order, over text of those lines. \
              Each block has a link span to that line of the file, \
-             which `nav.follow` opens. In a list made of such a \
-             list the links are that list's own, so they still lead to \
-             what was filtered first. `mode`, `case` and `word` \
+             which `nav.follow` opens. Of a `results` document (a \
+             search's hits, `git.status`, a list made by this command) \
+             each line keeps the link it had, and a line without one has \
+             none. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
              a search in progress on the file (`mode=regex` for that of \
              an open search prompt), else the defaults. The \
