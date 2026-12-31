@@ -119,6 +119,11 @@ pub trait FrontEnd {
         None
     }
 
+    /// The terminal reported that the focus came or went: it is one that
+    /// tells, and a button held is not held any more, as far as anybody
+    /// knows. Nothing is shown for it. The default has no use for it.
+    fn focus(&mut self, _session: &mut Session) {}
+
     /// The terminal pasted `text`, as the terminal sent it: it may hold
     /// line breaks and control characters. Only the front end knows
     /// whether it has somewhere to put it; what it runs for it it
@@ -223,6 +228,9 @@ pub enum Event<S> {
     /// A mouse gesture, with the cells it happened at. The loop never
     /// looks inside a cell; it passes the gesture to the front end.
     Mouse(Mouse),
+    /// The terminal reports that it, or its pane, has `gained` the focus
+    /// or lost it. No key and no gesture.
+    Focus { gained: bool },
     /// A terminal paste, as the terminal sent it. The loop never looks
     /// inside it; it passes it to the front end.
     Paste(String),
@@ -243,6 +251,13 @@ pub enum MouseButton {
 /// top left cell is column 1, row 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mouse {
+    /// The press that brought the focus back, told before what becomes of
+    /// it: a click of it was made for that alone.
+    Press {
+        button: MouseButton,
+        col: u16,
+        row: u16,
+    },
     /// Pressed and released at one cell.
     Click {
         button: MouseButton,
@@ -649,6 +664,7 @@ impl<F: FrontEnd> Runtime<F> {
                     batch.full |= full;
                 }
             }
+            Event::Focus { .. } => {}
             Event::Paste(text) => {
                 // A paste is not a key: the pending sequence has no
                 // timeout left to wait for.

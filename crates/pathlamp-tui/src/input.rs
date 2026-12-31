@@ -10,7 +10,8 @@
 //! it (the front end makes it safe, [`crate::prompt`]). A mouse
 //! gesture is the loop's gesture ([`mouse`]), with the cells as the
 //! terminal counts them: what is at a cell is asked when
-//! the loop handles it ([`crate::mouse`]). A reply that changed the
+//! the loop handles it ([`crate::mouse`]). A focus report is the loop's
+//! too, and never a key. A reply that changed the
 //! capabilities is a `view.redraw`: everything on the screen was drawn
 //! for the old ones.
 
@@ -96,6 +97,14 @@ pub fn mouse(event: MouseEvent) -> Mouse {
         Button::Right => MouseButton::Right,
     };
     match event {
+        MouseEvent::Press {
+            button: pressed,
+            at,
+        } => Mouse::Press {
+            button: button(pressed),
+            col: at.col,
+            row: at.row,
+        },
         MouseEvent::Click {
             button: pressed,
             at,
@@ -136,7 +145,8 @@ pub fn loop_event(input: Input) -> Option<Event> {
         Input::PasteCut(text) => Some(Event::PasteCut(text)),
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
-        Input::FocusIn | Input::FocusOut => None,
+        Input::FocusIn => Some(Event::Focus { gained: true }),
+        Input::FocusOut => Some(Event::Focus { gained: false }),
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),
             params: json!({}),

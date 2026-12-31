@@ -63,6 +63,13 @@ pub enum MouseReport {
 /// What the mouse did, a gesture at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {
+    /// Pressed, the first time since the focus came: the press that may
+    /// have brought it. What becomes of it is still to come. No other
+    /// press is told.
+    Press {
+        button: Button,
+        at: Cell,
+    },
     /// Pressed and released at one cell.
     Click {
         button: Button,
