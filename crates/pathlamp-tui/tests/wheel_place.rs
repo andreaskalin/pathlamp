@@ -585,3 +585,42 @@ fn the_entry_of_the_cursor_is_followed_after_the_wheel() {
     });
     assert_eq!(places, [json!(4), json!(4)]);
 }
+
+/// With the record view on and the cursor outside a table, the wheel scrolls
+/// over the tables: a record is shown for the cursor, which stays.
+#[test]
+fn the_wheel_shows_no_record_while_it_leaves_a_selection_outside_the_tables() {
+    let mut lost = Vec::new();
+    for pointed in [false, true] {
+        let select = |view: &mut EventLoop| {
+            ok(view, "view.cursor", json!({ "line": 5 }));
+            ok(view, "view.record", json!({ "enabled": true }));
+            ok(view, "view.cursor", json!({ "line": 1 }));
+            if pointed {
+                let from = cell_of(view, "001", 0);
+                drag(view, from, (from.0 + 2, from.1));
+            } else {
+                key(view, "V");
+            }
+        };
+        let [(mut view, _dir), (mut twin, _twin_dir)] =
+            wheeled(&tables(), "doc.md", select, (true, 0));
+        let marked = selected(&mut twin);
+        assert!(marked.is_some(), "{pointed}");
+        for tick in 1..=40 {
+            ticks(&mut view, true, 1);
+            let top = ok(&mut view, "view.info", json!({}))["top"].clone();
+            if selected(&mut view) != marked || top != tick {
+                lost.push((pointed, tick, top));
+                break;
+            }
+        }
+        for viewer in [&mut view, &mut twin] {
+            key(viewer, "j");
+        }
+        if lost.is_empty() && !pointed {
+            assert_eq!(state(&mut view), state(&mut twin));
+        }
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+}
