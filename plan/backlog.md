@@ -9,7 +9,26 @@ Bugs that are not serious (`CLAUDE.md`, "Principles"; P147), newest first.
 Each says what happens, how to see it, and where it was found. Andreas
 chooses which become stories.
 
-None yet: those found before 2026-12-31 are stories in release 6 and term 7.
+Those found before 2026-12-31 are stories in release 6 and term 7.
+
+* **A file written again with the same text moves the reader to line 1.** With `user.follow` on, `touch` a file that is
+  open, or write the same bytes again: the reader is moved to line 1 though no line differs. `docs/command-signatures.md`
+  does not say what a reload without a changed line gives, and a test pins line 1. Recommended: the reader stays.
+  Found 2026-12-31 by the review of follow-moves-to-the-second-write; older.
+* **A file removed and written anew moves the reader to line 1.** With `user.follow` on, remove an open file and write
+  it again 0.1 to 0.7 s later: in 11 of 20 tries the reader ended at line 1 and not at the change. The change is told
+  before the new text is read. Found as the one above; older.
+* **An entry of `git.status` can open the file of another directory.** In a directory whose name is not UTF-8, with a
+  twin beside it that has U+FFFD in its name, following an entry opens the twin's file: the entries have their paths as
+  text. Found 2026-12-31 by the review of git-in-a-name-not-utf8; older.
+* **A file renamed from a name that is not UTF-8 has the diff of a new file.** Found as the one above; older.
+* **An HTML comment with blank lines in a quote shows `>` marks.** The marks of its later lines are shown as text, as in
+  `│   >   -->`. Found 2026-12-31 by the tests of rows-share-their-prefixes; older.
+* **A batch that is ended by a signal can still start a request.** SIGTERM during a `job.wait` in an array: the
+  requests after it in that array are begun. Seen only with a debug delay of 3 s. Found 2026-12-31 by the review of
+  batch-waits-for-a-job; older.
+* **`cargo xtask docs` and `cargo xtask smoke` run pathlamp with the developer's own HOME**, so they may write to its
+  history. Found 2026-12-31 by the work on scripts-keep-to-themselves; older.
 
 ## Content
 
