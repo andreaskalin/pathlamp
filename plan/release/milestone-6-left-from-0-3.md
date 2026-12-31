@@ -14,8 +14,9 @@ earlier if that comes out.
 
 Demo: a record taller than the screen is scrolled, and its formulas are drawn.
 
-**New findings go here** from 2026-12-31, but for those that 0.3 must
-have (P138, in [milestone 5](milestone-5-after-0-2.md)).
+**New findings do not go here any more** (P147): one that is not serious
+goes to "Bugs to triage" in the [backlog](../backlog.md), a serious one to
+0.3 ([milestone 5](milestone-5-after-0-2.md)).
 
 More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 

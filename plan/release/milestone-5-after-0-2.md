@@ -10,11 +10,11 @@ Demo: none of its own; each story that Andreas should see gets a
 section in a demo file.
 
 Moved from milestone 2 on 2026-12-26, when 0.2 was closed. From
-2026-12-31 **a new finding goes to
-[milestone 6](milestone-6-left-from-0-3.md)** (0.7) and comes here only
+2026-12-31 **a new finding comes here only
 if it is a security fault, loses data, crashes, freezes the viewer in
-normal use, or breaks what worked in 0.2.2 (P138). What is open when 0.3
-is published moves there too (P136).
+normal use, or breaks what worked in 0.2.2** (P138); others go to "Bugs
+to triage" in the [backlog](../backlog.md) (P147). What is open when 0.3
+is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 
 ## Stories
 
