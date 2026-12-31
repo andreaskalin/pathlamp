@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::links::{self, Leads, Node, leads_on};
 use crate::os::{Os, current_os};
 use crate::paths;
 
@@ -18,6 +19,11 @@ pub trait Look: Send + Sync {
     /// The canonical path of `path`, in the form
     /// [`paths::canonicalize`] gives.
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;
+
+    /// What is at `path`, a link at its end not followed.
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        links::node(path)
+    }
 }
 
 /// The disk itself.
@@ -63,6 +69,12 @@ impl Sight {
     /// The canonical path of `path`, as [`Look::canonicalize`] gives it.
     pub fn canonical(&self, path: &Path) -> io::Result<PathBuf> {
         self.look.canonicalize(path)
+    }
+
+    /// Where `path` leads, for a reader whose own directory is the canonical
+    /// `base` ([`leads_on`]).
+    pub fn leads(&self, path: &Path, base: &Path) -> Leads {
+        leads_on(self.os, path, base, &mut |path| self.look.node(path))
     }
 
     /// The canonical path of `path`, when it is there and under the

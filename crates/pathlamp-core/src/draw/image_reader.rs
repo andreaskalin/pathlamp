@@ -29,8 +29,9 @@ use pathlamp_draw::{
     Bitmap, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, image_bitmap,
 };
 use pathlamp_fs::{ImageFile, ImageRoot, ImageShape, image_shape_in};
-use pathlamp_platform::beneath::{Disk, Node, Tree};
+use pathlamp_platform::beneath::{Disk, Tree};
 use pathlamp_platform::fs::{Identity, identity_of};
+use pathlamp_platform::links::Node;
 
 use super::ImageStep;
 use super::images::Room;

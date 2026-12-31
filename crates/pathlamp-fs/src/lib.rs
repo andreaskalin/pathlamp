@@ -21,7 +21,7 @@ mod walk;
 mod watch;
 
 pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
-pub use editorconfig::{EditorConfig, editorconfig};
+pub use editorconfig::{EditorConfig, editorconfig, editorconfig_in};
 pub use ignored::ignored_ancestor;
 pub use image::{
     HEADER_BYTES, ImageShape, image_shape_in, image_size, image_size_in, image_size_of, is_image,
@@ -268,11 +268,16 @@ fn hex(byte: u8) -> Option<u8> {
 /// ancestor of `path` that contains `.git` (`path` itself, when it is a
 /// directory that does), else `fallback_root`.
 pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
+    project_root_in(&Sight::default(), path, fallback_root)
+}
+
+/// [`project_root_of`] in `sight`: a `.git` is looked for there.
+pub fn project_root_in(sight: &Sight, path: &Path, fallback_root: &Path) -> PathBuf {
     let path = absolute(path);
-    if path.is_dir() && path.join(".git").exists() {
+    if path.is_dir() && sight.exists(&path.join(".git")) {
         return path;
     }
-    project_root(&Sight::default(), &path).unwrap_or_else(|| absolute(fallback_root))
+    project_root(sight, &path).unwrap_or_else(|| absolute(fallback_root))
 }
 
 /// The nearest ancestor directory of `from` that contains `.git` (a

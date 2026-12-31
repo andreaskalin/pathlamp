@@ -15,6 +15,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
+use pathlamp_platform::sight::Sight;
 
 /// The largest settings file that is read, in bytes. What the patterns
 /// of an ignore file are made into takes hundreds of times as much.
@@ -111,6 +112,8 @@ pub(crate) struct SettingsFiles {
     most: u64,
     bytes_left: u64,
     patience: Patience,
+    /// By which it is told whether a file leads away.
+    sight: Sight,
     full: bool,
 }
 
@@ -128,17 +131,26 @@ impl SettingsFiles {
             most,
             bytes_left: most,
             patience,
+            sight: Sight::default(),
             full: false,
         }
     }
 
-    /// The content of the settings file at `path`, when there is one. One
+    /// The same, looked at in `sight`.
+    pub(crate) fn in_sight(self, sight: Sight) -> SettingsFiles {
+        SettingsFiles { sight, ..self }
+    }
+
+    /// The content of the settings file at `path`, one of the directory
+    /// `dir`, which is the reader's own, when there is one. One
     /// that is not to be read, or that the system does not let be read, is
     /// noted as left out; what cannot be opened as a file (a directory, a
     /// link to nothing) is as no file. One for
     /// which there are not enough bytes left is left out; a smaller one
     /// after it may still be read.
-    pub(crate) fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
+    pub(crate) fn read(&mut self, dir: &Path, path: &Path) -> Option<Vec<u8>> {
+        // Nothing is made of the answer yet.
+        let _ = self.sight.leads(path, dir);
         let read = regular::read_within(path, LARGEST, &self.patience);
         let read = read.and_then(
             |bytes| match self.bytes_left.checked_sub(bytes.len() as u64) {
