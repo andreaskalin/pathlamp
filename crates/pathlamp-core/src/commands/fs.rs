@@ -61,14 +61,19 @@ struct ResolveResult {
 
 /// The project root of the document at `path`, as `fs.resolve` defines it.
 pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
-    pathlamp_fs::project_root_of(&place_of(path), &fallback_root())
+    project_root_in(&Sight::default(), path)
+}
+
+/// [`project_root`], looked for in `sight`.
+pub(super) fn project_root_in(sight: &Sight, path: &Path) -> PathBuf {
+    pathlamp_fs::project_root_in(sight, &place_of(path), &fallback_root())
 }
 
 /// The project root of the current document, else of the working
 /// directory, canonical where it exists.
 pub(super) fn default_root(open: &Open) -> PathBuf {
     match open.current() {
-        Some(document) => canonical_root(Path::new(&document.path)),
+        Some(document) => canonical_root_in(open.sight(), Path::new(&document.path)),
         None => canonical_root(&std::env::current_dir().unwrap_or_default()),
     }
 }
@@ -76,7 +81,11 @@ pub(super) fn default_root(open: &Open) -> PathBuf {
 /// The project root of the file or directory at `path`, canonical where
 /// it exists.
 pub(super) fn canonical_root(path: &Path) -> PathBuf {
-    let root = project_root(path);
+    canonical_root_in(&Sight::default(), path)
+}
+
+fn canonical_root_in(sight: &Sight, path: &Path) -> PathBuf {
+    let root = project_root_in(sight, path);
     paths::canonicalize(&root).unwrap_or(root)
 }
 

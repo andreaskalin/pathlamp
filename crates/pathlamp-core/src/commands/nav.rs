@@ -20,7 +20,7 @@ use super::doc::{
     long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
 };
 use super::fs::{
-    named_file, project_root, resolve_path, resolve_target, resolve_written, target_in,
+    named_file, project_root_in, resolve_path, resolve_target, resolve_written, target_in,
 };
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
@@ -500,12 +500,12 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
 /// `nav.breadcrumbs`: the path to the current document and the headings
 /// enclosing the cursor.
 fn breadcrumbs(registry: &Registry) -> Result<Breadcrumbs, Error> {
-    let document = registry
+    let (open, document) = registry
         .state::<Open>()
-        .and_then(Open::current)
+        .and_then(|open| Some((open, open.current()?)))
         .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
     let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
-    let root = project_root(&path);
+    let root = project_root_in(open.sight(), &path);
     // The root in the form the path has: on Windows they may differ.
     let root = paths::below(&path, &root)
         .and_then(|rest| path.ancestors().nth(rest.components().count()))
@@ -695,7 +695,7 @@ fn several(
         .find(|f| f.target == link.target && !f.candidates.is_empty())?
         .candidates;
     let (name, position) = pathlamp_nav::split_position(&link.target);
-    let root = project_root(&std::path::absolute(&current.path).ok()?);
+    let root = project_root_in(open.sight(), &std::path::absolute(&current.path).ok()?);
     let entries: Vec<Entry> = candidates
         .iter()
         .map(|relative| {

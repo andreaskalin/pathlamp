@@ -292,10 +292,14 @@ pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
     project_root_in(&Sight::default(), path, fallback_root)
 }
 
-/// [`project_root_of`] in `sight`: a `.git` is looked for there.
+/// [`project_root_of`] in `sight`: a `.git` is looked for there. A `path`
+/// that leads away is not looked at, and is taken for no directory.
 pub fn project_root_in(sight: &Sight, path: &Path, fallback_root: &Path) -> PathBuf {
     let path = absolute(path);
-    if path.is_dir() && has_git(sight, &path) {
+    // An open document may have been replaced by a link since it was read.
+    let above = path.parent().unwrap_or(&path);
+    let leads_away = sight.leads(&path, above).away().is_some();
+    if !leads_away && path.is_dir() && has_git(sight, &path) {
         return path;
     }
     project_root(sight, &path).unwrap_or_else(|| absolute(fallback_root))
