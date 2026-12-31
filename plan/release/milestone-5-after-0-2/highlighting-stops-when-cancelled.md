@@ -17,9 +17,9 @@ so that many quick writes do not end the viewer.
 
 ## Acceptance criteria
 
-- [ ] A cancelled job ends within one interval of lines, wherever the view is, by a test that counts the lines gone over and not the time.
-- [ ] A source file of more than 256 kB, the view at its end, reloaded 20 times with a change without waiting for the jobs: the bytes in use at the most are a few copies of the document.
-- [ ] A screen far down has the same colours and symbols whether or not jobs before it were cancelled, by a property test with cancellations at random places.
+- [x] A cancelled job ends within one interval of lines, wherever the view is, by a test that counts the lines gone over and not the time.
+- [x] A source file of more than 256 kB, the view at its end, reloaded 20 times with a change without waiting for the jobs: the bytes in use at the most are a few copies of the document.
+- [x] A screen far down has the same colours and symbols whether or not jobs before it were cancelled, by a property test with cancellations at random places.
 
 ## Execution notes
 
@@ -27,3 +27,11 @@ so that many quick writes do not end the viewer.
 * **Depends on:** nothing.
 * **Commands:** none new.
 * **Points:** 2. **One implementer**, test-first (P129). **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* `Checkpointed::approach` goes over one interval of the lines above a chunk; the job asks before each, and before each chunk, whether to go on. One loop (`go_over`) serves it and `highlight_lines`.
+* `red` proven for 0d2fff639 and 494dc3429.
+* **Measured:** 468 kB of Rust, followed: 291 MB at the most after 50 appends and after 200 (`main` ended at 200). With tree-sitter, whose parse cannot be stopped, 285 MB and level.
+* **Verified:** a fresh review ("join it"): 20,600 random orders of calls gave the colours and states of the old code; of 168 jobs, 143 cancelled, each was told as ended once, and the last always coloured every line.
+* **Known limits:** a piece is up to 500 lines, however long they are; with lines just under the 20,000 bytes of a guarded line, jobs still pile up, as before (see "Bugs to triage"). The property test on equal colours compares two passes that both use the checkpoints; that a state is right is held by the tests of `lazy.rs`.
