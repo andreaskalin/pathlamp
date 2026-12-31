@@ -269,8 +269,8 @@ REQUESTS
 
 `pathlamp run --batch` does the same in a fresh core that lives for
 the whole batch. A job ends with that core, so ask for its result with
-`job.wait` before the input ends; job ids count from `j1`, so a batch
-written beforehand can name them:
+`job.wait` before the input ends. The job that the first line starts
+is `j1`, so a batch written beforehand can wait for it:
 
 ```console
 $ pathlamp run --batch <<'REQUESTS'
@@ -278,6 +278,11 @@ $ pathlamp run --batch <<'REQUESTS'
 {"jsonrpc":"2.0","id":2,"method":"job.wait","params":{"job":"j1"}}
 REQUESTS
 ```
+
+Do not count further than that: the session starts jobs of its own,
+such as the one for the change marks of an opened file, and they take
+numbers too. For a later job, read the `job` of the answer that started
+it, as a script that sends its requests one at a time can.
 
 The error codes are in `command-api.md`.
 
