@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use pathlamp_platform::regular;
+use pathlamp_platform::sight::Sight;
 
 /// How long the watcher collects after the first event before it reports:
 /// short enough that a reader of a file being rewritten feels no lag, long
@@ -296,6 +297,16 @@ impl Watcher {
     /// A watcher that calls `on_change` from a thread of its own, once per
     /// debounce window, with the distinct paths that changed.
     pub fn new(on_change: impl Fn(Vec<PathBuf>) + Send + 'static) -> io::Result<Watcher> {
+        Watcher::new_in(Sight::default(), on_change)
+    }
+
+    /// [`Watcher::new`] in `sight`, which says whether a file that changed
+    /// leads away.
+    pub fn new_in(
+        // Not used yet.
+        _sight: Sight,
+        on_change: impl Fn(Vec<PathBuf>) + Send + 'static,
+    ) -> io::Result<Watcher> {
         let (tx, rx) = mpsc::channel::<Option<PathBuf>>();
         let files: Files = Arc::default();
         let events = tx.clone();
