@@ -196,3 +196,29 @@ fn a_drag_in_the_mode_after_the_wheel_moves_no_text() {
         }
     }
 }
+
+/// A key that moves the cursor comes back to it, though there is no further
+/// to go.
+#[test]
+fn a_motion_with_nowhere_to_go_brings_the_view_back() {
+    let up = ["k", "h", "b", "0", "{", "[", "ctrl-u", "ctrl-b"];
+    let down = ["j", "}", "$", "ctrl-d", "ctrl-f"];
+    let mut stayed = Vec::new();
+    for (line, wheel, keys) in [(1, true, &up[..]), (120, false, &down[..])] {
+        for chord in keys {
+            let viewers = wheeled(
+                &text(),
+                "log.txt",
+                |view| by_lines(view, line, line),
+                (wheel, 40),
+            );
+            let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+            key(&mut view, chord);
+            key(&mut twin, chord);
+            if state(&mut view) != state(&mut twin) {
+                stayed.push(*chord);
+            }
+        }
+    }
+    assert!(stayed.is_empty(), "{stayed:?}");
+}
