@@ -837,6 +837,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              key rules: every command has a path without Ctrl or Alt, the \
              movements one off the navigation cluster, no forbidden chord as a \
              sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, \
+             every key of a `give_way` list bound where it is listed, \
              and every bound command string has a label in the label table \
              (no unused label, no unknown group). Returns a list for \
              information: the chords zellij and tmux take, and each shipped \

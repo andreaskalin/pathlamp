@@ -166,18 +166,17 @@ reports it as information. In one context a key that is both bound and
 the start of a longer sequence still runs after the key timeout, 50 ms,
 if nothing follows.
 
-A sequence of your own takes precedence over a shipped key that begins
-it. With `"S a"` under `[keys.document]` and no `"S"` of your own, the
-shipped `S` (send the selection) gives way: `S` waits for the `a` however
-long it takes, and `S` alone does nothing. So it is with every sequence
-that begins with a shipped key, such as `g s` in the less profile, where
-`g` alone is the first line. To have both, bind the key too: with `"S" =
-"view.send"` beside `"S a"`, `S` runs after the key timeout if nothing
-follows. This holds in the context you bind the sequence in, and in those
-that fall through to it and do not bind the key themselves. `esc` is the
-exception: it runs at once and still starts your sequence. `keys.lint`
-lists each shipped key that gives way, as information, and
-`keys.effective` no longer lists it.
+A key that got its binding after version 0.2.2 takes nothing from a
+sequence of your own that begins with it. These are `S` (send the
+selection) in all three profiles, and `v`, `tab` and `shift-tab` in the
+less profile, each in `document`. With `"S a"` under `[keys.document]`
+and no `"S"` of your own, the shipped `S` gives way: it waits for the `a`
+however long it takes, and `S` alone does nothing. To have both, bind the
+key too: with `"S" = "view.send"` beside `"S a"`, `S` runs after the key
+timeout if nothing follows. `keys.lint` lists each shipped key that gives
+way, as information, and `keys.effective` no longer lists it. Every other
+shipped key stays: with `"g s"` in the less profile, `g` alone is still
+the first line, after the key timeout.
 
 `pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
