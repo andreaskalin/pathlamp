@@ -212,3 +212,23 @@ pub fn presses(event_loop: &mut EventLoop, notation: &str, times: usize) {
         key(event_loop, notation);
     }
 }
+
+/// The terminal tells that the pane lost the focus (`ESC [ O`, mode 1004).
+/// A terminal that has told of the focus is one in which a click ends a
+/// selection; a loss of it guards no click, as a return does.
+pub fn focus_lost(event_loop: &mut EventLoop) {
+    let mut decoder = pathlamp_term::input::Decoder::default();
+    decoder.feed(b"\x1b[O");
+    for token in decoder {
+        use pathlamp_term::input::{Input, Token};
+        let input = match token {
+            Token::FocusIn => Input::FocusIn,
+            Token::FocusOut => Input::FocusOut,
+            _ => continue,
+        };
+        if let Some(event) = pathlamp_tui::input::loop_event(input) {
+            event_loop.sender().send(event).unwrap();
+            event_loop.turn().unwrap();
+        }
+    }
+}
