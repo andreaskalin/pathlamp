@@ -184,6 +184,49 @@ fn a_name_that_is_not_utf_8_is_one_too() {
     assert_refused(dir.path(), &args, "--config=\u{fffd}.toml");
 }
 
+/// `names` are files in a folder and, in this order, the arguments: the
+/// program stops, says that `mode` and `command` are files here, and has
+/// not looked for a session (that would be status 3).
+#[track_caller]
+fn assert_no_command(names: &[&str], mode: &str, command: &str) {
+    let dir = folder(names);
+    let output = pathlamp(dir.path(), names);
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{names:?}: {said}");
+    assert!(output.stdout.is_empty(), "{names:?}: {:?}", output.stdout);
+    let start = format!("pathlamp: `{mode}` and `{command}` are the names of files here");
+    assert!(said.starts_with(&start), "{names:?}: {said}");
+    assert!(said.contains("`./*`"), "{names:?}: {said}");
+    assert!(said.contains("`--`"), "{names:?}: {said}");
+}
+
+#[test]
+fn the_names_of_files_are_not_taken_for_a_command() {
+    assert_no_command(&["ctl", "session.info"], "ctl", "session.info");
+    assert_no_command(&["ctl", "session.list"], "ctl", "session.list");
+    let keys = ["ctl", "keys.feed", "keys=j"];
+    assert_no_command(&keys, "ctl", "keys.feed");
+    assert_no_command(&["run", "session.info"], "run", "session.info");
+    assert_no_command(&["run", "user.mine", "x=1"], "run", "user.mine");
+    assert_no_command(&["run", "a.md", "b.md"], "run", "a.md");
+}
+
+#[test]
+fn a_command_of_file_names_is_none_behind_an_option_or_a_double_dash() {
+    let dir = folder(&["ctl", "session.info"]);
+    for args in [
+        &["-N", "ctl", "session.info"][..],
+        &["--color", "never", "ctl", "session.info"],
+        &["ctl", "--raw", "session.info"],
+        &["ctl", "--", "session.info"],
+    ] {
+        let output = pathlamp(dir.path(), args);
+        let said = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {said}");
+        assert!(said.contains("are the names of files here"), "{said}");
+    }
+}
+
 #[test]
 fn an_option_that_is_no_file_here_is_an_option() {
     let dir = folder(&["a.md", "my.toml", "-", "run", "sub/--config=my.toml"]);
@@ -238,7 +281,12 @@ fn names() -> impl Strategy<Value = Vec<String>> {
         1 => Just("-".to_owned()),
         1 => Just("--".to_owned()),
         1 => Just("render".to_owned()),
-        1 => Just("run".to_owned()),
+        4 => prop::sample::select(vec!["ctl", "run", "caps", "serve", "help"])
+            .prop_map(str::to_owned),
+        4 => prop::sample::select(vec![
+            "session.info", "session.list", "keys.feed", "keys=j", "config.set",
+            "name=tabs.width", "value=2", "doc.list", "doc.text", "path=x.md", "term.caps",
+        ]).prop_map(str::to_owned),
         1 => "-[NSiRFXhVz]{1,3}",
         1 => "--[a-z-]{1,6}(=[a-z.]{1,4})?",
         1 => prop::sample::select(vec![
@@ -262,26 +310,30 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
     /// With names of files as its arguments the program refuses, or each
-    /// of them is a file that it shows, a place, or a mode in front.
+    /// of them is a file that it shows, or a place; `render`, `caps` and
+    /// `help` in front do no more than print. No command runs, no session
+    /// is looked for, and no file here is read as configuration.
     #[test]
-    fn of_the_names_of_files_none_is_an_option(names in names()) {
+    fn of_the_names_of_files_none_is_an_option_or_a_command(names in names()) {
         let dir = tempfile::Builder::new().prefix("pathlamp-names-").tempdir().unwrap();
         for (at, name) in names.iter().enumerate() {
             fs::write(dir.path().join(name), format!("text{at}\n")).unwrap();
         }
         let output = pathlamp(dir.path(), &names);
         let shown = String::from_utf8(output.stdout).unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
         let end = names.iter().position(|name| name == "--").unwrap_or(names.len());
         let option = names[..end].iter().any(|name| name.starts_with('-') && name != "-");
+        let first = names[0].as_str();
         if option || output.status.code() == Some(2) {
-            prop_assert_eq!(output.status.code(), Some(2), "{:?}: {}", names, shown);
+            prop_assert_eq!(output.status.code(), Some(2), "{:?}: {}{}", names, shown, said);
             prop_assert_eq!(shown, "", "{:?}", names);
-        } else if names[0] == "run" {
-            // The next name is its command, and there is none so named.
-            prop_assert_eq!(output.status.code(), Some(1), "{:?}: {}", names, shown);
-            prop_assert_eq!(shown, "", "{:?}", names);
+        } else if matches!(first, "caps" | "help") {
+            let printed = if first == "caps" { "alternate_screen: " } else { "Usage: " };
+            prop_assert!(shown.contains(printed), "{:?}: {}", names, shown);
+            prop_assert_eq!(said, "", "{:?}", names);
         } else {
-            let render = names[0] == "render";
+            let render = first == "render";
             let mut expected = String::new();
             for (at, name) in names.iter().enumerate().skip(usize::from(render)) {
                 let place = name.starts_with('+') && !render;
@@ -293,7 +345,8 @@ proptest! {
                 // Standard input, which is empty.
                 expected.push('\n');
             }
-            prop_assert_eq!(shown, expected, "{:?}", names);
+            prop_assert_eq!(shown, expected, "{:?}: {}", names, said);
+            prop_assert_eq!(said, "", "{:?}", names);
         }
     }
 }
