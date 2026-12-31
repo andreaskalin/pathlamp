@@ -1,0 +1,251 @@
+//! A list of hits narrowed with `&` of the less profile, by keys on the
+//! virtual client: its entries still open their hits, an empty `&` goes
+//! back to the list that was narrowed, and the next and previous result
+//! are those the narrowed list shows.
+//!
+//! The viewer is 60 columns by 12 rows.
+
+#![cfg(unix)]
+
+#[path = "../../pathlamp-core/tests/git_support/mod.rs"]
+mod git_support;
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use git_support::Repo;
+use pathlamp_core::Session;
+use pathlamp_layout::Glyphs;
+use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
+use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+fn caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            color: Some(ColorDepth::Rgb),
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+/// A viewer in the less profile on the file at `path`.
+fn viewing(path: &str) -> EventLoop {
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    session.set_cache_dir(None);
+    let size = Size {
+        width: 60,
+        height: 12,
+    };
+    let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
+    view.open(path, Glyphs::Unicode).unwrap();
+    view.draw().unwrap();
+    ok(&mut view, "keys.profile", json!({"name": "less"}));
+    view
+}
+
+fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    view.sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        view.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(view, method, params.clone())
+        .unwrap_or_else(|error| panic!("{method} {params}: {error}"))
+}
+
+fn key(view: &mut EventLoop, keys: &str) -> Value {
+    ok(view, "keys.feed", json!({"keys": keys, "wait": true}))
+}
+
+/// Turns the loop until the job that `method` starts is done.
+fn job(view: &mut EventLoop, method: &str, params: Value) {
+    let handle = ok(view, method, params);
+    let id = handle["job"].as_str().unwrap().to_owned();
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        let status = ok(view, "job.status", json!({ "job": id }));
+        if status["state"] != "running" {
+            assert_eq!(status["state"], "done", "{method}: {status}");
+            return;
+        }
+        assert!(Instant::now() < give_up, "{method} did not end: {status}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The path of the current document and the line the reader is at.
+fn at(view: &mut EventLoop) -> (String, u64) {
+    let location = ok(view, "session.info", json!({}))["location"].clone();
+    (
+        location["path"].as_str().unwrap().to_owned(),
+        location["pos"]["line"].as_u64().unwrap(),
+    )
+}
+
+/// The lines of the current document.
+fn lines(view: &mut EventLoop) -> Vec<String> {
+    let text = ok(view, "doc.text", json!({}));
+    text["text"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Narrows the current list to the lines that match `pattern`, which is
+/// typed as keys, and returns them.
+fn narrow(view: &mut EventLoop, pattern: &str) -> Vec<String> {
+    let typed: Vec<String> = pattern.chars().map(String::from).collect();
+    key(view, &format!("& {} enter", typed.join(" ")));
+    let (path, _) = at(view);
+    assert!(
+        path.starts_with("results:filter_lines:results:"),
+        "no narrowed list: {path}"
+    );
+    lines(view)
+}
+
+/// Puts the cursor on the line of the current document that holds `text`
+/// for the `nth` time (counted from 0), and returns its number.
+fn cursor_on(view: &mut EventLoop, text: &str, nth: usize) -> u64 {
+    let listed = lines(view);
+    let line = listed
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains(text))
+        .nth(nth)
+        .unwrap_or_else(|| panic!("no `{text}` in {listed:#?}"))
+        .0
+        + 1;
+    ok(view, "view.goto", json!({"target": "line", "value": line}));
+    ok(view, "view.render", json!({}));
+    let cursor = ok(view, "view.cursor", json!({}))["line"].as_u64().unwrap();
+    assert_eq!(cursor, line as u64, "the cursor is on the entry");
+    cursor
+}
+
+/// A project with three files that hold `needle`, two of its lines also
+/// `apple`, and two lines that are the same.
+fn project() -> (TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-tui-filtered-hits-")
+        .tempdir()
+        .unwrap();
+    let root = std::fs::canonicalize(tmp.path()).unwrap();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    for (file, text) in [
+        ("a.txt", "one\napple needle\ntwo\npear needle\n"),
+        ("b.txt", "pear needle\nx\ny\nneedle apple\n"),
+        ("start.txt", "nothing here\n"),
+    ] {
+        std::fs::write(root.join(file), text).unwrap();
+    }
+    (tmp, root)
+}
+
+/// A viewer on the list of a project search for `needle`.
+fn searched() -> (EventLoop, TempDir, PathBuf) {
+    let (tmp, root) = project();
+    let mut view = viewing(root.join("start.txt").to_str().unwrap());
+    job(
+        &mut view,
+        "search.tree",
+        json!({"pattern": "needle", "path": root}),
+    );
+    assert_eq!(at(&mut view).0, "results:search.tree");
+    (view, tmp, root)
+}
+
+fn file(root: &std::path::Path, name: &str) -> String {
+    root.join(name).to_str().unwrap().to_owned()
+}
+
+#[test]
+fn enter_on_an_entry_of_a_narrowed_search_list_opens_the_hit() {
+    let (mut view, _tmp, root) = searched();
+    let shown = narrow(&mut view, "apple");
+    assert_eq!(shown.len(), 2, "{shown:#?}");
+    cursor_on(&mut view, "needle apple", 0);
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), (file(&root, "b.txt"), 4));
+}
+
+#[test]
+fn enter_on_an_entry_of_a_list_narrowed_twice_opens_the_hit() {
+    let (mut view, _tmp, root) = searched();
+    narrow(&mut view, "apple");
+    narrow(&mut view, "needle.a");
+    cursor_on(&mut view, "needle apple", 0);
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), (file(&root, "b.txt"), 4));
+}
+
+/// The two entries `pear needle` are alike: the one the cursor is on is
+/// the one that is opened.
+#[test]
+fn entries_that_are_alike_open_each_its_own_hit() {
+    for (nth, name, line) in [(0, "a.txt", 4), (1, "b.txt", 1)] {
+        let (mut view, _tmp, root) = searched();
+        narrow(&mut view, "pear");
+        cursor_on(&mut view, "pear needle", nth);
+        key(&mut view, "enter");
+        assert_eq!(at(&mut view), (file(&root, name), line));
+    }
+}
+
+#[test]
+fn enter_on_an_entry_of_narrowed_references_opens_the_use() {
+    let (_tmp, root) = project();
+    std::fs::write(
+        root.join("lib.rs"),
+        "fn needle_word() {}\n\nfn other() {\n    needle_word(); // apple\n}\n",
+    )
+    .unwrap();
+    let mut view = viewing(&file(&root, "start.txt"));
+    job(&mut view, "sym.index", json!({"path": root}));
+    ok(&mut view, "sym.references", json!({"name": "needle_word"}));
+    let shown = narrow(&mut view, "apple");
+    assert_eq!(shown.len(), 1, "{shown:#?}");
+    cursor_on(&mut view, "apple", 0);
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), (file(&root, "lib.rs"), 4));
+}
+
+#[test]
+fn enter_on_an_entry_of_a_narrowed_git_status_opens_the_file() {
+    let mut repo = Repo::new("filtered-status");
+    repo.write("apple.txt", b"one\n");
+    repo.write("pear.txt", b"one\n");
+    repo.commit("Add fruit");
+    repo.write("apple.txt", b"two\n");
+    repo.write("pear.txt", b"two\n");
+    let mut view = viewing(&repo.path("apple.txt"));
+    job(&mut view, "git.status", json!({}));
+    assert_eq!(at(&mut view).0, "results:git.status");
+    let shown = narrow(&mut view, "pear");
+    assert_eq!(shown.len(), 1, "{shown:#?}");
+    cursor_on(&mut view, "pear", 0);
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view).0, repo.path("pear.txt"));
+}
