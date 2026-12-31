@@ -734,7 +734,8 @@ fn while_the_list_is_read_it_says_so_and_enter_does_nothing() {
             assert!(v.last().contains("cl"), "{:?}", v.last());
             let mut ids = v.ids();
             ids.sort();
-            assert_eq!(ids, ["terminal_2", "terminal_4"]);
+            // `terminal_1` is titled `claude`.
+            assert_eq!(ids, ["terminal_1", "terminal_2", "terminal_4"]);
             assert_eq!(s.pasted(), Vec::<Vec<String>>::new(), "Enter is not kept");
             assert_eq!(v.paired("zellij"), Value::Null);
             assert_eq!(v.state(), state);
@@ -1306,7 +1307,8 @@ fn a_pane_gone_at_the_pick_is_told_and_the_list_is_read_again_with_the_same_text
             v.insert("cl");
             v.key("down");
             let ids = v.ids();
-            assert_eq!(ids.len(), 2, "{ids:?}");
+            // The two agents, and `terminal_1`, titled `claude`.
+            assert_eq!(ids.len(), 3, "{ids:?}");
             // Take away the one selected, the second.
             let gone = ids[1].clone();
             let left: Vec<Value> = agents()
@@ -1316,7 +1318,8 @@ fn a_pane_gone_at_the_pick_is_told_and_the_list_is_read_again_with_the_same_text
             s.panes(&left);
             v.key("enter");
             v.until("the list read again", |v| {
-                v.all().contains(&format!("{gone} is no pane")) && v.ids() == [ids[0].clone()]
+                v.all().contains(&format!("{gone} is no pane"))
+                    && v.ids() == [ids[0].clone(), ids[2].clone()]
             });
             assert!(v.is_open());
             assert!(v.last().contains("cl"), "{:?}", v.last());
