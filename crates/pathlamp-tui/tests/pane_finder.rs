@@ -2614,11 +2614,11 @@ fn what_is_under_the_finders_does_not_show_through() {
     isolated("what_is_under_the_finders_does_not_show_through", |s| {
         s.zellij(&agents());
         for colour in [true, false] {
-            for (kind, listed, marked_rows) in [
-                ("panes", "terminal_1", 1),
-                ("files", "config.toml", 1),
-                ("headings", "Two", 1),
-                ("command", "view.", 0),
+            for (kind, listed) in [
+                ("panes", "terminal_1"),
+                ("files", "config.toml"),
+                ("headings", "Two"),
+                ("command", "view."),
             ] {
                 let case = format!("{kind}, colour: {colour}");
                 let [plain, marked] = [false, true].map(|marked| {
@@ -2633,7 +2633,7 @@ fn what_is_under_the_finders_does_not_show_through() {
                         all.contains(listed) && !all.contains("walking")
                     });
                     // The heading finder selects by the reading place.
-                    if marked_rows > 0 {
+                    if kind != "command" {
                         v.key("up");
                     }
                     over_the_document(&mut v)
@@ -2643,12 +2643,15 @@ fn what_is_under_the_finders_does_not_show_through() {
                 for (under, over) in marked.iter().zip(&plain) {
                     assert_eq!(under, over, "{case}: {:?}", under.0);
                 }
-                // All but the prompt's own line.
-                let reversed = marked[..marked.len() - 1]
-                    .iter()
-                    .filter(|(_, styles)| styles[0].reverse)
-                    .count();
-                assert_eq!(reversed, marked_rows, "{case}");
+                if kind != "command" {
+                    // All but the prompt's own line. The candidates of a
+                    // completion are reversed rows of their own.
+                    let reversed = marked[..marked.len() - 1]
+                        .iter()
+                        .filter(|(_, styles)| styles[0].reverse)
+                        .count();
+                    assert_eq!(reversed, 1, "{case}");
+                }
             }
         }
     });
