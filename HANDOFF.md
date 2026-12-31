@@ -11,16 +11,16 @@ Updated 2026-12-30, 12:36 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`,
 unmerged (windows-file-links waits for Andreas, P115).
 
 **`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
-1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 5e62344a on 12-29 (what a full `ci` covers); GitHub's run 52557251391 is of it.
+1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 12928ff45 on 12-30, by Andreas himself; its code is what the full `ci` at 6a03298d8 covers. GitHub's run 52557251391 is of the push before.
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
 
-**The security stories of term 6 are this session's from 12-30**; no-contact-through-links is left. Last full `ci`: 6a03298d8, 12-30, 14,833 passed, whose code is `main` with the four stories merged; not pushed (the question on c642fa30 below).
+**The security stories of term 6 are this session's from 12-30**; no-contact-through-links is left. Last full `ci`: 6a03298d8, 12-30, 14,833 passed, whose code is `main` with the four stories merged; pushed 12-30.
 
 **Two sessions work here.** The other one has 0.4; its state is in
 `plan/markdown/milestone-6-diagrams-maths-images/notes.md` (its name may change: see `ListAgents`):
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
-`main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message and edits nothing. Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
+`main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message, and wrote the plan of 0.6 (own keys and behaviour, P135). Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
 The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
 Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
@@ -47,12 +47,13 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
-  * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `main` with the two before; `macos-arm64` had no machine. Next: a run after the next push.
+  * github-run-is-green: run 52557251391 (5e62344a) is green but for one time limit on the Intel Mac (`document_held_once.rs`), mended in `main` with the two before; `macos-arm64` had no machine. Next: look at the first run of 12928ff45.
   * A mutation test of pathlamp-term, stopped now, in `mutants`: `untracked/mutants-2026-12-27-term/run.sh`, 14 parts, `progress.txt`; make a file
     `stop` there before a `ci` or a series of `red`, wait for the part to end, and start it again after.
   * No report from an agent? See `git log` and `git status` in its worktree, and start a new one on the story file.
-* **In work:** send-takes-whole-lines (P130; `rel5-whole-lines`, in `../pathlamp-wt/hash-paths`): built; then its review, red checks and `ci`. Merged 12-30 in one `ci`: panic-text-is-plain, hit-in-a-path-with-a-hash-sign, less-profile-copies-a-mouse-selection, empty-filter-line-shows-the-whole-file. The 0.4 session runs its stress from 12-31 12:00 UTC: no `ci` or `red` here then.
-* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
+* **In work:** send-takes-whole-lines (P130; `rel5-whole-lines`, in `../pathlamp-wt/hash-paths`): built, with my two changes (the record view takes values, a triple click is a line). Reviewed; **next:** the five mends at the end of the story (agent, test-first), `git merge main`, the contract texts for `sel.get` (`taken?`), `sel.yank`, `user.send` and `sel.start` into `docs/command-signatures.md` (in the story), the red checks (4 now), `ci --affected`, merge, a demo, a release build. Then click-ends-a-selection (split roles; what zellij and tmux send is in the story).
+  The 0.4 session runs its stress on 12-31 from 12:00 UTC: no `ci` or `red` here then, and one builder on cores 1-7 and 10-15.
+* **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection, moving-on-ends-the-choice-of-a-link (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
   page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
@@ -60,10 +61,10 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 * **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
-* **For Andreas to try:** `untracked/demos-2026-12-26.md`, ten minutes; then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
+* **For Andreas to try:** `untracked/demos-2026-12-26.md`: how far he is stands in `untracked/demos-progress-2026-12-30.md`; next the end of section 10, section 22, and section 6 of the pictures. Then `demos-pictures-2026-12-28.md` (kitty and zellij), `demos-arrows-2026-12-26.md` (asks about
   the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
-* **Questions for Andreas:** may c642fa30 (term 6, socket-answers-escaped: a low fault that 0.2.2 has too; mended in `main` 12-30) be pushed before a release has the mend (the rule after P125)? Asked 12-29 and 12-30. **Until then push nothing that holds c642fa30.** Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands. Shall any other move end the choice of a link made with `tab` (less-follows-links settled that it stays), which moves, and in vi and emacs too? Put to him by "pathlamp orchestrator" (12-30, demo 8). With the answer comes one story: that, `esc` which ends the choice, and in less the key after a lone `esc` that is swallowed (`tab`, `esc`, `tab`).
+* **Questions for Andreas:** none open. c642fa30 (socket-answers-escaped, a low fault that 0.2.2 has too) went out with his push of 12-30. Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
 * **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
   release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
 
@@ -107,5 +108,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P130). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P136). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

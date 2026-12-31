@@ -10,6 +10,7 @@ so that what I marked is still what I send or copy.
 * **Decided** (Andreas, 2026-12-30, P133): the wheel only scrolls the text.
 * **Settled:** for every selection, by `V`, `v` or a drag. The cursor of the mode stays at its place in the text and may leave the screen. The next key that moves it, or changes the selection, brings the view back to it and moves from there, as in an editor. `y` and `S` take what is marked, on the screen or not.
 * Keys that scroll (`ctrl-e`, `j` outside the mode and so on) are as today; so is the wheel without a selection. The wheel over a pane or a list is not touched.
+* Its rule goes where click-ends-a-selection put the rules ("The rules in one place" there).
 * To look at first: that the cursor line may be off the screen at all (`view.cursor`, the status line's place, a reload meanwhile), and a drag that scrolls at the edge, which must go on stretching the selection.
 
 ## Acceptance criteria

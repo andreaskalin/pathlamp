@@ -14,6 +14,7 @@ so that I need not stop and wait for it.
   * No seam: on a hidden screen, kitty 0.45.0 and zellij 0.45.1 in it show the same pixels for one picture, for bands one row high and for tiles of 2 rows by 10 columns (cells of 9 x 17 pixels, nothing scrolled).
   * The pieces cost next to nothing. A picture of 99 x 37 cells of 20 x 40 pixels is 6.3 MB as it is sent; 74 pieces of 1 row by 50 columns are 0.5 % more and at most 87 KB each, 370 pieces of 1 row by 10 columns 2.1 % more.
   * Bands over the whole width are not enough: one row of that picture is 172 KB. The pieces are divided by columns too, by their size in bytes. A chart is small and stays one picture.
+  * A piece that moves has to be deleted at its old place. Placed again under the same number without that, it is right in kitty, but zellij 0.45.1 leaves a strip of the old place on the screen. So each piece costs a scroll some 105 bytes, and there should be few.
 * A picture that is no longer near the screen is not sent on.
 * Adjusted 2026-12-30, from 3 to 5 points. How it is built:
   * pathlamp-draw makes the pieces, since it has the pixels: `image_bitmap` gives `pieces`, each a PNG of whole cells with its place in the picture. One piece if the PNG is at most 75,000 bytes (100 KB as it is sent), and otherwise as few as keep each within that; a piece of one cell may be larger.

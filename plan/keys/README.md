@@ -87,4 +87,13 @@ Design stances:
   Demo: add a binding to the config file, run `pathlamp ctl
   config.reload`, press the key.
 
-Total: 57 pts across 3 milestones.
+* [ ] **Milestone 4 — Own profiles** ([milestone-4-own-profiles.md](milestone-4-own-profiles.md)) — 15 pts
+  A key profile file of the user's own, options for the rules that are
+  a matter of taste, and several commands on one key (P135; 0.6).
+  Demo: `pathlamp --keys mine README.md`.
+* [ ] **Milestone 5 — Behaviour as data** ([milestone-5-behaviour-as-data.md](milestone-5-behaviour-as-data.md)) — 27 pts
+  All that the shipped profiles do is in their files. Last in 0.6, and
+  cut if its study says that it is too hard.
+  Demo: change what ends a selection in a profile file.
+
+Total: 99 pts across 5 milestones.

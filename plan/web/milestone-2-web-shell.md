@@ -5,7 +5,7 @@ project, so that a markdown file or a piece of code surfaced by
 another app in that shell opens directly in pathlamp instead of a
 plain text view.
 
-Phase: 8
+Phase: 9
 Depends on: web/milestone-1.
 
 Demo: open a markdown file from another web shell app through an

@@ -28,3 +28,16 @@ so that the agent never gets half a line because my window is narrow.
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. One implementer, test-first, and a fresh reviewer.
 * **Points:** 3. **Model:** sonnet.
+* **Built 2026-12-30**, 9,117 tests of core, tui and pathlamp passed at 050b9dbd0. Known limit: a triple click whose third press is held longer than the multi-click time before it is dragged selects by characters.
+* **Texts for `docs/command-signatures.md`**, accepted, to be written there at the merge:
+  * `sel.get`, result: "`range`, `text` (what is marked, as now), and `taken?` (`range`, `text`): what `sel.yank` copies and `user.send` sends, present only when it differs. A selection by lines takes the whole source lines that its rows show, the last one's line end included; in the record view it takes each value it has a part of, whole, one per line. One by characters, and any in a formatted view (`view.format`), is taken as marked."
+  * `sel.set`, parameters: "`range`, `mode?` (`char`, the default, or `line`)", and: "With `line` it is a selection made by lines: `range` is marked as given (widened to whole characters) and taken as whole lines (in the record view as whole values). Once its free end moves it is by rows, as one of `sel.start mode=line`. A triple click selects this way."
+  * `sel.yank`: "`target=selection` copies `sel.get`'s `taken.text` where there is one, else its `text`."
+  * `user.send`: "the selection (`sel.get`'s `taken` where present, else its `range` and `text`; `{line}` is the first line of that)" for "the selection (`sel.get`'s text)".
+  * `sel.start`, after the sentence on the record view: "`sel.yank` and `user.send` take each value of a selection by lines whole."
+* **To mend before the merge** (fresh review, 2026-12-30, by reading; no case where wrong lines are taken):
+  1. `docs/configuration.md`, the parts on `V` and on the triple click, says still that a row's own text is copied.
+  2. **Settled:** after a triple click the last line end is left out, as on `main`: pasted into a shell, a command must not run by itself. `V` keeps it. The texts for the contract and the changed assertion in `tests/mouse_click_select.rs` follow; what is taken stays whole lines else.
+  3. `sel.get` reads the text a second time for every selection and compares; only one by lines with another range needs both.
+  4. `put_free_end` (`selection.rs`) leaves `as_given` true: triple click above a drawing in a quote, move down onto it, resize: `sel.get`'s `range` shrinks to the block's own source.
+  5. Tests: what is taken for `V` over a frame, a spacer, a results list and a table row whose cells wrap; a resize between marking and copying; `v` after `sel.set mode=line`; `S` for several rows, and with wrapping off; that `taken` is there at all in `record_selection_property.rs`.
