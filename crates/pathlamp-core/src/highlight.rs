@@ -676,23 +676,15 @@ fn run(
 ) -> Result<(Value, Vec<Symbol>), Error> {
     let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
-    let highlighted = highlight_chunks(
-        highlighter,
-        document,
-        threshold,
-        viewport,
-        || true,
-        |chunk| {
+    let go_on = || *live.lock().unwrap_or_else(|e| e.into_inner()) && !worker.is_cancelled();
+    let highlighted = highlight_chunks(highlighter, document, threshold, viewport, go_on, |chunk| {
             let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
             if scopes {
                 symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
             }
             let live = live.lock().unwrap_or_else(|e| e.into_inner());
             if !*live || worker.is_cancelled() {
-                return Err(Error::cancelled(
-                    "job.cancelled",
-                    "highlighting was cancelled",
-                ));
+                return Err(cancelled());
             }
             worker.progress(json!({
                 "path": document.path,
@@ -708,10 +700,7 @@ fn run(
         symbols = parsed(sources, document);
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
         if !*live || worker.is_cancelled() {
-            return Err(Error::cancelled(
-                "job.cancelled",
-                "highlighting was cancelled",
-            ));
+            return Err(cancelled());
         }
     }
     // The chunks came in viewport order.
@@ -725,15 +714,23 @@ fn run(
     Ok((result, symbols))
 }
 
+/// Why a highlighting job that was stopped ended.
+fn cancelled() -> Error {
+    Error::cancelled("job.cancelled", "highlighting was cancelled")
+}
+
 /// Highlights every chunk of every unit of `document` in viewport order
 /// and hands `publish` each chunk as it is done; an error from
-/// `publish` ends the work. Returns how many lines were highlighted.
+/// `publish` ends the work. `go_on` is asked before each piece of at
+/// most [`CHECKPOINT_INTERVAL`] lines, those above a chunk as those of
+/// it; `false` ends the work as cancelled. Returns how many lines were
+/// highlighted.
 fn highlight_chunks<H: Highlighter>(
     highlighter: &H,
     document: &Document,
     threshold: usize,
     viewport: Option<Range<usize>>,
-    _go_on: impl Fn() -> bool,
+    go_on: impl Fn() -> bool,
     mut publish: impl FnMut(Chunk<'_>) -> Result<(), Error>,
 ) -> Result<usize, Error>
 where
@@ -762,6 +759,17 @@ where
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
         let chunk = &chunks[at];
+        // A chunk far down has all the lines above it to go over first.
+        for (i, lines) in &chunk.parts {
+            loop {
+                if !go_on() {
+                    return Err(cancelled());
+                }
+                if !caches[*i].approach(highlighter, &code[*i], lines.start) {
+                    break;
+                }
+            }
+        }
         let mut part = |(i, lines): &(usize, Range<usize>)| {
             highlighted += lines.len();
             Part {
