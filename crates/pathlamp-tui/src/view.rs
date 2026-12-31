@@ -466,6 +466,10 @@ pub(crate) struct DocView {
     pub(crate) hints: Option<Hints>,
     /// The source text of the document, for the selection.
     pub(crate) text: Option<crate::selection::Source>,
+    /// Whether the wheel left the cursor of the cursor mode off the screen
+    /// ([`DocView::cursor_left`]): nothing brings it back onto it but a
+    /// motion of it, or a command that changes the selection.
+    pub(crate) away: bool,
     /// The selection, if any ([`crate::selection`]); it ends when the
     /// view shows another document or revision.
     pub(crate) selection: Option<crate::selection::Selection>,

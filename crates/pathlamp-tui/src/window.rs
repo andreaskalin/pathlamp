@@ -1111,6 +1111,14 @@ impl DocView {
         self.slide(top, cursor, false);
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);
+        let rows = self.rows.unwrap_or(1).max(1);
+        self.away &= !(top..top.saturating_add(rows)).contains(&cursor);
+    }
+
+    /// Whether the cursor of the cursor mode is off the screen, left there by
+    /// the wheel: the view scrolls without it until it is brought back.
+    pub(crate) fn cursor_left(&self) -> bool {
+        self.away && self.column.is_some()
     }
 
     /// Slides the window to hold the screen from global line `top` and the
@@ -1542,7 +1550,12 @@ impl DocView {
         let last = top
             .saturating_add(rows.max(1) - 1)
             .min(lines.saturating_sub(1));
-        let cursor = cursor.clamp(top, last.max(top));
+        let cursor = if self.cursor_left() {
+            let held = self.lines_upto(cursor.saturating_add(1));
+            cursor.min(held.saturating_sub(1))
+        } else {
+            cursor.clamp(top, last.max(top))
+        };
         self.place(top, cursor);
     }
 

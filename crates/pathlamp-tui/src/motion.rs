@@ -594,6 +594,11 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
         Unit::Page => height,
     };
     let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
+    if view.active().cursor_left() {
+        let view = view.active_mut();
+        scroll_past(view, delta, height);
+        return Ok(result(view));
+    }
     let margin = view.effective_margin(height);
     let view = view.active_mut();
     let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
@@ -621,6 +626,16 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
 /// `view.scroll unit=line`.
 pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error> {
     scroll(view, Unit::Line, count).map(drop)
+}
+
+/// Scrolls the screen of `height` rows by `delta` lines and leaves the
+/// cursor on its line, on the screen or not.
+pub(crate) fn scroll_past(view: &mut DocView, delta: i128, height: usize) {
+    let (top, cursor) = (view.global_top(), view.global_cursor());
+    let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
+    let total = view.lines_upto(top.saturating_add(reach).saturating_add(height));
+    view.away = true;
+    view.place(scrolled(top, delta, total, height), cursor);
 }
 
 fn result(view: &DocView) -> MotionResult {

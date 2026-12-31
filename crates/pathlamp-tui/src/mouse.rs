@@ -43,7 +43,9 @@
 //!   in the history pane. It selects and opens nothing.
 //! * **A wheel tick** is `j` or `k` on what is under the pointer:
 //!   `view.scroll unit=line` over the document, and the focused pane's
-//!   own motion over that pane. It never moves the focus.
+//!   own motion over that pane. It never moves the focus. Over the
+//!   document with a selection it only scrolls ([`crate::ends`],
+//!   [`crate::selection::scroll_past`]).
 //! * **A drag with the left button** that starts in the document area
 //!   selects: every motion of the pointer is `sel.set` on the range
 //!   between the press cell and the pointer ([`drag_range`]), and the
@@ -713,7 +715,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
                 Effect::Leaves => true,
                 // The cursor of the mode goes where the click was made.
                 Effect::Ends => run.view().area().column.is_some(),
-                Effect::Nothing => false,
+                Effect::Nothing | Effect::Stays => false,
             };
             if goes_on {
                 click(&mut run, col, row);
@@ -793,6 +795,13 @@ impl Gesture<'_> {
         let full = FrontEnd::dispatched(self.client, self.session);
         self.full = Some(self.full == Some(true) || full);
         value
+    }
+
+    /// Scrolls the document by `count` lines past what is selected.
+    fn scroll_past_selection(&mut self, count: i64) {
+        crate::selection::scroll_past(self.view(), count);
+        let full = FrontEnd::dispatched(self.client, self.session);
+        self.full = Some(self.full == Some(true) || full);
     }
 
     /// Runs a command the message line hears of only if it fails.
@@ -1188,11 +1197,14 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     let direction = if down { "next" } else { "prev" };
     match hit(view, col, row) {
         Hit::Document(_) if !listing => {
-            // In the record view a line is a table row, as for `j`.
-            run.run(
-                "view.record_step",
-                json!({ "count": if down { 1 } else { -1 } }),
-            );
+            let count = if down { 1 } else { -1 };
+            let selected = view.area().selection.is_some();
+            if effect(Did::Wheel, selected, false) == Effect::Stays {
+                run.scroll_past_selection(count);
+            } else {
+                // In the record view a line is a table row, as for `j`.
+                run.run("view.record_step", json!({ "count": count }));
+            }
         }
         Hit::Pane {
             name,

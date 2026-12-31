@@ -1021,6 +1021,26 @@ impl ViewState {
     }
 }
 
+/// Scrolls the document by `count` lines and leaves what is selected: a wheel
+/// tick over it ([`crate::ends`]). The cursor of the cursor mode stays on its
+/// line. Without the mode the cursor comes along, as with `view.scroll`, and
+/// the free end stays where it was put. In the record view nothing scrolls:
+/// the record shown is the cursor's.
+pub(crate) fn scroll_past(view: &mut ViewState, count: i64) {
+    let Ok(rows) = view.doc_rows() else { return };
+    let area = view.area_mut();
+    if area.record_view().is_some() {
+        return;
+    }
+    if area.column.is_some() {
+        crate::motion::scroll_past(area, i128::from(count), rows);
+    } else if let Some(end) = area.free_end()
+        && crate::motion::scroll_lines(view, count).is_ok()
+    {
+        view.area_mut().put_free_end(end, false);
+    }
+}
+
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum ModeParam {
