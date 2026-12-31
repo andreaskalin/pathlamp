@@ -25,5 +25,6 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [Code after backticks that are never closed is still code](milestone-6-left-from-0-3/code-spans-after-an-open-one.md) — 3 pts (found 2026-12-27 by the tests of formulas-in-the-model; older; 0.2.0 has it; split roles)
 * [ ] [The record view draws formulas](milestone-6-left-from-0-3/formulas-in-the-record-view.md) — 3 pts (from the backlog; after record-view-scroll)
 * [ ] [A reload of a large markdown file with many formulas does not hold the viewer](milestone-6-left-from-0-3/large-markdown-reload-beside-the-loop.md) — 3 pts (from the backlog; measured first)
+* [ ] [The crates 0.3 did not wait for get a mutation test in bounds](milestone-6-left-from-0-3/mutants-of-the-other-crates.md) — 5 pts (Andreas, 2026-12-31: after 0.3)
 
-Total: 17 pts
+Total: 22 pts
