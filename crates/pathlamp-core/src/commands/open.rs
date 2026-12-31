@@ -168,6 +168,13 @@ pub struct Edition {
     pub revision: u64,
 }
 
+impl Edition {
+    /// Whether the two are of one opening, whatever their revisions.
+    pub(super) fn is_of_the_opening(&self, other: &Edition) -> bool {
+        self.opening == other.opening
+    }
+}
+
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
 /// P4: there are no ids), the current one, the current location, and
 /// the history of jumps between locations.

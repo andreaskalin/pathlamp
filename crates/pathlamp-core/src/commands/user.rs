@@ -26,6 +26,7 @@ use pathlamp_platform::spawn::{self, Finished, Input, Output, RunSpec, Running};
 use serde_json::Value;
 
 use super::fs::home_dir;
+use super::user_context::Opened;
 use super::{Register, editor, open_with, refresh_discovery, send, user_context, user_output};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{FollowUp, Handle, Jobs, Worker, number};
@@ -244,20 +245,28 @@ fn invoke(ctx: &mut Context<'_, UserCommands>, name: &str) -> Result<Handle, Err
         .get(name)
         .cloned()
         .ok_or_else(|| Error::unknown_method(name))?;
-    run_declaration(ctx.registry_mut(), &declaration, name, |_, follow| follow)
+    run_declaration(ctx.registry_mut(), &declaration, name, None, |_, follow| {
+        follow
+    })
 }
 
 /// Runs `declaration` as its mode says, as a job of `command` (its
-/// `user.<name>`, or a hook's `hook:<event>`). A `commands` output's
+/// `user.<name>`, or a hook's `hook:<event>`), for the document that was
+/// `opened`, if it is for one. A `commands` output's
 /// follow-up is given to `wrap`, with the job's number, and what it
 /// returns is left to run; a `foreground` program has none.
 pub(super) fn run_declaration(
     registry: &mut Registry,
     declaration: &Declaration,
     command: &str,
+    opened: Option<Opened>,
     wrap: impl FnOnce(u64, FollowUp) -> FollowUp,
 ) -> Result<Handle, Error> {
-    run(registry, &Run::of(declaration), command, wrap)
+    let declared = Run {
+        opened,
+        ..Run::of(declaration)
+    };
+    run(registry, &declared, command, wrap)
 }
 
 /// Runs the program `argv[0]`, found as a declared `run`'s first word
@@ -279,6 +288,7 @@ pub(super) fn run_composed(
         stdout: Stdout::Ignore,
         timeout: None,
         captured: false,
+        opened: None,
     };
     run(registry, &composed, command, |_, follow| follow)
 }
@@ -315,6 +325,9 @@ struct Run {
     /// writes. That takes a pipe, and a program that writes to one after
     /// pathlamp has ended is ended by it (`SIGPIPE`).
     captured: bool,
+    /// The document that it is run for, when that is not the current one as
+    /// a matter of course.
+    opened: Option<Opened>,
 }
 
 impl Run {
@@ -326,6 +339,7 @@ impl Run {
             stdout: declaration.stdout,
             timeout: declaration.timeout.clone(),
             captured: true,
+            opened: None,
         }
     }
 
@@ -353,6 +367,7 @@ impl Run {
             stdout: Stdout::Ignore,
             timeout: None,
             captured: true,
+            opened: None,
         }
         .output()
         .0
@@ -449,7 +464,7 @@ fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handl
     let mut handover = registry
         .state_mut::<Handoff>()
         .and_then(|slot| slot.0.take());
-    let prepared = user_context::prepare(registry, run.stdin);
+    let prepared = user_context::prepare(registry, run.stdin, run.opened.as_ref());
     let stdin = match run.stdin {
         Some(_) => prepared.stdin,
         None if handover.is_some() => Input::Terminal,
@@ -577,7 +592,7 @@ fn start(
 ) -> Result<Handle, Error> {
     let name = command.to_owned();
     let (resolved, args) = program(run, &name)?;
-    let prepared = user_context::prepare(registry, run.stdin);
+    let prepared = user_context::prepare(registry, run.stdin, run.opened.as_ref());
     let output = if run.captured {
         Output::Capture
     } else {
@@ -757,7 +772,7 @@ pub(super) fn run_calls_chained(
     let looks: VecDeque<Look> = inspects.into_iter().map(|inspect| inspect.look).collect();
     let name = command.to_owned();
     let begun = Instant::now();
-    let prepared = user_context::prepare(registry, None);
+    let prepared = user_context::prepare(registry, None, None);
     let mut steps = Vec::new();
     for (index, call) in calls.into_iter().enumerate() {
         let shape = Run {
@@ -767,6 +782,7 @@ pub(super) fn run_calls_chained(
             stdout: Stdout::Ignore,
             timeout: None,
             captured: true,
+            opened: None,
         };
         let (resolved, args) = program(&shape, &name)?;
         steps.push(Step {
