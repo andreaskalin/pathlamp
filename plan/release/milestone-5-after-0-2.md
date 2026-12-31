@@ -128,7 +128,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [Many names on one long line are looked for once](milestone-5-after-0-2/prefix-tags-on-one-line.md) — 1 pts (found 2026-12-27 by the tests of tags-that-name-one-place; older; security, small; split roles)
 * [x] [Code behind a byte order mark keeps its indent](milestone-5-after-0-2/code-behind-a-byte-order-mark.md) — 1 pts (found 2026-12-27 by the review of the markdown mends of 0.2.1; older; split roles)
 * [x] [The first line of a file is copied without its byte order mark](milestone-5-after-0-2/first-line-copied-without-its-mark.md) — 1 pts (found 2026-12-27 by the tests of code-behind-a-byte-order-mark; older)
-* [ ] [Rows behind many bars and indents cost little](milestone-5-after-0-2/rows-share-their-prefixes.md) — 3 pts (found 2026-12-27 by the review of deep-line-costs-little; older; split roles)
+* [x] [Rows behind many bars and indents cost little](milestone-5-after-0-2/rows-share-their-prefixes.md) — 3 pts (found 2026-12-27 by the review of deep-line-costs-little; older; split roles)
 * [x] [The viewer ends although the terminal takes nothing](milestone-5-after-0-2/end-past-a-stuck-terminal.md) — 2 pts (found 2026-12-27 by the second look of pictures-in-the-viewer; older; split roles)
 * [x] [The test of a definition asked for early does not race the index](milestone-5-after-0-2/asked-before-it-is-indexed.md) — 1 pts (found 2026-12-27 on a slow Intel Mac of GitHub's; a fault of the test)
 * [x] [A typed line number and a jump go to the same row for a blank line](milestone-5-after-0-2/one-row-for-a-blank-line.md) — 1 pts (found 2026-12-28 by blank-last-line-after-reload; older)
