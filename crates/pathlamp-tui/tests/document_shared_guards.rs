@@ -123,11 +123,16 @@ struct Shown {
 /// Turns the loop until no job runs and none was started in the last turn.
 fn settle_all(view: &mut EventLoop) {
     let give_up = Instant::now() + Duration::from_secs(60);
-    let mut quiet = 0;
+    let (mut quiet, mut before) = (0, Vec::new());
     while quiet < 2 {
         let jobs = ok(view, "job.list", json!({}));
         let running = |job: &Value| job["state"] == "running";
-        quiet = match jobs["jobs"].as_array().unwrap().iter().any(running) {
+        let listed = jobs["jobs"].as_array().unwrap();
+        // A job may begin and end within the turns of one look, and what it
+        // draws is taken later: a look that has a new job is not quiet.
+        let ids: Vec<Value> = listed.iter().map(|job| job["job"].clone()).collect();
+        let is_new = std::mem::replace(&mut before, ids) != before;
+        quiet = match is_new || listed.iter().any(running) {
             true => 0,
             false => quiet + 1,
         };

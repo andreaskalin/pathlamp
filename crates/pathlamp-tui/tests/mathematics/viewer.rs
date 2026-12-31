@@ -308,16 +308,21 @@ impl Viewer {
     /// one left; `seen` is called after each turn.
     #[track_caller]
     pub fn settle_with(&mut self, mut seen: impl FnMut(&mut Viewer)) {
-        let mut quiet = 0;
+        let (mut quiet, mut before) = (0, Vec::new());
         while quiet < 2 {
-            if self.is_busy() {
+            let was_busy = self.is_busy();
+            if was_busy {
                 // The end of a job is the event it waits for.
                 self.turn();
-                quiet = 0;
             } else {
                 self.run("view.info", json!({}));
-                quiet += 1;
             }
+            // A job may begin and end within one turn, and what it leaves is
+            // taken later: a turn that brings a new job is not quiet.
+            let jobs = self.view.session_mut().jobs_as_known().into_iter();
+            let ids: Vec<String> = jobs.map(|(id, ..)| id).collect();
+            let is_new = std::mem::replace(&mut before, ids) != before;
+            quiet = if was_busy || is_new { 0 } else { quiet + 1 };
             seen(self);
         }
     }
