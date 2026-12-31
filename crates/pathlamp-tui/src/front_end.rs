@@ -54,6 +54,8 @@
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
+//! * A focus report changes nothing that is shown: it is remembered for
+//!   the next click ([`crate::mouse`]).
 //! * A paste ends a half-typed key sequence, and goes into the open
 //!   prompt as `prompt.edit action=insert`, made one safe line of at
 //!   most 64 KiB ([`crate::prompt::paste`]); with no prompt open it
@@ -171,6 +173,10 @@ impl FrontEnd for Client {
             view_of(session).indexing.acted();
         }
         handled
+    }
+
+    fn focus(&mut self, session: &mut Session) {
+        crate::mouse::focus_told(self, session);
     }
 
     /// A paste ends a half-typed key sequence, and goes into the open

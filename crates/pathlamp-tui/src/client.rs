@@ -166,6 +166,10 @@ pub struct Client {
     pub(crate) last_click: Option<LastClick>,
     /// The cell a triple click that is being dragged on was pressed at.
     pub(crate) row_drag: Option<(u16, u16)>,
+    /// Whether the terminal has told of the focus since the start.
+    pub(crate) tells_focus: bool,
+    /// Whether the press that is held brought the focus back.
+    pub(crate) brings_focus: bool,
 }
 
 impl Client {
@@ -183,6 +187,8 @@ impl Client {
             started: Instant::now(),
             last_click: None,
             row_drag: None,
+            tells_focus: false,
+            brings_focus: false,
         }
     }
 
@@ -200,6 +206,8 @@ impl Client {
             started: Instant::now(),
             last_click: None,
             row_drag: None,
+            tells_focus: false,
+            brings_focus: false,
         }
     }
 

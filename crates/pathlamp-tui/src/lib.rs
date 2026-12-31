@@ -45,6 +45,7 @@
 //! * `tokens`: the colours of code, from the highlighting job's token spans.
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
+//! * `ends`: what ends a selection and what leaves it, the rules.
 //! * `entries`: stepping a list (results, a directory) by entry.
 //! * `history`: the history pane, with a cursor of its own.
 //! * `place`: the place of a history entry, told to the session and shown
@@ -77,6 +78,7 @@ mod column_motion;
 mod cursor;
 mod dir_pane;
 mod drawings;
+mod ends;
 mod entries;
 mod external;
 mod failed_jobs;
