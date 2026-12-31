@@ -53,9 +53,10 @@ pub const EXCEPTIONS: &[Exception] = &[
         "a pipe the reader typed, read as it arrives on a thread of its own",
     ),
     (
-        "crates/pathlamp-core/src/state.rs",
-        "fs::read(file(dir, kind, key))",
-        "pathlamp's own file in the reader's state directory, which no project can write",
+        "crates/pathlamp-fs/src/kept.rs",
+        "let unread = match regular::read(file, u64::MAX) {",
+        "pathlamp's own file in the reader's state directory, which no project can write; \
+         one refused for its size would never be written again",
     ),
     (
         "crates/pathlamp-fs/src/walk.rs",
@@ -66,11 +67,6 @@ pub const EXCEPTIONS: &[Exception] = &[
         "crates/pathlamp-index/src/cache.rs",
         "let bytes = fs::read(file(cache, root)).ok()?;",
         "pathlamp's own file in the reader's cache directory, which no project can write",
-    ),
-    (
-        "crates/pathlamp-search/src/history.rs",
-        "fs::read(file(dir, key))",
-        "pathlamp's own file in the reader's state directory, which no project can write",
     ),
 ];
 
