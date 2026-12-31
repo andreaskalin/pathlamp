@@ -15,10 +15,12 @@ as an unpacked archive or a cloned project, update.
   * an argument that starts with a `-` is also the name of a file in the working directory, or
   * after `run` or `ctl`, both that word and the command are names of files there.
 
-  To open such files write `pathlamp ./*`. With an older version write it always. What you may notice: an option or a
-  command that you do mean is refused in a folder that has files of the same names, or that you may not enter; start
-  pathlamp in another directory then. Not covered are names that another program lists, also of this folder, as in
-  `pathlamp $(ls)` or with `xargs`: pathlamp cannot always tell them from what you typed. Put `--` before them.
+  To open such files write `pathlamp ./*`, and `./*/*` for `*/*`. With an older version write it always.
+
+  What you may notice: an option or a command that you do mean is refused in a folder that has files of the same
+  names, or that you may not enter; start pathlamp in another directory then. Not covered are names that another
+  program lists, also of this folder, as in `pathlamp $(ls)` or with `xargs`: pathlamp cannot always tell them from
+  what you typed. Put `--` before them.
 
 ## 0.2.2 (2026-12-28)
 
