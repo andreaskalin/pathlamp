@@ -298,22 +298,6 @@ From an external review (Codex, 2026-10-06).
   a common view setting is one short command on the `:` line as well as
   a key. Today a key binding does that for one command, and release 2
   project-prompt-presets covers the project search.
-* **The viewer follows a terminal that changes its colours while it runs**
-  (found 2026-12-28 by the review of mathematics). Colours are asked for at
-  the start, and again after `fg`; until then a formula keeps the old
-  text colour, and the theme the old background. Terminals can report a change between light and dark
-  (mode 2031, `docs/research/terminal-compatibility.md`).
-* **The record view draws formulas** (found 2026-12-28 by the review of
-  room-in-a-line). One row of a table shown as a record
-  (`layout_record`) gets no drawings from the viewer, so its formulas are
-  their source there, while the table shows them drawn. The layout can place them already;
-  the viewer's record view has to ask for them and to place, select and
-  search them.
-* **A reload of a very large markdown file holds the loop** (measured 2026-12-28 for
-  many-formulas-stop-nothing). 1 MB with 170,000 formulas takes 650 to
-  1,190 ms on the loop with `view.draw` off, so it is parsing and
-  layout and not the drawings. To measure with ordinary markdown of 1 to
-  10 MB first, and then to do in a job what can be done there.
 * **A paragraph of hundreds of kilobytes is laid out whole** (measured 2026-12-28 for
   long-paragraph-few-layouts). One layout of 200 KB takes some 20 to 50 ms and of 1 MB some 200 to 400 ms,
   in one turn: when it is opened, resized, or a formula in it is opened by a search. To lay out only the rows near the

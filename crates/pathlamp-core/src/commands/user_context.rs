@@ -73,7 +73,11 @@ fn input(registry: &mut Registry, stdin: Option<Stdin>) -> Input {
     let text = registry
         .dispatch(method, json!({}))
         .ok()
-        .and_then(|value| value["text"].as_str().map(str::to_owned))
+        .and_then(|value| {
+            // Of a selection by lines what is taken is the whole lines.
+            let taken = value["taken"]["text"].as_str();
+            taken.or(value["text"].as_str()).map(str::to_owned)
+        })
         .unwrap_or_default();
     Input::Bytes(text.into_bytes())
 }

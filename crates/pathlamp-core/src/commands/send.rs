@@ -1224,7 +1224,8 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
             Layer::Session,
             Stability::Unstable,
             "Sends the selection, put in a template, to a terminal: renders the template \
-             with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, \
+             with the selection (`sel.get`, its `taken` where it has one: of a selection by \
+             lines, the whole source lines, in the record view the whole values) and the document's values (`{path}`, `{line}`, \
              `{language}`; a line feed at the end of the selection is left out where the \
              template goes on with one), and sends it through `user.send_<target>`, whose text is made safe \
              there and only there. `target` and `template` default to the last used in this \
@@ -1362,7 +1363,12 @@ fn render_selection<S: 'static>(
 /// The selection and the values of the current document; error as
 /// `sel.get`.
 fn fill_with_selection<S: 'static>(ctx: &mut Context<'_, S>) -> Result<Fill, Error> {
-    let selected = ctx.dispatch("sel.get", json!({}))?;
+    let got = ctx.dispatch("sel.get", json!({}))?;
+    // Where what is sent is not what is marked (whole lines, P130).
+    let selected = match &got["taken"] {
+        Value::Null => &got,
+        taken => taken,
+    };
     let selection = selected["text"].as_str().unwrap_or_default().to_owned();
     let line = selected["range"]["start"]["line"]
         .as_u64()

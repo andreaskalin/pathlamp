@@ -369,7 +369,7 @@ fn shift_v_j_selects_the_first_two_record_lines_values() {
 }
 
 #[test]
-fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
+fn a_line_selection_on_a_wrapped_values_second_line_marks_that_line_and_takes_the_value() {
     let (mut view, _tmp) = wrapped_record();
     column_on(&mut view);
     presses(&mut view, &["j", "j"]);
@@ -377,7 +377,7 @@ fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
     assert_eq!(painted_in(&view, NARROW), run(4, 5, 17));
     assert_eq!(selected(&mut view).as_deref(), Some("four five six"));
     yank(&mut view);
-    assert_eq!(copied(), ["four five six"]);
+    assert_eq!(copied(), ["one two three four five six"]);
 }
 
 // ---- the mouse ----------------------------------------------------------

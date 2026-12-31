@@ -140,7 +140,7 @@ record-selection, 5 points).
   record uses units, not `Line::source`, and not `DocView::row_source_in`
   (which widens to the whole `| … |` source line).
 * F4: the record view is drawn from its first line always; a tall
-  record cannot be seen whole: [record-view-scroll](../milestone-5-after-0-2/record-view-scroll.md).
+  record cannot be seen whole: [record-view-scroll](../milestone-6-left-from-0-3/record-view-scroll.md).
 * F5: `wanted()` in `selection.rs` (around line 826) pushes one
   context, `cursor` > `select` > `record`; after a drag `j` falls
   through to `document`'s `view.scroll`: hence `record` under

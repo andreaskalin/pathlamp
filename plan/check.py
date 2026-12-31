@@ -102,8 +102,8 @@ readme = read(os.path.join(PLAN, "README.md"))
 short = {"core": "core", "markdown": "markdown", "nav": "nav", "search": "search", "term": "term",
          "keys": "keys", "tui": "tui", "ext": "ext", "code": "code", "git": "git", "web": "web",
          "release": "release"}
-phase_rows = re.findall(r"^\| (\d) \| ([^|]+) \| [^|]+ \| (\d+) \| (\d+) \|$", readme, re.M)
-phase_members = dict(re.findall(r"^\| (\d) \| ([a-z0-9, ]+) \|$", readme, re.M))
+phase_rows = re.findall(r"^\| (\d+) \| ([^|]+) \| [^|]+ \| (\d+) \| (\d+) \|$", readme, re.M)
+phase_members = dict(re.findall(r"^\| (\d+) \| ([a-z0-9, ]+) \|$", readme, re.M))
 grand_stories = grand_pts = 0
 for phase, _, stories, pts in phase_rows:
     members = [m.strip() for m in phase_members.get(phase, "").split(",") if m.strip()]

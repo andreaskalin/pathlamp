@@ -22,7 +22,9 @@ unmerged (windows-file-links waits for Andreas, P115).
 the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability and picture-output are in
 `main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message, and wrote the plan of 0.6 (own keys and behaviour, P135). Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
 The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
-Agreed: over both sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
+**From 12-31 "pathlamp 0.5" works too**: three stories of code 4 (language servers: lsp-transport, lsp-lifecycle, server-table) on the branch `code4-language-servers`,
+in `/ext/andreas/devel-tmp/pathlamp-wt/lsp`. Nothing of it is merged before 0.3 is tagged; one builder, `-j 6`; it asks for its turn as the others do, and 0.3 goes first.
+Agreed: over all pathlamp sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
 is pushed from here; who edits `plan/README.md` says so.
 
@@ -43,7 +45,7 @@ history, `main` merged in, `red` and `ci --affected`, merge, "Verified" paragrap
 
 The large file is merged, opening (81f87822) and reading again (9a98e753). The 0.4 session is told before a full `ci` or a stress run.
 
-* **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 4 (installing without cargo), release 5
+* **Phases 1 to 4 (0.2) are closed.** Phase 5 (0.3) has release 5
   (after 0.2.0; **new findings go there**) and term 6 (platforms) open.
 * **In progress, worktrees in `../pathlamp-wt/`:**
   * All merges of 12-28 and 12-29 (up to 0071fee2) are reviewed and ticked.
@@ -56,8 +58,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 * **Ready to do, release 5:** click-ends-a-selection and wheel-leaves-a-selection, moving-on-ends-the-choice-of-a-link (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, typed-command-keeps-its-message, follow-moves-to-the-second-write, marks-in-the-record-view, highlights-stay-when-a-stream-grows, marks-of-a-wholly-changed-file, long-line-formatted-in-less-memory, long-list-measured,
   back-to-the-row-in-a-changed-file, lower-screen-keeps-cursor,
   heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost,
-  page-down-in-a-large-markdown, exchange-in-scrolled-markdown, switch-keeps-the-screen, prompt-over-a-record and filter-key-in-vi (last).
-* **Waits for comrak 1.5.0** (mended there): code-spans-after-an-open-one.
+  page-down-in-a-large-markdown, exchange-in-scrolled-markdown.
+* **Moved to 0.7** (P136, 12-31; not to be started): release 4 whole, record-view-scroll, prompt-over-a-record, switch-keeps-the-screen, filter-key-in-vi, code-spans-after-an-open-one (waits for comrak 1.5.0), windows-file-links, putty-recognised. What is open when 0.3 is published goes there too, not to 0.4.
 * **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
   `main` after 2026-12-25); tags-hostile-on-runners (five in a row, from run 51637303209); daily-ci-only-after-a-change (one full run, one skipped); continued-without-a-stop (a look in zellij: Andreas);
   stdin-pipe-test-macos (one on an arm64 Mac).
@@ -65,8 +67,7 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   the light theme), and `demos-written-`, `demos-copy-`, `demos-search-colours-`, `demos-formulas-*`. He may delete his private repository `pathlamp-private-check`. When it suits: codegraph on
   Windows (question 15 of code 3's notes).
 * **Questions for Andreas:** none open. c642fa30 (socket-answers-escaped, a low fault that 0.2.2 has too) went out with his push of 12-30. Answered 12-29: the weekly stress run may run in the afternoon; `main` was pushed with P129 as it stands.
-* **Waiting for Andreas ("later"):** release 5's record-view-scroll and the try in Ptyxis; all of
-  release 4 (release-builds, release-pipeline, packages, user-guide-install); term 6's windows-file-links.
+* **Waiting for Andreas ("later"):** the try in Ptyxis (vte-terminals).
 
 ## Next
 
@@ -88,8 +89,12 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   same path on the host: rebuild it here after merges.
 * **Disk:** a `ci` without debug information takes some 50 GB; `cargo xtask red` 1 to 4 since 820164ee, and needs no turn. Start one only with 120 GB
   free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
-  merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
+  merged. The limits are for the disk the worktree is on (`df -h .` there); tests also write to `/var/tmp`, on the disk of `/home`. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
   of its own, on fixed commits (tests may get the fixed binary otherwise).
+* **New worktrees go on the 4 TB disk** (12-31): `git worktree add --lock --reason "on /ext" /ext/andreas/devel-tmp/pathlamp-wt/NAME -b BRANCH`.
+  The lock keeps `git worktree prune`, which `xtask red` runs, from forgetting it when the disk is not mounted; `git worktree unlock` before `remove`.
+  `../pathlamp-wt/` is still the old place: give full paths in briefs. The old worktrees finish where they are, and `main` stays. That disk may be emptied: commit often, keep notes here.
+  Is the folder missing, ask Andreas and do not make it. One `ci` or `red` series at a time over both sessions still holds.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (12-25).
@@ -108,5 +113,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P136). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P137). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

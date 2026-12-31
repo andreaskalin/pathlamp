@@ -23,7 +23,7 @@ nothing for it, and the core's "no TCP listener, ever" rule
 the core's attack surface even if this crate is never built into a
 given release.
 
-Execution order: both milestones are phase 9, after 0.6, and
+Execution order: both milestones are phase 10, after 0.7, and
 milestone 1 is looked at again with the host below before it starts. Until they land,
 `ttyd pathlamp FILE` gives a browser view of the terminal UI at no
 engineering cost, which the research (`docs/research/web-and-navigator-ux.md`,

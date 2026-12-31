@@ -269,7 +269,8 @@ fn y_copies_the_rows_and_leaves_the_mode() {
     key(&mut view, "V");
     key(&mut view, "j");
     key(&mut view, "y");
-    assert_eq!(copied(), ["eeee ffff gggg\nhhhh iiii\n"]);
+    // The whole lines, also what of them is on the row above.
+    assert_eq!(copied(), ["dddd eeee ffff gggg\nhhhh iiii\n"]);
     assert!(report(&mut view).get("col").is_none(), "the mode is left");
 }
 

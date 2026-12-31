@@ -66,7 +66,7 @@ const TABLE: &str = "| k | v |\n|--|--|\n| a | x &lt; |\n| z | y |\n";
 // Rows selected with `V`.
 
 #[test]
-fn rows_that_end_in_a_doubled_quote_are_copied_with_both() {
+fn rows_that_end_in_a_doubled_quote_are_marked_with_both() {
     let pair = ("a,", "\"\"\"\n");
     both_ways("t.csv", QUOTES, "line", pair, "a,\"say \"\"hi\"\"\"\n");
     let mut rows = 0;
@@ -80,7 +80,9 @@ fn rows_that_end_in_a_doubled_quote_are_copied_with_both() {
         }
         rows += 1;
         let at = text.find("\"\"").unwrap();
-        let got = yanked(&mut view, "line", at, at);
+        stand_on(&mut view, at);
+        ok(&mut view, "sel.start", json!({ "mode": "line" }));
+        let got = selected(&mut view).expect("selected");
         assert!(got.ends_with("end\"\""), "{got:?}");
     }
     assert!(rows > 0, "no width had the pair at the end of a row");

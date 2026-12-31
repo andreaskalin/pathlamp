@@ -578,6 +578,15 @@ struct Got {
     range: RangeOut,
     /// The source text of the range, sanitised as `doc.text` returns it.
     text: String,
+    /// What is copied and sent, when that is not `range` and `text`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken: Option<TakenOut>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TakenOut {
+    range: RangeOut,
+    text: String,
 }
 
 fn range_out(source: &Source, range: &Range<usize>) -> RangeOut {
@@ -639,6 +648,22 @@ pub(crate) fn range_text(
     }
     let result = context.dispatch("doc.text", params)?;
     Ok(result["text"].as_str().unwrap_or_default().to_owned())
+}
+
+/// What is taken of the selection that covers `marked`: of one made by
+/// lines, the whole source lines it is on. Not in the record view, whose
+/// rows are fields.
+pub(crate) fn taken_range(view: &ViewState, marked: &Range<usize>) -> Range<usize> {
+    let area = view.area();
+    let by_lines = area.selecting() == Some(Mode::Line) && area.record_view().is_none();
+    match area.text.as_ref().filter(|_| by_lines) {
+        Some(source) => {
+            let first = source.line_index(marked.start);
+            let last = source.line_index(marked.end - 1);
+            source.line_span(first).start..source.line_span(last).end
+        }
+        None => marked.clone(),
+    }
 }
 
 /// Registers the `sel.*` commands of the keyboard selection.
@@ -787,7 +812,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &selected);
             let text = range_text(context, Shown::Area, &selected)?;
-            Ok::<_, Error>(Got { range, text })
+            let whole = taken_range(context.state_mut(), &selected);
+            let taken = if whole == selected {
+                None
+            } else {
+                let source = context.state_mut().area().text.as_ref();
+                let range = range_out(source.expect("shown checked"), &whole);
+                let text = range_text(context, Shown::Area, &whole)?;
+                Some(TakenOut { range, text })
+            };
+            Ok::<_, Error>(Got { range, text, taken })
         },
     )?;
     registry.register_with_state(

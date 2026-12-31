@@ -319,7 +319,9 @@ pub fn assert_agrees(v: &mut Viewer, text: &str, what: &str) -> Range<usize> {
 /// Copies the selection, and checks that it is what `sel.get` said.
 #[track_caller]
 pub fn assert_copies_it(v: &mut Viewer, what: &str) {
-    let got = ok(&mut v.view, "sel.get", json!({}))["text"].clone();
+    let selected = ok(&mut v.view, "sel.get", json!({}));
+    // Of a selection by lines, the whole lines.
+    let got = selected.get("taken").unwrap_or(&selected)["text"].clone();
     ok(&mut v.view, "sel.yank", json!({"target": "selection"}));
     assert_eq!(copied().last().map(String::as_str), got.as_str(), "{what}");
 }

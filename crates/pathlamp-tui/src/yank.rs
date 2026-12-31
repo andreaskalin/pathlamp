@@ -4,14 +4,17 @@
 //! `clip.copy` in one function, [`hand_over`], which takes only what
 //! [`checked`] passed: there is no other call of `clip.copy` here.
 //!
+//! * **`selection`** is what is taken of the selection
+//!   ([`crate::selection::taken_text`]): of one made by lines, the whole
+//!   source lines, in the record view the whole values.
 //! * **`selection`** and **`line`** are source ranges, and their text is
 //!   what `doc.text` returns for the range
 //!   ([`crate::selection::range_text`]): sanitised, with its tabs and
 //!   line ends. The line is the source line the cursor is on, without
 //!   its terminator, so it has no gutter, line number or frame; on a
-//!   drawing it is the lines its block is on. In the
-//!   record view the selection's text is the selected part of each
-//!   value, one per line ([`crate::selection::selection_text`]).
+//!   drawing it is the lines its block is on. In the record view the
+//!   selection's text is the selected part of each value, one per line
+//!   ([`crate::selection::selection_text`]).
 //!   In a formatted view (`view.format`) with `format.copy = shown`
 //!   the text of both is the rows as the view shows them
 //!   ([`DocView::formatted_text`]), sanitised the same way; `line` is
@@ -49,7 +52,7 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::path::Path;
 
-use crate::selection::{Shown, no_document, none, range_text, selection_text, shown};
+use crate::selection::{Shown, no_document, none, range_text, shown, taken_text};
 use crate::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -99,7 +102,7 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
             let as_shown = area.formatted_text(&range);
             let text = match as_shown {
                 Some(rows) if copies_shown(context) => rows,
-                _ => selection_text(context, &range)?,
+                _ => taken_text(context, &range)?,
             };
             Ok(Resolved { text, lines: true })
         }
@@ -284,8 +287,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Copies the text of `target` with `clip.copy` and returns its \
              result (`bytes`, `truncated`); the message line says how much \
-             was copied. `selection`: the text `sel.get` returns, after \
-             which the selection ends and the column cursor goes off \
+             was copied. `selection`: the text `sel.get` returns, or its \
+             `taken.text` where it has one (of a selection by lines, the \
+             whole source lines, in the record view the whole values), after which the selection ends and the column cursor goes off \
              (`view.column`): it leaves the session's cursor and the view at \
              the start of the selection, or where they are when that is the \
              end it was extended to; error 1002 (sel.none) without one. \
