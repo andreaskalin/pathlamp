@@ -1940,12 +1940,12 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Scrolls the view by `count` (default 1, negative for up) lines, half pages or pages, and stops at the ends of the document. In a list (a results document or a directory) a step of `unit=line` is an entry, however many rows it wraps to: the cursor goes to the next or previous entry and the view shows it whole; an entry taller than the view is scrolled through a row at a time, to its end (going up, to its start), before the step to the next. Elsewhere it is a row. With `keep_selection` (default false) and something selected the text only scrolls: the selection stays as it is, and so does the cursor, which may leave the screen; the next motion of the cursor, or change of the selection, shows it again. Without a selection it makes no difference. In the record view nothing scrolls then. Returns the new top layout line (from 0) and its source line. Error 1006 (view.no_client) when no client is attached.
+Scrolls the view by `count` (default 1, negative for up) lines, half pages or pages, and stops at the ends of the document. In a list (a results document or a directory) a step of `unit=line` is an entry, however many rows it wraps to: the cursor goes to the next or previous entry and the view shows it whole; an entry taller than the view is scrolled through a row at a time, to its end (going up, to its start), before the step to the next. Elsewhere it is a row. With `keep_selection` (default false) and something selected the text only scrolls: the selection stays as it is, on the screen or not. The place of the column cursor (`view.column`), or with that off of the selection's free end, is remembered: the next motion, `unit` without `keep_selection` too, or change of the selection shows it first and goes on from there. Meanwhile `view.cursor`, `view.info`, the status line and the session tell of the column cursor at that place, and with it off of the line that is current on the screen. Without a selection it makes no difference. In the record view nothing scrolls then. Returns the new top layout line (from 0) and its source line. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `count` | no | integer | - | How many, negative for up. Default 1. |
-| `keep_selection` | no | boolean | `false` | With something selected the text only scrolls: the selection stays as it is, and so does the cursor, which may leave the screen. Default false. |
+| `keep_selection` | no | boolean | `false` | With something selected the text only scrolls: the selection stays as it is, and the next motion goes on from its end. Default false. |
 | `unit` | yes | one of `line`, `half_page`, `page` | - | How far one count moves. |
 
 Result: object {line, top}

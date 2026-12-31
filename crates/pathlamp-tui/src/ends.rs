@@ -13,8 +13,9 @@
 //! * **Letting go on the cell a drag began on**, after the pointer was
 //!   moved, ends what the drag selected, there too: the reader took the
 //!   drag back, and the selection from before it is gone already.
-//! * **The wheel over the document leaves the selection**, and the cursor
-//!   of the cursor mode with it: it only scrolls the text.
+//! * **The wheel over the document leaves the selection**, and the place of
+//!   the cursor mode's cursor with it: it only scrolls the text
+//!   ([`crate::remembered`]).
 //!
 //! A drag and the second and third click of a multi-click make a new
 //! selection and are not asked about. Nor is what is no rule of behaviour:

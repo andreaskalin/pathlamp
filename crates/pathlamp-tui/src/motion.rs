@@ -81,8 +81,7 @@ struct ScrollParams {
     /// How many, negative for up. Default 1.
     count: Option<i64>,
     /// With something selected the text only scrolls: the selection stays
-    /// as it is, and so does the cursor, which may leave the screen. Default
-    /// false.
+    /// as it is, and the next motion goes on from its end. Default false.
     #[serde(default)]
     keep_selection: bool,
 }
@@ -245,9 +244,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              row at a time, to its end (going up, to its start), before \
              the step to the next. Elsewhere it is a row. \
              With `keep_selection` (default false) and something selected \
-             the text only scrolls: the selection stays as it is, and so does \
-             the cursor, which may leave the screen; the next motion of the \
-             cursor, or change of the selection, shows it again. Without a \
+             the text only scrolls: the selection stays as it is, on the \
+             screen or not. The place of the column cursor (`view.column`), \
+             or with that off of the selection's free end, is remembered: \
+             the next motion, `unit` without `keep_selection` too, or change \
+             of the selection shows it first and goes on from there. \
+             Meanwhile `view.cursor`, `view.info`, the status line and the \
+             session tell of the column cursor at that place, and with it \
+             off of the line that is current on the screen. Without a \
              selection it makes no difference. In the record view nothing \
              scrolls then. \
              Returns the new top layout line (from 0) and its source line. \

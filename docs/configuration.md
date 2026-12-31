@@ -441,10 +441,11 @@ do, through the same commands:
   what you marked stays marked, on the screen or not, and `y` and `S`
   take it. The next key that moves the cursor, or changes the
   selection, brings the view back and goes on from there: in the
-  cursor mode (`v`, `V`) from the cursor, which stayed on its line;
-  after a drag, a double or a triple click from the end of the
-  selection. In the cursor mode the keys that only scroll go on from
-  what you see instead. In the record view the wheel then does
+  cursor mode (`v`, `V`) from the cursor, whose line the status line
+  shows all the while; after a drag, a double or a triple click from
+  the end of the selection. The keys that scroll (`ctrl-d`, `space`)
+  move the cursor too, so they do the same. A click or a new drag
+  leaves the text where it is. In the record view the wheel then does
   nothing, since the record shown is the cursor's.
 * **A drag with the left button** selects text in the document, by
   character, from where the button went down to the pointer, the
