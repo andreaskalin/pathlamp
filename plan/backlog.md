@@ -11,6 +11,11 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **A blank line has two line numbers in a markdown file that draws nothing.** In `doc.md` with `\n\n[l]: x.md\n\n` (a link
+  definition and blank lines alone), from line 3: a typed line number of a blank line leaves the session on line 3, and a
+  jump there on line 1. Only a script sees it. Found by a random test on GitHub,
+  `a_blank_line_has_one_row_however_it_is_gone_to` in `crates/pathlamp-tui/tests/blank_line_typed.rs`; the test leaves
+  such files out until then (`draws`).
 * **A file written again with the same text moves the reader to line 1.** With `user.follow` on, `touch` a file that is
   open, or write the same bytes again: the reader is moved to line 1 though no line differs. `docs/command-signatures.md`
   does not say what a reload without a changed line gives, and a test pins line 1. Recommended: the reader stays.
