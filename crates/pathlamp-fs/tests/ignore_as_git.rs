@@ -490,6 +490,10 @@ fn a_class_is_read_as_git_reads_it() {
     assert_leaves_out(b"[[:digit:]]", b"d", false);
     assert_leaves_out(b"[[:nope:]]", b"n", false);
     assert_leaves_out(b"[![:alpha:]_]x", b"1x", true);
+    assert_leaves_out(b"[[:punct:]]", b"-", true);
+    assert_leaves_out(b"[[:space:]]x", b"\tx", true);
+    assert_leaves_out(b"[[:space:]]x", b"\x0bx", false);
+    assert_leaves_out(b"[[:d]", b"[", true);
 }
 
 #[test]
@@ -502,6 +506,8 @@ fn stars_and_slashes_are_read_as_git_reads_them() {
     assert_leaves_out(b"x**/b", b"xa/b", true);
     assert_leaves_out(b"x**/b", b"xb", false);
     assert_leaves_out(b"x**/b", b"xa/c/b", false);
+    assert_leaves_out(b"x/**\\/b", b"x/a/c/b", true);
+    assert_leaves_out(b"x/**\\/b", b"x/b", false);
 }
 
 #[test]
@@ -510,9 +516,21 @@ fn the_end_of_a_line_is_read_as_git_reads_it() {
     assert_leaves_out(b"a\t", b"a\t", true);
     assert_leaves_out(b"a  ", b"a", true);
     assert_leaves_out(b"a\\  ", b"a ", true);
+    assert_leaves_out(b"a\\\\ ", b"a\\", true);
     assert_leaves_out(b"a \r", b"a", true);
     assert_leaves_out(b"a\\", b"a", false);
     assert_leaves_out(b"a\0b", b"a", true);
+}
+
+#[test]
+fn the_last_rule_for_a_directory_decides() {
+    assert_leaves_out(b"!x\nx/", b"x/a", true);
+    assert_leaves_out(b"x/\n!x", b"x/a", false);
+    assert_leaves_out(b"x\n!x/", b"x/a", false);
+    assert_leaves_out(b"x\n!x/", b"x", true);
+    // What is in a directory that is left out is not taken back.
+    assert_leaves_out(b"x/\n!x/a", b"x/a", true);
+    assert_leaves_out(b"x/*\n!x/a", b"x/a", false);
 }
 
 /// The crate took a line of these alone for a rule for every name.

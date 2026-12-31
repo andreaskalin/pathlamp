@@ -419,9 +419,8 @@ impl Patterns {
                     if last == b'\\' {
                         last = next(pattern, at)?;
                     }
-                    if first <= last {
-                        self.ranges.push((first, last));
-                    }
+                    // One that goes down has no character.
+                    self.ranges.push((first, last));
                     None
                 }
                 (b'[', _) if rest.first() == Some(&b':') => {
@@ -429,11 +428,10 @@ impl Patterns {
                     if end >= 2 && rest[end - 1] == b':' {
                         self.ranges.extend(named(&rest[1..end - 1])?);
                         *at += end + 1;
-                        None
                     } else {
                         self.ranges.push((b'[', b'['));
-                        Some(b'[')
                     }
+                    None
                 }
                 _ => {
                     self.ranges.push((byte, byte));
