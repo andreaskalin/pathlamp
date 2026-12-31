@@ -2793,6 +2793,8 @@ your profile):
 "g x" = "user.send target=tmux template=fix"
 ```
 
+A key of your own on `S` in `[keys.document]` wins over the shipped one.
+
 `user.send` never opens the list: with no pane paired it is an error. A
 declaration `[commands.send]` replaces it ([User
 commands](#user-commands)), and `S` then runs the declared command and

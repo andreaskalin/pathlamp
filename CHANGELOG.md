@@ -81,7 +81,8 @@ What a user notices in each version of pathlamp, newest first.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
   `:prompt.open kind=panes` opens the list of panes to pick another one.
 * **`pathlamp <(command)` shows what the command prints**, also for several commands at once. The text of a pipe is shown
-  as it arrives, and the keys work meanwhile. The viewer said that there was no such file.
+  as it arrives, and the keys work meanwhile. The viewer said that there was no such file. `doc.reload` of a pipe is no
+  error any more: it shows what has arrived since, as for standard input.
 * **A list of definitions, references, callers or callees fills itself in** when the project has been indexed, also when
   you have moved in it. 0.2.2 did so for definitions and references only, and not when you had pressed a key.
 * **The lines that have changed since the last commit are marked in CSV and TSV files too**, once you have asked git.
