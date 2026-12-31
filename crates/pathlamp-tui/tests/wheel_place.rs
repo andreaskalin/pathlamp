@@ -467,8 +467,8 @@ fn a_line_broken_at_the_cursor_ends_the_selection_where_it_does_without_the_whee
 }
 
 /// A terminal that tells nothing of the focus leaves the first click of a
-/// double or triple one without an effect. The text stays all the same, and the
-/// keys go on from the word.
+/// double or triple one without an effect. The text stays all the same, and in
+/// the cursor mode the keys go on from the word.
 #[test]
 fn a_double_or_triple_click_after_the_wheel_moves_no_text_where_no_focus_is_told() {
     let mut moved = Vec::new();
@@ -492,6 +492,10 @@ fn a_double_or_triple_click_after_the_wheel_moves_no_text_where_no_focus_is_told
                 continue;
             }
             assert_eq!(selected(&mut view).unwrap(), marked, "{pointed}");
+            if pointed {
+                // Outside the mode such a click moves no cursor.
+                continue;
+            }
             key(&mut view, "j");
             let line = ok(&mut view, "view.cursor", json!({}))["line"].clone();
             assert_eq!(line, 46, "{pointed} {count}");
