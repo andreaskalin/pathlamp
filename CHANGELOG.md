@@ -118,6 +118,8 @@ What a user notices in each version of pathlamp, newest first.
 * **An empty line at either end of a selection is marked** in files shown as text or source, in code blocks and in
   lists of results. A drag from or to an empty line or an empty entry marked the rows with text only, though `y` copied
   the empty line too.
+* **What you mark in the help with the mouse can be copied.** `y` did nothing there, or scrolled a line up in the less
+  profile, and `esc` left the selection. Now they copy it and end it, as in a document.
 * **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
   parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
   the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and

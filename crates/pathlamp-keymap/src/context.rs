@@ -240,14 +240,15 @@ impl ContextStack {
     /// The contexts a key typed now is looked up in, nearest first: the
     /// active one, then where a miss falls through. Each falls through
     /// to its [`Context::fallback`], except `select` right above
-    /// `record`: it falls through to `record` (a selection stands in the
-    /// record view without the column cursor, and the line steps still
-    /// move a table row), which falls through to `document`.
+    /// `record` or `help`: it falls through to that one first, so that
+    /// its keys still work while something is selected (in the record
+    /// view the line steps move a table row, and `q` leaves the help
+    /// rather than closes the viewer), and from there to `document`.
     pub fn chain(&self) -> Vec<Context> {
         let mut chain = vec![self.active()];
         let under = self.stack.len().checked_sub(2).map(|i| self.stack[i]);
-        if self.active() == Context::Select && under == Some(Context::Record) {
-            chain.push(Context::Record);
+        if self.active() == Context::Select {
+            chain.extend(under.filter(|under| matches!(under, Context::Record | Context::Help)));
         }
         while let Some(next) = chain.last().and_then(|c| c.fallback()) {
             chain.push(next);

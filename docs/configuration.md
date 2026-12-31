@@ -152,6 +152,9 @@ wins over `document` while there is something to follow:
 "o" = "view.follow"
 ```
 
+With a selection in the record view or in the help, `select` is asked
+first, then `record` or `help`, then `document`.
+
 A context that falls through to `document` (`toc`, `dir`, `results`,
 `select`, `help`, `cursor`, `record` and `link`) is asked first, and the innermost context
 wins: at every key, the keys typed so far are looked up in the context,
@@ -221,7 +224,9 @@ From the directory pane, help first returns focus to the document, as
 While it is shown the keys resolve in the `help` context, which falls
 through to `document`: there the help key and `q` go back to where you
 were, so `q` quits only from outside the help. Bindings under
-`[keys.help]` apply in the help alone.
+`[keys.help]` apply in the help alone. A selection made with the mouse
+in the help has the `select` context before these, as in a document: the
+copy key copies it and `esc` ends it.
 
 A project search has keys of its own: `g /` in the vi and emacs
 profiles, `esc /` in the less profile, opens the project prompt (`*`),
