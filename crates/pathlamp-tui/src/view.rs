@@ -1817,6 +1817,10 @@ impl ViewState {
         &self.dir
     }
 
+    pub(crate) fn dir_mut(&mut self) -> &mut DocView {
+        &mut self.dir
+    }
+
     /// Whether the document area shows the help document: its keys
     /// resolve in the `help` context while it has focus (P43), which
     /// `Panes::context` decides.

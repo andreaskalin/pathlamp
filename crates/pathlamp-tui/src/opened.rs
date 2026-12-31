@@ -448,8 +448,9 @@ impl ViewState {
     }
 }
 
-/// Draws the blocks again that are open, once `search.clear` has run: the
-/// cursor stays on its text, or in its block, and on its row of the screen.
+/// Ends the choice of a link once `search.clear` has run, and draws the
+/// blocks again that are open: the cursor stays on its text, or in its
+/// block, and on its row of the screen.
 /// The session is where it was, also when the cursor mode has no character of
 /// a drawing to be on.
 pub(crate) fn clear(session: &mut Session) {
@@ -458,6 +459,8 @@ pub(crate) fn clear(session: &mut Session) {
     if !view.area().opened.is_cleared(clears) {
         return;
     }
+    // `esc` is `search.clear` in the vi and emacs profiles.
+    view.end_choice();
     let area = view.area_mut();
     if !area.waiting.leaves_open_out() {
         // Nothing is drawn again: the view is not touched.
@@ -467,7 +470,6 @@ pub(crate) fn clear(session: &mut Session) {
     let position = view.active().position();
     let told = view.reported == position;
     let drawn = view.area().row_when_drawn();
-    let focus = view.area().focus.clone();
     let [mut area, _] = view.places_to_keep();
     if let Some(place) = area.as_mut().filter(|_| drawn.is_some()) {
         place.held.drawn = drawn;
@@ -475,7 +477,6 @@ pub(crate) fn clear(session: &mut Session) {
     view.area_mut().opened.clear_seen(clears);
     view.lay_out_opened();
     view.show_again([area, None]);
-    view.area_mut().focus = focus;
     if told && !view.dir_shown() {
         let position = view.active().position();
         view.reported = position.map(|position| position.rows_untold());

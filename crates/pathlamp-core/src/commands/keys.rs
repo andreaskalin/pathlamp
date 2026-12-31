@@ -272,10 +272,13 @@ struct Fed {
 /// each key, since a command dispatched by an earlier key may have
 /// changed them.
 fn resolve(state: &mut KeysState, key: Key) -> Fed {
-    let bindings = match &state.in_flight {
-        Some(in_flight) => in_flight.clone(),
-        None => state.layers.bindings_in(&state.contexts.chain()),
-    };
+    // A lone `esc` is let go of first: what it ran may have changed the
+    // bindings, and the key is read in those it left.
+    if state.resolver.esc_lets_go(&bindings_for(state), key) {
+        state.resolver.reset();
+        state.in_flight = None;
+    }
+    let bindings = bindings_for(state);
     let mut fed = Fed {
         resolutions: Vec::new(),
         pending_timeout: None,
@@ -291,6 +294,15 @@ fn resolve(state: &mut KeysState, key: Key) -> Fed {
         state.in_flight = None;
     }
     fed
+}
+
+/// The bindings the next key is read in: those a pending sequence started
+/// with, else those of the active context.
+fn bindings_for(state: &KeysState) -> Bindings {
+    match &state.in_flight {
+        Some(in_flight) => in_flight.clone(),
+        None => state.layers.bindings_in(&state.contexts.chain()),
+    }
 }
 
 /// Sets a typed count as the `count` parameter (see `takes_count`: a

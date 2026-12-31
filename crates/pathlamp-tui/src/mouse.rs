@@ -1194,7 +1194,9 @@ fn copy_selection(run: &mut Gesture<'_>) {
 fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     let view = run.view();
     let listing = view.dir_shown();
-    let line = json!({ "unit": "line", "count": if down { 1 } else { -1 } });
+    // The wheel leaves what is chosen: the selection, and the choice of a
+    // link.
+    let line = |count: i64| json!({ "unit": "line", "count": count, "keep_selection": true });
     let direction = if down { "next" } else { "prev" };
     match hit(view, col, row) {
         Hit::Document(_) if !listing => {
@@ -1205,8 +1207,7 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
             if view.area().record_view().is_some() && !keep {
                 run.run("view.record_step", json!({ "count": count }));
             } else {
-                let params = json!({ "unit": "line", "count": count, "keep_selection": keep });
-                run.run("view.scroll", params);
+                run.run("view.scroll", line(count));
             }
         }
         Hit::Pane {
@@ -1217,7 +1218,7 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
             // The focused directory pane shows the current directory:
             // its cursor is the session's.
             dir_pane::NAME => {
-                run.run("view.scroll", line);
+                run.run("view.scroll", line(if down { 1 } else { -1 }));
             }
             "toc" => {
                 let heading = json!({ "target": "heading", "direction": direction });

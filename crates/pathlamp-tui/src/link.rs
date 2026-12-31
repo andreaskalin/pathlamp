@@ -32,7 +32,7 @@
 use std::path::Path;
 
 use pathlamp_core::command::{
-    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use serde_json::{Value, json};
 
@@ -187,12 +187,13 @@ enum ToFollow<'a> {
     Entry,
 }
 
-/// What `view.follow` acts on in `view`; `None` when there is nothing. In
-/// a list a focused link of which nothing is drawn counts as none: the
-/// entry at the cursor is there in its place. Asked in every turn.
+/// What `view.follow` acts on in `view`; `None` when there is nothing. A
+/// focused link of which nothing is drawn counts as none: the reader does
+/// not see what would be followed, and in a list the entry at the cursor is
+/// there in its place. Asked in every turn.
 fn to_follow(view: &ViewState) -> Option<ToFollow<'_>> {
     let shown = view.active();
-    let counts = |focus: &&str| !in_list(view) || is_drawn(view, focus);
+    let counts = |focus: &&str| is_drawn(view, focus);
     if let Some(focus) = shown.focus.as_deref().filter(counts) {
         return Some(ToFollow::Link(focus));
     }
@@ -236,10 +237,7 @@ fn is_drawn(view: &ViewState, id: &str) -> bool {
 /// focused link of which a cell is drawn, or the entry on the cursor's
 /// line of a list. Asked in every turn.
 pub(crate) fn follows_on_screen(view: &ViewState) -> bool {
-    match to_follow(view) {
-        Some(ToFollow::Link(focus)) if !in_list(view) => is_drawn(view, focus),
-        to_follow => to_follow.is_some(),
-    }
+    to_follow(view).is_some()
 }
 
 /// Reports where the view is (`nav.update`), for the way back.
@@ -305,6 +303,20 @@ fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value
 
 /// Registers `view.follow`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.clear_link",
+            Layer::View,
+            Stability::Unstable,
+            "Ends the choice of a link made with `view.goto target=link`. \
+             With none chosen it does nothing and is no error. A motion ends \
+             the choice too, and so does `search.clear`.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            view.end_choice();
+            Ok::<_, Error>(Empty {})
+        },
+    )?;
     registry.register_with_context(
         CommandSpec::new(
             "view.follow",
@@ -318,11 +330,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `nav.external_open` says, and the message line tells which. \
              An image file is not opened: the message line says its name \
              and its size in pixels. \
-             With no link focused in a directory \
+             A focused link of which nothing is on the screen counts as \
+             none; the focus stays. With no link focused in a directory \
              document it calls `dir.enter` on the entry under the cursor \
              instead; in a results document it follows the first link on \
-             the cursor line. In both a focused link of which nothing is \
-             on the screen counts as none. Error 1002 (view.no_link) when no link is \
+             the cursor line. Error 1002 (view.no_link) when no link is \
              focused in any other document or the cursor line of a \
              results document has none, error 1006 (view.no_client) when \
              no client is attached.",

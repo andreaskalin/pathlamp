@@ -129,12 +129,18 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
+A link selected with `view.goto target=link` stays selected until a
+motion or a jump, also one that moves nothing; `view.clear_link` and
+`search.clear` end it too. A scroll with `keep_selection`, which is what
+the wheel does, leaves it.
+
 `link` is in effect in the document while `view.follow` has something to
-follow: a selected link of which something is on the screen (one beside
-the screen, in a table or a line scrolled sideways, is not), or, with none
-selected, the entry on the cursor's line of a list of results or of a
-directory. In such a list, in every profile, a selected entry that is out
-of sight counts as none: `view.follow` opens the one on the cursor's line.
+follow: a selected link of which something is on the screen (one above,
+below or beside it is not), or, with none selected, the entry on the
+cursor's line of a list of results or of a directory. In every profile a
+selected link that is out of sight counts as none: `view.follow` then
+opens the entry on the cursor's line of a list, and elsewhere has nothing
+to follow.
 In a pane, the help, the cursor mode, the record view and with a
 selection it is not. The less profile binds `enter` there, so that it
 follows a link or opens an entry, and is a line down everywhere else.
@@ -159,7 +165,10 @@ help, `g ?` goes back, and `g g` is still the top, since the help binds
 listed for the inner context by `keys.effective`, and `keys.lint`
 reports it as information. In one context a key that is both bound and
 the start of a longer sequence still runs after the key timeout, 50 ms,
-if nothing follows.
+if nothing follows. `esc` is the exception where a built-in binding begins
+a sequence with it, as in the less profile's document: there it runs at
+once when pressed and still begins the sequences, yours among them, and a
+key after it that goes on with none of them does what it does by itself.
 
 `pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same

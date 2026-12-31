@@ -28,6 +28,7 @@ use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry,
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ends::Moved;
 use crate::view::ViewState;
 
 #[derive(Deserialize, JsonSchema)]
@@ -88,6 +89,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let rows = view.active_rows()?;
             if p.index.is_some() || p.line.is_some() || p.col.is_some() {
                 view.go_back_to_move();
+                view.moved_on(Moved::ByCommand);
             }
             let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
             if let Some(index) = p.index {
