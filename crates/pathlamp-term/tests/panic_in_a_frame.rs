@@ -119,6 +119,7 @@ fn a_panic_in_a_frame_undoes_every_mode_before_the_message_is_written() {
         ("\x1b[?1000h", "\x1b[?1000l"),
         ("\x1b[?1002h", "\x1b[?1002l"),
         ("\x1b[?1006h", "\x1b[?1006l"),
+        ("\x1b[?1004h", "\x1b[?1004l"),
         // The title of the shell.
         ("\x1b[22;2t", "\x1b[23;2t"),
         // A frame that is never closed is not shown, nor what follows it.
