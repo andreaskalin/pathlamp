@@ -192,21 +192,21 @@ fn cursor_is_shown(view: &mut EventLoop) -> bool {
 }
 
 #[test]
-fn keys_that_scroll_go_on_from_the_screen_and_leave_the_cursor_behind() {
+fn keys_that_scroll_go_on_from_the_place_of_the_cursor() {
     for (name, select) in &WAYS[..2] {
         for chord in ["ctrl-d", "ctrl-u", "ctrl-f", "ctrl-b", "pgdn"] {
             let (mut view, _dir) = viewer();
+            let (mut twin, _twin_dir) = viewer();
             select(&mut view);
-            let (marked, at) = (sel_get(&mut view), cursor(&mut view));
+            select(&mut twin);
             ticks(&mut view, true, 60);
-            let before = top(&mut view);
 
             key(&mut view, chord);
+            key(&mut twin, chord);
 
-            assert_ne!(top(&mut view), before, "{name} {chord}");
-            assert!(top(&mut view).abs_diff(before) <= 10, "{name} {chord}");
-            assert_eq!(sel_get(&mut view), marked, "{name} {chord}");
-            assert_eq!(cursor(&mut view), at, "{name} {chord}");
+            assert_eq!(top(&mut view), top(&mut twin), "{name} {chord}");
+            assert_eq!(sel_get(&mut view), sel_get(&mut twin), "{name} {chord}");
+            assert_eq!(cursor(&mut view), cursor(&mut twin), "{name} {chord}");
         }
     }
 }
@@ -387,7 +387,7 @@ fn a_resize_while_the_cursor_is_off_the_screen_keeps_the_places() {
             let (marked, at) = (sel_get(&mut view), cursor(&mut view));
             let first = document_rows(&mut view)[0].clone();
 
-            for (width, height) in [(30, 8), (50, 20), (WIDTH, HEIGHT)] {
+            for (width, height) in [(30, HEIGHT), (50, 20), (WIDTH, HEIGHT)] {
                 resize(&mut view, width, height);
 
                 let case = format!("{name}, below: {below}, {width}x{height}");
@@ -425,10 +425,9 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(64) })]
 
     /// Whatever scrolls and resizes: what is selected stays, until a key
-    /// moves the cursor. In the cursor mode a key that scrolls does that
-    /// where the cursor is on the screen; after a drag it always does, and
-    /// moves the end no further than the screen is high, however far the
-    /// wheel went. A reload ends a selection, wheel or not.
+    /// moves the cursor. A key that scrolls does, and moves the end no further
+    /// than the screen is high, however far the wheel went. A reload ends a
+    /// selection, wheel or not.
     #[test]
     fn a_selection_stays_until_a_key_moves_the_cursor(
         way in 0..WAYS.len(),
@@ -438,26 +437,26 @@ proptest! {
         let (mut view, _dir) = viewer();
         select(&mut view);
         let mut marked = selected(&mut view);
+        // Without a turn of the wheel since the last key the cursor is on the
+        // screen, and a lower screen takes it, and the selection, along.
+        let mut left = false;
         for step in &steps {
             let moves = match *step {
                 Step::Wheel(down, count) => {
                     ticks(&mut view, down, count);
+                    left = true;
                     false
                 }
-                Step::Scroll(chord) if name == "drag" => {
+                Step::Scroll(chord) => {
                     let before = end_line(&mut view);
                     key(&mut view, chord);
+                    left = false;
                     if let (Some(before), Some(after)) = (before, end_line(&mut view)) {
                         // The lower of the two ends: it is the one a key
                         // moves, or that one passed the other.
                         prop_assert!(before.abs_diff(after) <= 24, "{before} {after} {chord}");
                     }
                     true
-                }
-                Step::Scroll(chord) => {
-                    let moves = cursor_is_on_screen(&mut view);
-                    key(&mut view, chord);
-                    moves
                 }
                 Step::Reload => {
                     ok(&mut view, "doc.reload", json!({}));
@@ -466,7 +465,7 @@ proptest! {
                 }
                 Step::Resize(width, height) => {
                     resize(&mut view, width, height);
-                    false
+                    !left
                 }
             };
             if moves {
