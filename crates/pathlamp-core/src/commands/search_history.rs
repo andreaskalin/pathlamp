@@ -118,6 +118,8 @@ pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query
         at,
     };
     let dir = state_dir(context);
+    // From the reading to the writing no other session writes.
+    let _lock = dir.as_deref().and_then(history::lock);
     let held = list(context, root);
     history::push(&mut held.entries, entry.clone(), size);
     let Some(dir) = dir else {

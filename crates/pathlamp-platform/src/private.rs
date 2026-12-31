@@ -3,11 +3,12 @@
 //! 0600; on Windows they inherit the user profile's access list, which
 //! is private already.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Creates `dir` and any missing parents, each one made private (0700 on
 /// Unix). A directory that exists already and is `dir` itself or lies
@@ -60,13 +61,40 @@ pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     create_new_private(path, bytes)
 }
 
-/// A lock that is held until this is dropped.
+/// A lock of [`lock`], held until this is dropped, and no longer than
+/// the process lives.
 #[derive(Debug)]
 pub struct Lock(fs::File);
 
-/// Takes the lock of the file at `path`.
-pub fn lock(_path: &Path, _patience: Duration) -> Option<Lock> {
-    None
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// Takes the operating system's lock on the file at `path`, which is
+/// made when it is missing, private (0600 on Unix), and never removed.
+/// Waits `patience` at most for one who holds it. `None` when it is held
+/// still, when `path` is a symlink or no regular file, and where locks
+/// are refused (some network homes): the caller goes on without.
+pub fn lock(path: &Path, patience: Duration) -> Option<Lock> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    imp::lock_file(&mut options);
+    let file = options.open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let since = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Some(Lock(file)),
+            Err(TryLockError::WouldBlock) if since.elapsed() < patience => {
+                thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 /// Whether `path` is private to the user: on Unix, no permission bit is set
@@ -99,6 +127,13 @@ mod imp {
 
     pub fn private_file(options: &mut OpenOptions) {
         options.mode(0o600);
+    }
+
+    /// Private, and an open that follows no symlink and waits for no
+    /// other end of a pipe.
+    pub fn lock_file(options: &mut OpenOptions) {
+        private_file(options);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
     }
 
     pub fn is_private(path: &Path) -> io::Result<bool> {
@@ -148,6 +183,8 @@ mod imp {
     use std::path::Path;
 
     pub fn private_file(_options: &mut OpenOptions) {}
+
+    pub fn lock_file(_options: &mut OpenOptions) {}
 
     pub fn is_private(_path: &Path) -> io::Result<bool> {
         Ok(true)

@@ -108,9 +108,20 @@ fn entries(list: &Visited) -> Vec<Entry> {
 /// Puts the `paths` visited, oldest first, onto the list of each one's
 /// project, and writes each list changed.
 fn apply(paths: Vec<String>, lists: &mut Lists, dir: Option<&Path>) {
+    if paths.is_empty() {
+        return;
+    }
     let at = now();
-    for path in paths {
-        let key = pathlamp_fs::project_key(&canonical_root(Path::new(&path)));
+    let visits: Vec<(String, String)> = paths
+        .into_iter()
+        .map(|path| {
+            let key = pathlamp_fs::project_key(&canonical_root(Path::new(&path)));
+            (key, path)
+        })
+        .collect();
+    // From the reading to the writing no other session writes.
+    let _lock = dir.and_then(|dir| pathlamp_fs::lock_kept(dir, KIND));
+    for (key, path) in visits {
         let held = list(lists, dir, &key);
         held.visited.push(&path, at);
         let Some(dir) = dir else {

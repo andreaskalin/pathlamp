@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use pathlamp_fs::{Kept, NotWritten};
+use pathlamp_fs::{Kept, Lock, NotWritten};
 use pathlamp_model::Location;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Blocked;
@@ -90,6 +90,12 @@ fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
     context
         .other_state::<StateDir>()
         .and_then(|state| state.0.clone())
+}
+
+/// The lock to hold from [`current`] to [`save`], so that no other
+/// session writes between.
+fn lock(context: &mut Context<'_, Open>) -> Option<Lock> {
+    state_dir(context).and_then(|dir| pathlamp_fs::lock_kept(&dir, KIND))
 }
 
 /// The bookmarks of the current project, as the state directory has them
@@ -208,6 +214,7 @@ fn set(context: &mut Context<'_, Open>, p: SetParams) -> Result<Empty, Error> {
         return Err(invalid_name(&p.name));
     }
     let path = target(context.state_mut(), p.path.as_deref())?;
+    let _lock = lock(context);
     let (_, key) = current(context)?;
     save(context, key, p.name, Some(path))?;
     Ok(Empty {})
@@ -227,6 +234,7 @@ fn listing(context: &mut Context<'_, Open>, _: NoParams) -> Result<List, Error> 
 }
 
 fn delete(context: &mut Context<'_, Open>, p: NameParams) -> Result<Empty, Error> {
+    let _lock = lock(context);
     let (named, key) = current(context)?;
     if !named.contains_key(&p.name) {
         return Err(not_set(&p.name));
