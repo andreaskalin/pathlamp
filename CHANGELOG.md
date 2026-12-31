@@ -45,7 +45,10 @@ What a user notices in each version of pathlamp, newest first.
   text stays until the new one is ready.
 * **Scripts and large files:** `doc.open`, `nav.goto` and `doc.reload` over the socket still answer when the file has
   been read. Only in an array of requests do they answer at once, with `complete: false` and a `job` to wait for.
-  Send one request on each line instead (`docs/scripting-guide.md`).
+  Send one request on each line instead (`docs/scripting-guide.md`). A hook on `doc.opened` starts when the file has been
+  read, and the lines that a hook or a command of your own prints wait for it. Only a program that you start while the
+  status line says `reading…`, and that asks back with `pathlamp ctl`, is answered about the plain text
+  (`docs/configuration.md`, "A large file and your programs").
 * **Scripts that read the links of a list of results** (`doc.links`) get `%` as `%25` and `#` as `%23` in every target,
   and mostly `:LINE:COL` at its end. Give a target to `fs.resolve` and do not cut it yourself.
 * **The choice you make with `=` is kept for the file** while pathlamp runs, for JSON and XML too: after the help, after
@@ -78,7 +81,8 @@ What a user notices in each version of pathlamp, newest first.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
   `:prompt.open kind=panes` opens the list of panes to pick another one.
 * **`pathlamp <(command)` shows what the command prints**, also for several commands at once. The text of a pipe is shown
-  as it arrives, and the keys work meanwhile. The viewer said that there was no such file.
+  as it arrives, and the keys work meanwhile. The viewer said that there was no such file. `doc.reload` of a pipe is no
+  error any more: it shows what has arrived since, as for standard input.
 * **A list of definitions, references, callers or callees fills itself in** when the project has been indexed, also when
   you have moved in it. 0.2.2 did so for definitions and references only, and not when you had pressed a key.
 * **The lines that have changed since the last commit are marked in CSV and TSV files too**, once you have asked git.

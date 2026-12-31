@@ -42,6 +42,7 @@ use std::time::Instant;
 
 use pathlamp_command::{Error, Registry};
 use pathlamp_data::Kind;
+use pathlamp_ext::hooks::Causes;
 use pathlamp_markdown::Heading;
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_text::TextStore;
@@ -49,7 +50,8 @@ use serde_json::{Value, json};
 
 use crate::aside::drop_aside;
 use crate::commands::{
-    Compared, Open, Reloaded, exchange, note_unread, other_view, parse_text, reload_parsed,
+    Compared, Open, Reloaded, caused_by, causes, exchange, is_no_reload, note_unread, other_view,
+    parse_text, reload_parsed,
 };
 use crate::format::INLINE_BYTES;
 use crate::jobs::{Jobs, Outcome, State, Work, number};
@@ -142,8 +144,27 @@ struct Running {
     /// When the file was read.
     read: Instant,
     asker: Asker,
+    /// The hooks that the opening or the reload was caused by.
+    causes: Causes,
     /// The reload that came meanwhile, to be made when the job has ended.
-    again: Option<Asker>,
+    again: Option<Again>,
+}
+
+/// A remembered reload: one for all who asked for it.
+#[derive(Clone)]
+struct Again {
+    asker: Asker,
+    causes: Causes,
+}
+
+impl Again {
+    /// Of two reloads that are made as one.
+    fn or(self, other: &Again) -> Again {
+        Again {
+            asker: self.asker.or(other.asker),
+            causes: self.causes.or(&other.causes),
+        }
+    }
 }
 
 /// How a document came to its revision by the end of a job.
@@ -311,12 +332,17 @@ pub(crate) fn read_again(registry: &mut Registry, path: &str, file: File) {
         let old = old.cloned();
         return spawn(registry, path, file, old);
     }
+    let causes = causes(registry);
     let Some(readings) = registry.state_mut::<Readings>() else {
         return;
     };
     let asker = readings.asker();
     if let Some(running) = readings.running.get_mut(path) {
-        running.again = Some(running.again.map_or(asker, |again| again.or(asker)));
+        let asked = Again { asker, causes };
+        running.again = Some(match running.again.take() {
+            Some(again) => again.or(&asked),
+            None => asked,
+        });
     }
 }
 
@@ -383,6 +409,7 @@ fn spawn(registry: &mut Registry, path: &str, file: File, old: Option<Arc<Docume
             ended(registry, &of, outcome.map(|_| made))
         }),
     );
+    let causes = causes(registry);
     if let Some(readings) = registry.state_mut::<Readings>() {
         readings.running.insert(
             path.to_owned(),
@@ -392,6 +419,7 @@ fn spawn(registry: &mut Registry, path: &str, file: File, old: Option<Arc<Docume
                 stand_in,
                 read,
                 asker,
+                causes,
                 again: None,
             },
         );
@@ -415,7 +443,12 @@ fn ended(registry: &mut Registry, path: &str, made: Result<Option<Made>, Error>)
     let Some(running) = readings.and_then(|readings| readings.running.remove(path)) else {
         return made.map(|_| Value::Null);
     };
-    let taken_in = made.map(|made| made.and_then(|made| take_in(registry, path, &running, made)));
+    let taken_in = made.map(|made| {
+        let made = made?;
+        caused_by(registry, running.causes.clone(), |registry| {
+            take_in(registry, path, &running, made)
+        })
+    });
     if taken_in.is_err() {
         let readings = registry.state_mut::<Readings>();
         if let Some(failed) = readings.and_then(|readings| readings.unparsed.get_mut(path)) {
@@ -425,7 +458,17 @@ fn ended(registry: &mut Registry, path: &str, made: Result<Option<Made>, Error>)
             note_unread(registry, path, !running.stand_in);
         }
     }
-    let again = running.again.map(|asker| reload_now(registry, path, asker));
+    let again = running.again.map(|again| {
+        let causes = if taken_in.is_err() && !running.stand_in {
+            // It is made for those too who asked for the one that failed.
+            again.causes.or(&running.causes)
+        } else {
+            again.causes
+        };
+        caused_by(registry, causes, |registry| {
+            reload_now(registry, path, again.asker)
+        })
+    });
     let mut result = taken_in?.unwrap_or_default();
     match again {
         Some(Ok(again)) if again.get("job").is_none() => return Ok(again),
@@ -451,6 +494,9 @@ fn take_in(registry: &mut Registry, path: &str, job: &Running, made: Made) -> Op
         (By::Reload(job.asker), reloaded)
     };
     let Reloaded { revision, answer } = reloaded?;
+    if by == By::Opening {
+        is_no_reload(registry, path, revision);
+    }
     let headings = Some(made.headings);
     note_exchanged(registry, path, revision, by, headings);
     drop_aside(old);
@@ -501,6 +547,18 @@ fn reload_now(registry: &mut Registry, path: &str, asker: Asker) -> Outcome {
 fn set_unasked(registry: &mut Registry, unasked: bool) -> bool {
     let readings = registry.state_mut::<Readings>();
     readings.is_some_and(|readings| readings.set_unasked(unasked))
+}
+
+/// The causes of the reloads of the file at `path` that a job makes, or that
+/// are remembered, for one that takes their place; `None` when there is none.
+pub(crate) fn asked_for(registry: &Registry, path: &str) -> Option<Causes> {
+    let running = running(registry, path)?;
+    let of_the_job = (!running.stand_in).then(|| running.causes.clone());
+    let again = running.again.as_ref().map(|again| &again.causes);
+    match (of_the_job, again) {
+        (Some(causes), Some(again)) => Some(causes.or(again)),
+        (causes, again) => causes.or_else(|| again.cloned()),
+    }
 }
 
 /// Forgets the jobs that were cancelled, and the reloads remembered with

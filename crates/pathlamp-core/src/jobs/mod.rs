@@ -39,6 +39,16 @@
 //! [`Jobs::after_end`] runs for a job that failed too, and makes its
 //! outcome.
 //!
+//! **A follow-up that waits.** One left with [`Jobs::after_steps`] may
+//! stop before a job has ended whose outcome it needs, without holding the
+//! loop: it returns [`Step::Waits`] with that job and what is left to do.
+//! Its own job stays `running`, and [`follow_up`] goes on with it once the
+//! job it waits for no longer runs, however that ended, in the turn that took
+//! it in. Those that wait go on in their order among themselves, the one that
+//! began to first; a follow-up whose own job is collected in the same turn
+//! may run before them. When its own job is cancelled meanwhile, what is left
+//! is dropped.
+//!
 //! **Progress collected like completion.** A worker's progress is
 //! published from its own thread as it reports it, unless the job was
 //! started with [`Jobs::spawn_collecting`]: its progress goes down the
@@ -164,9 +174,31 @@ pub(crate) type Outcome = Result<Value, Error>;
 /// job's outcome, an error too, and returns the one the job finishes with.
 pub(crate) type EndFollowUp = Box<dyn FnOnce(&mut Registry, Outcome) -> Outcome + Send>;
 
+/// What [`Jobs::after_steps`] is given: a [`FollowUp`] that may wait for
+/// another job on its way.
+pub(crate) type StepFollowUp = Next<Value>;
+
+/// A step of a follow-up, called on the main thread with the registry.
+pub(crate) type Next<A> = Box<dyn FnOnce(&mut Registry, A) -> Step + Send>;
+
+/// How far a follow-up has come.
+pub(crate) enum Step {
+    /// To its end: the outcome its job finishes with.
+    Ended(Outcome),
+    /// It goes on with `next` when the job `on` no longer runs.
+    Waits { on: u64, next: Next<()> },
+}
+
+/// The follow-up of job `number`, which waits for the job `on`.
+struct Waiting {
+    number: u64,
+    on: u64,
+    next: Next<()>,
+}
+
 /// A follow-up that waits for its job to end.
 struct Follow {
-    run: EndFollowUp,
+    run: Next<Outcome>,
     /// Whether it is run for a job that failed.
     failed_too: bool,
 }
@@ -199,7 +231,9 @@ pub(crate) struct Jobs {
     follow: HashMap<u64, Follow>,
     /// The jobs whose outcomes are in and whose follow-ups are to run,
     /// in the order collected.
-    ready: Vec<(u64, EndFollowUp, Outcome)>,
+    ready: Vec<(u64, Next<Outcome>, Outcome)>,
+    /// The follow-ups that wait for another job, in the order they began to.
+    waiting: Vec<Waiting>,
     completions: Receiver<Report>,
     sender: Sender<Report>,
     waker: Arc<Mutex<Option<Waker>>>,
@@ -215,6 +249,7 @@ impl Jobs {
             progressed: HashMap::new(),
             follow: HashMap::new(),
             ready: Vec::new(),
+            waiting: Vec::new(),
             completions,
             sender,
             waker: Arc::default(),
@@ -327,8 +362,18 @@ impl Jobs {
     /// Leaves `follow` to run on the main thread with the registry when
     /// the running job `number` ends with a result; see [`follow_up`].
     pub(crate) fn after(&mut self, number: u64, follow: FollowUp) {
-        let run: EndFollowUp =
-            Box::new(|registry, outcome| outcome.map(|result| follow(registry, result)));
+        self.after_steps(
+            number,
+            Box::new(|registry, result| Step::Ended(Ok(follow(registry, result)))),
+        );
+    }
+
+    /// [`after`](Jobs::after) for a follow-up that may wait for other jobs.
+    pub(crate) fn after_steps(&mut self, number: u64, follow: StepFollowUp) {
+        let run: Next<Outcome> = Box::new(|registry, outcome| match outcome {
+            Ok(result) => follow(registry, result),
+            Err(error) => Step::Ended(Err(error)),
+        });
         let failed_too = false;
         self.follow.insert(number, Follow { run, failed_too });
     }
@@ -337,6 +382,7 @@ impl Jobs {
     /// running job `number` ends by itself, with a result or an error; see
     /// [`follow_up`].
     pub(crate) fn after_end(&mut self, number: u64, run: EndFollowUp) {
+        let run: Next<Outcome> = Box::new(|registry, outcome| Step::Ended(run(registry, outcome)));
         let failed_too = true;
         self.follow.insert(number, Follow { run, failed_too });
     }
@@ -414,6 +460,29 @@ impl Jobs {
         self.bus.publish(&format!("{namespace}.finished"), data);
     }
 
+    /// Whether [`follow_up`] may bring job `number` further, whose
+    /// follow-up waits: the job it waits for has ended, or a follow-up is to
+    /// run by which that may end.
+    fn may_go_on(&self, number: u64) -> bool {
+        let mut waiting = self.waiting.iter();
+        waiting
+            .find(|waiting| waiting.number == number)
+            .is_some_and(|waiting| {
+                !self.ready.is_empty() || self.table.state(waiting.on) != Some(State::Running)
+            })
+    }
+
+    /// Takes the follow-ups out whose wait is over.
+    fn take_waited(&mut self) -> Vec<Waiting> {
+        let table = &self.table;
+        let runs = |number| table.state(number) == Some(State::Running);
+        let (still, over) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|waiting| runs(waiting.on) && runs(waiting.number));
+        self.waiting = still;
+        over
+    }
+
     /// Waits on this thread for job `job` to finish, applying outcomes
     /// as they arrive, until `deadline` (`None`: no limit), and returns
     /// what `job.wait` would. `None` when the job's outcome is in and its
@@ -431,7 +500,7 @@ impl Jobs {
         };
         loop {
             self.collect();
-            if self.ready.iter().any(|(ready, ..)| *ready == number) {
+            if self.ready.iter().any(|(ready, ..)| *ready == number) || self.may_go_on(number) {
                 return None;
             }
             let Some(status) = self.table.status(number) else {
@@ -471,7 +540,8 @@ fn namespace(command: &str) -> &str {
 }
 
 /// Runs the follow-ups of the jobs whose outcomes are in, with
-/// `registry`, then finishes those jobs. Returns whether any ran.
+/// `registry`, then finishes those jobs, and goes on with those that waited
+/// for a job that has ended. Returns whether any ran.
 /// A follow-up that starts another job with a follow-up leaves it for a
 /// later call; a job cancelled while its follow-up waited has it
 /// dropped unrun.
@@ -482,23 +552,46 @@ pub(crate) fn follow_up(registry: &mut Registry) -> bool {
     let ready = std::mem::take(&mut jobs.ready);
     let mut ran = false;
     for (number, follow, outcome) in ready {
-        let running = registry
-            .state::<Jobs>()
-            .and_then(|jobs| jobs.table.state(number))
-            == Some(State::Running);
-        if !running {
-            if let Some(jobs) = registry.state_mut::<Jobs>() {
-                jobs.done.remove(&number);
-            }
-            continue;
+        ran |= run_step(registry, number, |registry| follow(registry, outcome));
+    }
+    loop {
+        let jobs = registry.state_mut::<Jobs>();
+        let over = jobs.map(Jobs::take_waited).unwrap_or_default();
+        if over.is_empty() {
+            return ran;
         }
-        let outcome = with_time_of_its_own(|| follow(registry, outcome));
-        ran = true;
-        if let Some(jobs) = registry.state_mut::<Jobs>() {
-            jobs.finish(number, outcome);
+        for Waiting { number, next, .. } in over {
+            ran |= run_step(registry, number, |registry| next(registry, ()));
         }
     }
-    ran
+}
+
+/// Runs a `step` of the follow-up of job `number`, and finishes the job if
+/// that was the last. Whether it ran: a job that was cancelled has its
+/// follow-up dropped.
+fn run_step(
+    registry: &mut Registry,
+    number: u64,
+    step: impl FnOnce(&mut Registry) -> Step,
+) -> bool {
+    let running = registry
+        .state::<Jobs>()
+        .and_then(|jobs| jobs.table.state(number))
+        == Some(State::Running);
+    if !running {
+        if let Some(jobs) = registry.state_mut::<Jobs>() {
+            jobs.done.remove(&number);
+        }
+        return false;
+    }
+    let step = with_time_of_its_own(|| step(registry));
+    if let Some(jobs) = registry.state_mut::<Jobs>() {
+        match step {
+            Step::Ended(outcome) => jobs.finish(number, outcome),
+            Step::Waits { on, next } => jobs.waiting.push(Waiting { number, on, next }),
+        }
+    }
+    true
 }
 
 /// The number of the known job `job`, or 1001.

@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use pathlamp_command::Registry;
+use pathlamp_command::{Error, Registry};
 use pathlamp_ext::output::{self, Line, Parsed};
 use pathlamp_ext::{Declaration, Stdout};
 use pathlamp_platform::regular::with_time_of_its_own;
@@ -14,9 +14,11 @@ use pathlamp_platform::spawn::Finished;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::open::Open;
 use super::{Patience, with_patience};
-use crate::jobs::FollowUp;
+use crate::jobs::{Jobs, State, Step, StepFollowUp, number};
 use crate::session::between_commands;
+use crate::{reading, reading_job};
 
 /// The most bytes kept of each of the program's streams.
 pub(super) const STREAM_LIMIT: usize = 1 << 20;
@@ -63,55 +65,152 @@ pub(super) struct Interpreter {
 
 /// How the output of `declaration`'s program is handled: by the worker,
 /// and for `commands`, by a follow-up that runs the lines.
-pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<FollowUp>) {
+pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<StepFollowUp>) {
     let interpreter = Interpreter {
         stdout: output::handling(declaration.mode, declaration.stdout),
         lines: Arc::default(),
     };
     let follow = (interpreter.stdout == Stdout::Commands).then(|| {
         let lines = Arc::clone(&interpreter.lines);
-        Box::new(move |registry: &mut Registry, mut result: Value| {
+        Box::new(move |registry: &mut Registry, result: Value| {
             let lines = std::mem::take(&mut *lines.lock().unwrap_or_else(|e| e.into_inner()));
-            result["commands"] =
-                serde_json::to_value(run(registry, lines)).expect("commands serialise");
-            result
-        }) as FollowUp
+            let lines = Lines {
+                left: lines.into_iter(),
+                commands: Commands::default(),
+                reloading: None,
+                result,
+            };
+            if lines.left.as_slice().is_empty() {
+                return lines.end();
+            }
+            lines.go_on(registry)
+        }) as StepFollowUp
     });
     (interpreter, follow)
 }
 
-/// Dispatches each line in order, as a request is dispatched; a line
-/// that is invalid or fails is recorded and the next one runs. The
-/// results are dropped. Each runs on what the one before it left, and
-/// the first on what ran before the program ended ([`between_commands`]).
-fn run(registry: &mut Registry, lines: Vec<Line>) -> Commands {
-    with_patience(registry, Patience::Script, |registry| {
-        run_lines(registry, lines)
-    })
+/// The lines of a program that has ended, on their way.
+///
+/// Each is dispatched in order, as a request is; a line that is invalid or
+/// fails is recorded and the next one runs. The results are dropped. Each
+/// runs on what the one before it left, and the first on what ran before the
+/// program ended ([`between_commands`]).
+///
+/// **A large file.** What a line opens or reloads may still have to be
+/// parsed by a job ([`crate::reading`]), and so may the current document when
+/// the program ends. The next line waits for that job, as the next request on
+/// a connection to the socket does, and so does the end after the last
+/// line; the loop does not ([`Step::Waits`]). A program that printed no line
+/// waits for nothing. How the job ended is no matter
+/// of the line: it ran.
+struct Lines {
+    left: std::vec::IntoIter<Line>,
+    commands: Commands,
+    reloading: Option<Reloading>,
+    /// The job's result but for `commands`.
+    result: Value,
 }
 
-fn run_lines(registry: &mut Registry, lines: Vec<Line>) -> Commands {
-    let mut commands = Commands::default();
-    for line in lines {
-        between_commands(registry);
+/// A large file that a line has reloaded.
+struct Reloading {
+    path: String,
+    /// The job that reads it.
+    job: u64,
+    /// Whether that job may have read the file before the line ran, so that
+    /// the next one is waited for too.
+    is_first: bool,
+}
+
+impl Lines {
+    /// Runs the lines that are left, up to one that has to wait.
+    fn go_on(mut self, registry: &mut Registry) -> Step {
+        let waits_for = with_patience(registry, Patience::Script, |registry| {
+            loop {
+                if !self.left.as_slice().is_empty() {
+                    between_commands(registry);
+                }
+                if let Some(job) = self.awaited(registry) {
+                    return Some(job);
+                }
+                let line = self.left.next()?;
+                self.run(registry, line);
+            }
+        });
+        match waits_for {
+            Some(on) => Step::Waits {
+                on,
+                next: Box::new(|registry, ()| self.go_on(registry)),
+            },
+            None => self.end(),
+        }
+    }
+
+    /// The job's result, with what the lines came to.
+    fn end(mut self) -> Step {
+        self.result["commands"] = serde_json::to_value(self.commands).expect("commands serialise");
+        Step::Ended(Ok(self.result))
+    }
+
+    fn run(&mut self, registry: &mut Registry, line: Line) {
         let outcome = match line.parsed {
             Parsed::Command { method, params } | Parsed::Request { method, params } => {
-                with_time_of_its_own(|| registry.dispatch(&method, params))
+                let answer = with_time_of_its_own(|| registry.dispatch(&method, params));
+                if method == "doc.reload" {
+                    self.reloading = answer.as_ref().ok().and_then(Reloading::of);
+                }
+                answer
                     .map(drop)
-                    .map_err(|error| error.message().to_owned())
+                    .map_err(|error: Error| error.message().to_owned())
             }
             Parsed::Invalid(why) => Err(why),
         };
         match outcome {
-            Ok(()) => commands.ran += 1,
-            Err(error) => commands.failed.push(Failed {
+            Ok(()) => self.commands.ran += 1,
+            Err(error) => self.commands.failed.push(Failed {
                 line: line.number,
                 text: output::cut(&line.text, output::STATUS_LIMIT).to_owned(),
                 error,
             }),
         }
     }
-    commands
+
+    /// The running job that is to end before the next line: the one that
+    /// parses the current document, or reads the file that the last line
+    /// reloaded.
+    fn awaited(&mut self, registry: &Registry) -> Option<u64> {
+        if let Some(reloading) = self.reloading.take() {
+            self.reloading = reloading.now(registry);
+        }
+        if let Some(reloading) = &self.reloading {
+            return Some(reloading.job);
+        }
+        let open = registry.state::<Open>()?;
+        number(&reading(registry, &open.current()?.path)?.job)
+    }
+}
+
+impl Reloading {
+    /// What the `answer` of `doc.reload` leaves to wait for.
+    fn of(answer: &Value) -> Option<Reloading> {
+        Some(Reloading {
+            path: answer["path"].as_str()?.to_owned(),
+            job: number(answer.get("job")?.as_str()?)?,
+            is_first: true,
+        })
+    }
+
+    /// What is still to wait for.
+    fn now(self, registry: &Registry) -> Option<Reloading> {
+        if registry.state::<Jobs>()?.table().state(self.job) == Some(State::Running) {
+            return Some(self);
+        }
+        let job = reading_job(registry, &self.path).filter(|_| self.is_first)?;
+        Some(Reloading {
+            job: number(job)?,
+            is_first: false,
+            ..self
+        })
+    }
 }
 
 impl Interpreter {

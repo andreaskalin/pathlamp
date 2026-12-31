@@ -137,7 +137,12 @@ impl Drop for Reader {
 
 impl Reader {
     fn new(streams: bool) -> Reader {
-        let mut session = Session::new();
+        Reader::with(Session::new(), streams)
+    }
+
+    /// With a `session` of the test's own; with a loop and a change poster
+    /// if it `streams`.
+    pub fn with(mut session: Session, streams: bool) -> Reader {
         session.set_cache_dir(None);
         let gate = Gate::default();
         let broken = Arc::new(AtomicBool::new(false));
