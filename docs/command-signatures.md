@@ -222,7 +222,7 @@ follow-hit-in-stdin).
 | `keys.bind` | `context`, `keys`, `command` | — | keys 1, layers |
 | `keys.unbind` | `context`, `keys` | — | keys 1, layers |
 | `keys.profile` | `name` (`vi`, `emacs` or `less`; it sets the option `keys.profile`, which the keymap follows, so `config.set` and `config.reload` swap the profile too; -32602 `keys.unknown_profile`) | `{}` | keys 1, layers; keys 3, key-profile-option (P52) |
-| `keys.lint` | `profiles?` | problems | keys 2, keymap-lint |
+| `keys.lint` | `profiles?` | problems; the information includes each shipped key that gives way to a sequence of the `user` layer | keys 2, keymap-lint |
 | `events.subscribe` | `patterns` (on a socket connection only; elsewhere 1004) | — | core 2, events-over-socket |
 | `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
 | `job.status`, `job.cancel` | `job` | state | core 2, jobs |

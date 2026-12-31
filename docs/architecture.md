@@ -653,6 +653,13 @@ Platforms:
   their start. A key after it that goes on with none of them is resolved
   anew, from the start (P134).
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
+- **A shipped key that is new gives way to a sequence of the user's.** A
+  profile lists such keys per context (`give_way`). Where the `user`
+  layer binds a longer sequence that begins with a listed key and says
+  nothing about the key itself, the shipped binding of that key alone
+  gives way, and the sequence is waited for without a time limit. The
+  lists hold the keys first bound after 0.2.2, `esc` excepted. Every
+  other key runs after the key timeout.
 - Profiles are data: TOML files in `crates/pathlamp-keymap/profiles/`,
   embedded in the binary.
 - A binding may end in the pseudo-key `<char>`, which matches any

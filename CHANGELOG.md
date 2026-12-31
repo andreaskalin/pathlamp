@@ -88,7 +88,9 @@ What a user notices in each version of pathlamp, newest first.
   see where a link goes and how a table is typed. Search, copying, links and the contents pane work in both views.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`). The first time, in zellij and
   tmux, a list of the panes opens, with the agents first: type to narrow it, and `enter` picks a pane and sends. After
-  that `S` sends there at once. A key of your own on `S` stays yours (`docs/configuration.md`).
+  that `S` sends there at once. A key of your own on `S` stays yours, and so does a sequence
+  that begins with it, as `"S a"`: `S` then waits for the `a`, and alone it does nothing unless you bind `S` too. The
+  same goes for the other keys that are new since 0.2 (`keys.lint` lists them; `docs/configuration.md`).
 * **The list of panes has a heading over its columns**, and what you type is looked for in all that a row shows, the
   title too. Panes matched by their title alone come last, since a program can choose its title.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
@@ -101,6 +103,9 @@ What a user notices in each version of pathlamp, newest first.
 * **The lines that have changed since the last commit are marked in CSV and TSV files too**, once you have asked git.
 * **`W` cuts a list of results to one row for each result**, and `,` and `.` scroll it sideways. The key did nothing
   there. A list starts wrapped, also with `view.wrap = false`, as before.
+* **For your own keys in the less profile:** a key or a sequence under `[keys.document]` gives way while there is
+  something to follow (`enter`) or text is selected (`y`, `esc`). To have it there too, bind `enter` under `[keys.link]`,
+  and `y` or `esc` under `[keys.select]`.
 * **For your own keys and themes:** the key context `link` is in effect where there is something to follow. The theme
   classes `math.inline`, `math.block`, `diagram.node`, `diagram.edge`, `diagram.label` and `diagram.group` are new.
 * **For scripts:** `doc.draw` gives a diagram as rows of text and a formula as SVG. `doc.links` takes a `range`,
