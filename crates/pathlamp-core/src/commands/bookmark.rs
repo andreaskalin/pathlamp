@@ -3,8 +3,8 @@
 //! state directory (`<state>/bookmarks/<project key>.json`, one name
 //! to path map per project, see [`crate::state`]) when the session has
 //! one; without one they live for the session. The project is that of
-//! the current document, else of the working directory, and a list is
-//! read from the state directory the first time its project is used.
+//! the current document, else of the working directory, and every
+//! command reads the list anew.
 //! `bookmark.jump` opens the target as `dir.enter` would, so it is a
 //! jump onto the shared history.
 
@@ -75,10 +75,10 @@ fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
         .and_then(|state| state.0.clone())
 }
 
-/// The bookmarks of the current project, read from the state directory
-/// the first time, and the key of the project. What could not be read or
-/// parsed is not held on to: the reader may mend the file while the
-/// session runs. A file that cannot be read is an error.
+/// The bookmarks of the current project, as the state directory has them
+/// now, so that what another session has written is in them, and the key
+/// of the project. Over a file that cannot be parsed the session keeps
+/// what it has. A file that cannot be read is an error.
 fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
     let root = default_root(context.state_mut());
     let key = pathlamp_fs::project_key(&root);
@@ -87,23 +87,18 @@ fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
         .other_state::<Bookmarks>()
         .expect("the bookmarks slot is inserted at registration")
         .lists;
-    if let Some(named) = lists.get(&key) {
-        return Ok((named.clone(), key));
+    let held = lists.entry(key.clone()).or_default();
+    if let Some(dir) = dir {
+        match state::read::<Named>(&dir, KIND, &key) {
+            Kept::Missing => held.clear(),
+            Kept::Read(named) => *held = named,
+            Kept::Damaged(_) => {}
+            Kept::Unreadable(why) => {
+                return Err(unreadable(&state::file(&dir, KIND, &key), why));
+            }
+        }
     }
-    let Some(dir) = dir else {
-        return Ok((Named::new(), key));
-    };
-    let named = match state::read::<Named>(&dir, KIND, &key) {
-        Kept::Missing | Kept::Damaged(_) => Named::new(),
-        Kept::Read(named) => {
-            lists.insert(key.clone(), named.clone());
-            named
-        }
-        Kept::Unreadable(why) => {
-            return Err(unreadable(&state::file(&dir, KIND, &key), why));
-        }
-    };
-    Ok((named, key))
+    Ok((held.clone(), key))
 }
 
 /// Holds `named` as the bookmarks of the project `key` and writes them if
