@@ -36,6 +36,7 @@ use std::time::{Instant, SystemTime};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
+use pathlamp_platform::sight::Sight;
 
 use crate::walk::{WalkOptions, entries, is_listed_file};
 use crate::watch::{DEBOUNCE, into_io, locked};
@@ -100,6 +101,17 @@ impl TreeWatcher {
     /// directory, or not watchable, or a system watcher that cannot
     /// watch a tree.
     pub fn new(
+        root: &Path,
+        on_change: impl Fn(Vec<Change>) + Send + 'static,
+    ) -> io::Result<TreeWatcher> {
+        TreeWatcher::new_in(Sight::default(), root, on_change)
+    }
+
+    /// [`TreeWatcher::new`] in `sight`, which says whether a directory that
+    /// changed leads away.
+    pub fn new_in(
+        // Not used yet.
+        _sight: Sight,
         root: &Path,
         on_change: impl Fn(Vec<Change>) + Send + 'static,
     ) -> io::Result<TreeWatcher> {
