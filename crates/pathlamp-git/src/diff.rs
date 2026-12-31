@@ -7,8 +7,6 @@
 //! told apart by their marker alone, so that a line's text never makes
 //! it a header. Git's `\ No newline at end of file` belongs to no side.
 
-use std::borrow::Cow;
-use std::collections::HashSet;
 use std::ops::Range;
 
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, INITIAL_REVISION, Span, SpanKind};
@@ -103,9 +101,17 @@ struct Walked {
     sections: Vec<Section>,
 }
 
-/// Whether `line` starts a file's section.
+/// What the lines that start a file's part of git's patch begin with.
+const SECTION_STARTS: [&str; 4] = [
+    "diff --git ",
+    "diff --cc ",
+    "diff --combined ",
+    "* Unmerged path ",
+];
+
+/// Whether `line` starts a file's section of a document.
 fn starts_section(line: &str) -> bool {
-    ["diff --git ", "diff --cc ", "diff --combined "]
+    SECTION_STARTS[..3]
         .iter()
         .any(|start| line.starts_with(start))
 }
@@ -211,106 +217,86 @@ fn walk(text: &str) -> Walked {
     Walked { lines, sections }
 }
 
-/// `text`, git's diff output, without the sections of the files
-/// `others`: those whose new path, as git names it, is one of them. The
-/// asked file is `asked`; every section that is not another's stays.
+/// A file of git's answer, as one of its raw entries names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Changed<'a> {
+    /// From the top of the work tree, any bytes; of a renamed or copied
+    /// file, the new path.
+    pub path: &'a [u8],
+    pub deleted: bool,
+}
+
+/// The patch of `answer`, git's output for
+/// [`diff_call`](crate::call::diff_call), without the sections of the
+/// files that `left_out` says.
 ///
-/// The names are relative to the repository's top. A renamed file's new
-/// path is what `rename to` says. Else the `diff --git` line has the path
-/// twice, each with a prefix of the reader's choice before it, so the
-/// path is the longest of `asked` and `others` that both end with. A
-/// name between quotes is read as git writes it.
-pub fn leave_out(text: &str, asked: &str, others: &HashSet<&str>) -> String {
-    let mut kept = String::with_capacity(text.len());
-    let mut section = String::new();
-    let mut left_out = false;
-    let mut in_header = false;
-    for raw in text.split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\n', '\r']);
-        if starts_section(line) {
-            if !left_out {
-                kept.push_str(&section);
-            }
-            section.clear();
-            in_header = true;
-            left_out = named_by(line, asked, others).is_some_and(|name| others.contains(&*name));
-        } else if in_header {
-            if let Some(to) = ["rename to ", "copy to "]
-                .iter()
-                .find_map(|start| line.strip_prefix(start))
-            {
-                left_out = others.contains(&*unquote(to));
-            }
-            in_header = !line.starts_with("@@");
-        }
-        section.push_str(raw);
+/// The answer is git's raw entries (`--patch-with-raw -z`), which name
+/// the files byte for byte, then the patch, whose sections come in the
+/// same order: one for each entry, two for a change of the type, which is
+/// a removal and an addition. When they do not match up, as for output
+/// that was cut, the whole patch is given: better a file too many than a
+/// change lost.
+pub fn patch_without(answer: &[u8], left_out: impl Fn(Changed<'_>) -> bool) -> Vec<u8> {
+    let mut rest = answer;
+    // What becomes of each section, in order.
+    let mut out: Vec<bool> = Vec::new();
+    while rest.first() == Some(&b':') {
+        // An entry that was cut off has no patch after it.
+        let Some((status, path)) = raw_entry(&mut rest) else {
+            return Vec::new();
+        };
+        let changed = Changed {
+            path,
+            deleted: status == b'D',
+        };
+        let sections = if status == b'T' { 2 } else { 1 };
+        out.extend(std::iter::repeat_n(left_out(changed), sections));
     }
-    if !left_out {
-        kept.push_str(&section);
+    // A NUL ends the entries.
+    let patch = rest.strip_prefix(b"\0").unwrap_or(rest);
+    let starts: Vec<usize> = patch
+        .split_inclusive(|&byte| byte == b'\n')
+        .scan(0, |offset, line| {
+            let start = *offset;
+            *offset += line.len();
+            Some((start, line))
+        })
+        .filter(|(_, line)| {
+            SECTION_STARTS
+                .iter()
+                .any(|s| line.starts_with(s.as_bytes()))
+        })
+        .map(|(start, _)| start)
+        .collect();
+    if starts.len() != out.len() {
+        return patch.to_vec();
+    }
+    let ends = starts.iter().skip(1).copied().chain([patch.len()]);
+    let mut kept = patch[..starts.first().copied().unwrap_or(patch.len())].to_vec();
+    for ((&start, end), left_out) in starts.iter().zip(ends).zip(out) {
+        if !left_out {
+            kept.extend_from_slice(&patch[start..end]);
+        }
     }
     kept
 }
 
-/// The path that the first line of a section names, when it is `asked`
-/// or one of `others`.
-fn named_by(line: &str, asked: &str, others: &HashSet<&str>) -> Option<String> {
-    for start in ["diff --cc ", "diff --combined "] {
-        if let Some(name) = line.strip_prefix(start) {
-            return Some(unquote(name).into_owned());
-        }
-    }
-    let both = line.strip_prefix("diff --git ")?;
-    let mut found: Option<String> = None;
-    for (space, _) in both.match_indices(' ') {
-        let old = unquote(&both[..space]);
-        let new = unquote(&both[space + 1..]);
-        let longest = new
-            .char_indices()
-            .map(|(at, _)| &new[at..])
-            .find(|&name| (name == asked || others.contains(name)) && old.ends_with(name));
-        if let Some(name) = longest
-            && found.as_ref().is_none_or(|found| found.len() < name.len())
-        {
-            found = Some(name.to_owned());
-        }
-    }
-    found
-}
-
-/// `name` as git wrote it: between quotes with C's escapes, or plain.
-fn unquote(name: &str) -> Cow<'_, str> {
-    let Some(quoted) = name
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-    else {
-        return Cow::Borrowed(name);
+/// The status letter and the (new) path of the raw entry at the start of
+/// `rest`, which is moved past it: `:<modes and ids> <status>`, NUL, the
+/// path, NUL, and for a rename or a copy the new path, NUL.
+fn raw_entry<'a>(rest: &mut &'a [u8]) -> Option<(u8, &'a [u8])> {
+    let mut field = || {
+        let end = rest.iter().position(|&byte| byte == 0)?;
+        let field = &rest[..end];
+        *rest = &rest[end + 1..];
+        Some(field)
     };
-    let mut bytes = quoted.bytes();
-    let mut plain = Vec::with_capacity(quoted.len());
-    while let Some(byte) = bytes.next() {
-        if byte != b'\\' {
-            plain.push(byte);
-            continue;
-        }
-        let Some(escaped) = bytes.next() else {
-            break;
-        };
-        plain.push(match escaped {
-            b'a' => 0x07,
-            b'b' => 0x08,
-            b'f' => 0x0c,
-            b'n' => b'\n',
-            b'r' => b'\r',
-            b't' => b'\t',
-            b'v' => 0x0b,
-            // Three octal digits are one byte.
-            b'0'..=b'3' => bytes.by_ref().take(2).fold(escaped - b'0', |byte, digit| {
-                byte.wrapping_mul(8).wrapping_add(digit.wrapping_sub(b'0'))
-            }),
-            other => other,
-        });
+    let status = *field()?.rsplit(|&byte| byte == b' ').next()?.first()?;
+    let mut path = field()?;
+    if matches!(status, b'R' | b'C') {
+        path = field()?;
     }
-    Cow::Owned(String::from_utf8_lossy(&plain).into_owned())
+    Some((status, path))
 }
 
 /// The hunks of `text`, git's unified diff output, in order.

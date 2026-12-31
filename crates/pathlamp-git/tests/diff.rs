@@ -19,7 +19,7 @@
 
 use pathlamp_git::call::{diff_call, parse_prefix};
 use pathlamp_git::diff::{
-    Hunk, HunkLine, LineKind, diff_document, diff_document_added, leave_out, parse, sections,
+    Hunk, HunkLine, LineKind, diff_document, diff_document_added, parse, patch_without, sections,
 };
 use pathlamp_model::{BlockKind, Document, DocumentKind, SpanKind};
 use proptest::prelude::*;
@@ -866,39 +866,95 @@ proptest! {
     }
 }
 
-/// A section of a change of the mode only, its two names as given.
-fn mode_only(old: &str, new: &str) -> String {
-    format!("diff --git {old} {new}\nold mode 100644\nnew mode 100755\n")
-}
-
-#[test]
-fn another_file_s_section_is_left_out_however_git_writes_its_name() {
-    let asked = mode_only("a/new", "b/new");
-    for (name, old, new) in [
-        ("new/x y", "a/new/x y", "b/new/x y"),
-        ("new/\u{1}", "\"a/new/\\001\"", "\"b/new/\\001\""),
-        ("new/\u{e4}", "\"a/new/\\303\\244\"", "\"b/new/\\303\\244\""),
-        (
-            "new/q\"\n\t\\",
-            r#""a/new/q\"\n\t\\""#,
-            r#""b/new/q\"\n\t\\""#,
-        ),
-        ("b/new", "a/b/new", "b/b/new"),
-    ] {
-        let both = format!("{}{asked}", mode_only(old, new));
-        let others = [name].into();
-        assert_eq!(leave_out(&both, "new", &others), asked, "{name:?}");
-        // The asked file's own section stays, whatever the others are.
-        assert_eq!(leave_out(&asked, "new", &others), asked, "{name:?}");
+/// One raw entry of git's answer: the status and the path, or the old
+/// and the new one.
+fn entry(status: &str, paths: &[&[u8]]) -> Vec<u8> {
+    let mut entry = format!(":100644 100644 1111111 0000000 {status}\0").into_bytes();
+    for path in paths {
+        entry.extend_from_slice(path);
+        entry.push(0);
     }
+    entry
+}
+
+/// git's answer of `entries` and the sections of `patch`.
+fn answer(entries: &[Vec<u8>], patch: &[&str]) -> Vec<u8> {
+    let mut answer = entries.concat();
+    answer.push(0);
+    answer.extend_from_slice(patch.concat().as_bytes());
+    answer
+}
+
+/// The patch of `answer` without the sections of the files `others`.
+fn without(answer: &[u8], others: &[&[u8]]) -> String {
+    let patch = patch_without(answer, |changed| others.contains(&changed.path));
+    String::from_utf8_lossy(&patch).into_owned()
+}
+
+const MINE: &str = "diff --git a/new b/new\n@@ -1 +1 @@\n-a\n+diff --git a/x b/x\n";
+const OTHER: &str = "diff --git a/o b/o\nnew file mode 100644\n";
+
+#[test]
+fn sections_are_told_apart_by_the_order_of_the_entries() {
+    // A binary file, a submodule, a conflict's two forms and a rename
+    // that git names by its new path.
+    let others = [
+        "diff --git a/b b/b\nBinary files a/b and b/b differ\n",
+        "diff --git a/s b/s\n@@ -0,0 +1 @@\n+Subproject commit 1\n",
+        "diff --cc c\n",
+        "* Unmerged path u\n",
+        "diff --git a/f b/g\nrename from f\nrename to g\n",
+    ];
+    let entries = [
+        entry("M", &[b"b"]),
+        entry("A", &[b"s"]),
+        entry("M", &[b"c"]),
+        entry("U", &[b"u"]),
+        entry("M", &[b"new"]),
+        entry("R090", &[b"f", b"g"]),
+    ];
+    let mut patch = others[..4].to_vec();
+    patch.extend([MINE, others[4]]);
+    let names: [&[u8]; 5] = [b"b", b"s", b"c", b"u", b"g"];
+    assert_eq!(without(&answer(&entries, &patch), &names), MINE);
 }
 
 #[test]
-fn a_conflict_s_and_a_copy_s_section_are_told_apart_too() {
-    let copy = "diff --git a/f b/new/c\nsimilarity index 100%\ncopy from f\ncopy to new/c\n";
-    let combined = "diff --cc new/d\n--- a/new/d\n";
-    let others = ["new/c", "new/d"].into();
-    assert_eq!(leave_out(&format!("{copy}{combined}"), "new", &others), "");
+fn a_change_of_the_type_is_one_entry_and_two_sections() {
+    let gone = "diff --git a/t b/t\ndeleted file mode 100644\n";
+    let made = "diff --git a/t b/t\nnew file mode 120000\n";
+    let given = answer(
+        &[entry("T", &[b"t"]), entry("M", &[b"new"])],
+        &[gone, made, MINE],
+    );
+    assert_eq!(without(&given, &[b"t"]), MINE);
+    assert_eq!(without(&given, &[b"new"]), format!("{gone}{made}"));
+}
+
+#[test]
+fn a_name_that_is_not_text_is_compared_by_its_bytes() {
+    let given = answer(
+        &[entry("A", &[b"o\xff\n"]), entry("M", &[b"new"])],
+        &[OTHER, MINE],
+    );
+    assert_eq!(without(&given, &[b"o\xff\n"]), MINE);
+}
+
+#[test]
+fn entries_and_sections_that_do_not_match_up_keep_everything() {
+    // git lists a file of which only the time is another, without a
+    // section.
+    let entries = [entry("M", &[b"o"]), entry("M", &[b"new"])];
+    assert_eq!(without(&answer(&entries, &[MINE]), &[b"o"]), MINE);
+    let more = answer(&[entry("M", &[b"o"])], &[OTHER, MINE]);
+    assert_eq!(without(&more, &[b"o"]), format!("{OTHER}{MINE}"));
+}
+
+#[test]
+fn an_answer_with_no_change_or_cut_in_its_entries_has_no_patch() {
+    assert_eq!(without(b"", &[]), "");
+    let cut = &entry("M", &[b"new"])[..20];
+    assert_eq!(without(cut, &[]), "");
 }
 
 #[test]

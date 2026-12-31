@@ -2,18 +2,20 @@
 //! `git:diff:<absolute path>`, one `line` block per line of git's
 //! unified diff.
 //!
-//! The job makes two git calls, in order: the status of the work tree,
+//! The job makes three git calls, in order: the status of the work tree,
 //! which says whether the file is untracked, renamed (and from where)
-//! or in a repository with no commit; then, but for a file that is all
-//! new, the diff of `HEAD` against the work tree. A file that is all
-//! new is shown from its own text, as one hunk of added lines.
+//! or in a repository with no commit; where the file's directory is in
+//! the work tree, so that the file has the name git gives it; then, but
+//! for a file that is all new, the diff of `HEAD` against the work tree.
+//! A file that is all new is shown from its own text, as one hunk of
+//! added lines.
 
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_git::call::{diff_call, status_call};
-use pathlamp_git::diff::{diff_document, diff_document_added, leave_out, parse};
+use pathlamp_git::diff::{diff_document, diff_document_added, parse, patch_without};
 use pathlamp_git::status::{Change, parse_porcelain};
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::paths;
@@ -48,18 +50,26 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              once. With no `path` it diffs the current document's file; on \
              a diff document, that document's file again, which refreshes \
              it. The job runs `git status` in the file's directory, then \
+             `git rev-parse --is-inside-work-tree --show-prefix` there, \
+             for the file's path from the top of the work tree, then \
              `git diff --no-color --no-ext-diff --no-textconv \
-             --ignore-submodules=dirty -M HEAD` for the file (and a renamed file's old path, so that git \
-             finds the rename), and opens the `diff` document \
+             --ignore-submodules=dirty -M --patch-with-raw -z HEAD` for \
+             the file (and a renamed file's old path, so that git finds \
+             the rename). git takes a path for all below it too, so of \
+             the answer the parts of other files are left out, by the \
+             names git gives; a file renamed and then removed is shown \
+             as the removal of its old name. It opens the `diff` document \
              `git:diff:<absolute path>`, current afterwards and replacing \
              an earlier diff of the same file: one line block per line of \
              git's unified diff, a hunk line's marker and code in spans of \
              their own. An untracked file, or any file in a repository \
              with no commit, is shown from its own text as one hunk of \
-             added lines, without the second call; a file deleted from \
+             added lines, without the third call; a file deleted from \
              the work tree as one hunk of removed lines; a binary file as \
-             git's one `Binary files ... differ` line; an unchanged file \
-             as the one line `no changes`. No program that the \
+             git's one `Binary files ... differ` line; an unchanged file, \
+             and a file outside its repository's work tree (which \
+             `core.worktree` can name elsewhere), as the one line \
+             `no changes`. No program that the \
              repository's own configuration names is run, and nothing is \
              fetched. The result is the document's \
              info, with the absolute `old_path` of a renamed file; \
@@ -163,10 +173,14 @@ pub(super) fn file_change(git: &Runner<'_>, path: &str) -> Result<FileChange, Er
         .flatten()
         .filter(covered)
         .collect();
-    if !others.is_empty() {
-        let answer = String::from_utf8_lossy(&stdout.bytes);
-        stdout.bytes = leave_out(&answer, &name, &others).into_bytes();
-    }
+    // The removed lines of a file renamed and then removed are under its
+    // old name.
+    let removed = file.symlink_metadata().is_err();
+    stdout.bytes = patch_without(&stdout.bytes, |changed| {
+        let other = String::from_utf8_lossy(changed.path);
+        let own = removed && changed.deleted && old == Some(&*other);
+        !own && others.contains(&*other)
+    });
     let old_path = old.map(|old| paths::join(&top(file, &name), old));
     Ok(FileChange::Diff { stdout, old_path })
 }

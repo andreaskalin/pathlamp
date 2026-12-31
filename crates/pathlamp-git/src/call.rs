@@ -138,6 +138,9 @@ pub fn diff_call(path: &str, old_path: Option<&str>) -> GitCall {
         "--no-textconv",
         "--ignore-submodules=dirty",
         "-M",
+        // The files by name, before the patch (`diff::patch_without`).
+        "--patch-with-raw",
+        "-z",
         "HEAD",
         "--",
     ]
