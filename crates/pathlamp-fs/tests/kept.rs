@@ -58,7 +58,10 @@ fn a_write_that_fails_every_time_leaves_one_copy() {
     fs::write(&file, "damaged").unwrap();
     for _ in 0..3 {
         let written = write(&dir, &file);
-        assert!(matches!(written, Err(NotWritten::Failed(_))), "{written:?}");
+        assert!(
+            matches!(written, Err(NotWritten::Failed { .. })),
+            "{written:?}"
+        );
     }
     assert_eq!(names(&dir), [name.clone(), format!("{name}.damaged")]);
     assert_eq!(fs::read_to_string(&file).unwrap(), "damaged");

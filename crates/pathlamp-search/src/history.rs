@@ -66,8 +66,12 @@ pub fn load(dir: &Path, key: &str) -> Kept<Vec<Entry>> {
 /// Writes `entries` as the history of the project `key`, in place of what
 /// was there, as [`write_kept`] does.
 pub fn save(dir: &Path, key: &str, entries: &[Entry]) -> Result<(), NotWritten> {
-    let bytes = serde_json::to_vec(entries).map_err(std::io::Error::other)?;
-    write_kept(dir, &file(dir, key), &bytes, |there| parse(there).is_some())
+    let file = file(dir, key);
+    let bytes = serde_json::to_vec(entries).map_err(|error| NotWritten::Failed {
+        file: file.clone(),
+        error: std::io::Error::other(error),
+    })?;
+    write_kept(dir, &file, &bytes, |there| parse(there).is_some())
 }
 
 fn parse(bytes: &[u8]) -> Option<Vec<Entry>> {

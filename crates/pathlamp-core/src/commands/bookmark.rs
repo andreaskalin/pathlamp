@@ -17,6 +17,7 @@ use pathlamp_command::{
 use pathlamp_fs::{Kept, NotWritten};
 use pathlamp_model::Location;
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::Blocked;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -74,19 +75,11 @@ fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
         .and_then(|state| state.0.clone())
 }
 
-/// The bookmarks of the current project.
-struct Current {
-    named: Named,
-    /// The key of the project.
-    key: String,
-    /// Its file cannot be read: why a command that would write it fails.
-    refusal: Option<Error>,
-}
-
 /// The bookmarks of the current project, read from the state directory
-/// the first time. What could not be read or parsed is not held on to:
-/// the reader may mend the file while the session runs.
-fn current(context: &mut Context<'_, Open>) -> Current {
+/// the first time, and the key of the project. What could not be read or
+/// parsed is not held on to: the reader may mend the file while the
+/// session runs. A file that cannot be read is an error.
+fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
     let root = default_root(context.state_mut());
     let key = pathlamp_fs::project_key(&root);
     let dir = state_dir(context);
@@ -94,39 +87,37 @@ fn current(context: &mut Context<'_, Open>) -> Current {
         .other_state::<Bookmarks>()
         .expect("the bookmarks slot is inserted at registration")
         .lists;
-    let mut refusal = None;
-    let named = match lists.get(&key) {
-        Some(named) => named.clone(),
-        None => match dir.map(|dir| state::read::<Named>(&dir, KIND, &key)) {
-            None | Some(Kept::Missing) => Named::new(),
-            Some(Kept::Read(named)) => {
-                lists.insert(key.clone(), named.clone());
-                named
-            }
-            Some(Kept::Damaged(_)) => Named::new(),
-            Some(Kept::Unreadable(error)) => {
-                let dir = state_dir(context).unwrap_or_default();
-                refusal = Some(unreadable(&state::file(&dir, KIND, &key), &error));
-                Named::new()
-            }
-        },
-    };
-    Current {
-        named,
-        key,
-        refusal,
+    if let Some(named) = lists.get(&key) {
+        return Ok((named.clone(), key));
     }
+    let Some(dir) = dir else {
+        return Ok((Named::new(), key));
+    };
+    let named = match state::read::<Named>(&dir, KIND, &key) {
+        Kept::Missing | Kept::Damaged(_) => Named::new(),
+        Kept::Read(named) => {
+            lists.insert(key.clone(), named.clone());
+            named
+        }
+        Kept::Unreadable(why) => {
+            return Err(unreadable(&state::file(&dir, KIND, &key), why));
+        }
+    };
+    Ok((named, key))
 }
 
 /// Holds `named` as the bookmarks of the project `key` and writes them if
 /// there is a state directory. Over a file that cannot be read nothing is
-/// written or held, and that is the command's failure; any other is not:
-/// the list stays in memory.
+/// written or held, and that is the command's failure; a write that fails
+/// otherwise is told of, and the list stays in memory.
 fn save(context: &mut Context<'_, Open>, key: String, named: Named) -> Result<(), Error> {
     if let Some(dir) = state_dir(context)
-        && let Err(NotWritten::Unreadable { file, error }) = state::write(&dir, KIND, &key, &named)
+        && let Err(not_written) = state::write(&dir, KIND, &key, &named)
     {
-        return Err(unreadable(&file, &error));
+        if let NotWritten::Unreadable { file, why } = &not_written {
+            return Err(unreadable(file, *why));
+        }
+        not_written.tell();
     }
     if let Some(bookmarks) = context.other_state::<Bookmarks>() {
         bookmarks.lists.insert(key, named);
@@ -134,11 +125,11 @@ fn save(context: &mut Context<'_, Open>, key: String, named: Named) -> Result<()
     Ok(())
 }
 
-fn unreadable(file: &Path, error: &std::io::Error) -> Error {
+fn unreadable(file: &Path, why: Blocked) -> Error {
     let path = file.to_string_lossy();
     Error::not_permitted(
         "fs.unreadable",
-        format!("`{path}` cannot be read and is not written over: {error}"),
+        format!("`{path}` is not written over: it {why}"),
     )
     .with_data("path", path.as_ref().into())
 }
@@ -183,15 +174,15 @@ fn set(context: &mut Context<'_, Open>, p: SetParams) -> Result<Empty, Error> {
         return Err(invalid_name(&p.name));
     }
     let path = target(context.state_mut(), p.path.as_deref())?;
-    let mut current = current(context);
-    current.named.insert(p.name, path);
-    save(context, current.key, current.named)?;
+    let (mut named, key) = current(context)?;
+    named.insert(p.name, path);
+    save(context, key, named)?;
     Ok(Empty {})
 }
 
 fn listing(context: &mut Context<'_, Open>, _: NoParams) -> Result<List, Error> {
-    let bookmarks = current(context)
-        .named
+    let bookmarks = current(context)?
+        .0
         .iter()
         .map(|(name, path)| Listed {
             name: name.clone(),
@@ -203,18 +194,18 @@ fn listing(context: &mut Context<'_, Open>, _: NoParams) -> Result<List, Error> 
 }
 
 fn delete(context: &mut Context<'_, Open>, p: NameParams) -> Result<Empty, Error> {
-    let mut current = current(context);
-    if current.named.remove(&p.name).is_none() {
-        return Err(current.refusal.unwrap_or_else(|| not_set(&p.name)));
+    let (mut named, key) = current(context)?;
+    if named.remove(&p.name).is_none() {
+        return Err(not_set(&p.name));
     }
-    save(context, current.key, current.named)?;
+    save(context, key, named)?;
     Ok(Empty {})
 }
 
 fn jump(context: &mut Context<'_, Open>, p: NameParams) -> Result<Location, Error> {
     let threshold = long_line_threshold(context);
-    let path = current(context)
-        .named
+    let path = current(context)?
+        .0
         .get(&p.name)
         .cloned()
         .ok_or_else(|| not_set(&p.name))?;
@@ -262,8 +253,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document, else of the working directory. Bookmarks are \
              written to the user's state directory, so a later session on \
              the project has them. A file of them there that cannot be \
-             read is not written over, here or by `bookmark.delete`: error \
-             1003, `fs.unreadable`. Returns an empty object.",
+             read is not written over: error 1003, `fs.unreadable`, here \
+             and for the other `bookmark.*` commands. Returns an empty \
+             object.",
         ),
         set,
     )?;

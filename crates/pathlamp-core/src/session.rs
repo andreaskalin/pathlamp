@@ -306,7 +306,9 @@ impl Session {
             return;
         };
         for file in files.untold.take() {
-            if files.named < MOST_LEFT_OUT_NAMED {
+            if file.of_state() {
+                teller(&file.to_string());
+            } else if files.named < MOST_LEFT_OUT_NAMED {
                 files.named += 1;
                 teller(&file.to_string());
             } else {

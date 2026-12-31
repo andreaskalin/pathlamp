@@ -72,10 +72,13 @@ pathlamp's format) is copied to `<name>.json.damaged` before the file
 is first written anew; an older one of that name stays, and the next is
 `<name>.json.damaged.2`, then `.3`. The status line says so, with the
 path, and `pathlamp run` says it on standard error. One that cannot be
-read (no permission, an I/O error) is not written over: `bookmark.set`
-and `bookmark.delete` fail with error 1003 `fs.unreadable`, and for the
+read (no permission, an I/O error) is not written over: the
+`bookmark.*` commands fail with error 1003 `fs.unreadable`, and for the
 visited files and the search history, which are written by the way, the
-status line or standard error says it. Reading alone changes nothing.
+status line or standard error says it. A write that fails (a full disk,
+say) is told of in the same place, once for each file and reason; the
+command succeeds and the session keeps what it could not write. Reading
+alone changes nothing.
 
 ## Key bindings
 

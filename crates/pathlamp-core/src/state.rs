@@ -26,10 +26,12 @@ pub(crate) fn write<T: Serialize + DeserializeOwned>(
     key: &str,
     value: &T,
 ) -> Result<(), NotWritten> {
-    let bytes = serde_json::to_vec(value).map_err(std::io::Error::other)?;
-    write_kept(dir, &file(dir, kind, key), &bytes, |there| {
-        parse::<T>(there).is_some()
-    })
+    let file = file(dir, kind, key);
+    let bytes = serde_json::to_vec(value).map_err(|error| NotWritten::Failed {
+        file: file.clone(),
+        error: std::io::Error::other(error),
+    })?;
+    write_kept(dir, &file, &bytes, |there| parse::<T>(there).is_some())
 }
 
 fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
