@@ -152,6 +152,18 @@ fn the_job_ends_when_the_file_that_the_last_line_opened_is_parsed() {
     assert_eq!(ended.unwrap()["commands"]["ran"], 1);
 }
 
+/// Nothing it did needs the document, whatever the reader has open.
+#[test]
+fn a_program_that_prints_no_line_does_not_wait() {
+    // Its output is one blank line.
+    let mut desk = desk(|_, _| vec![("x", vec![])]);
+    let big = desk.big.clone();
+    desk.reader.open(&big);
+    let job = desk.printed("x");
+    assert_reading(&desk.reader.info(&big));
+    desk.all_ran(&job, 0);
+}
+
 /// Commands and keys are answered meanwhile, and move the reader.
 #[test]
 fn the_loop_goes_on_while_lines_wait() {
