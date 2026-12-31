@@ -1,5 +1,6 @@
 //! A release with no press before it, as zellij sends for the click that
-//! brings the focus back, changes nothing.
+//! brings the focus back, changes nothing; and a focus report forgets a
+//! press that is held, whose release went to another pane.
 
 mod click_ends_common;
 mod mouse_common;
@@ -57,4 +58,66 @@ fn guard_a_release_alone_leaves_the_focus_of_the_panes() {
     terminal.read(&release(pane));
 
     assert_eq!(terminal.marked(), before);
+}
+
+/// What the terminal sends between a press and the release the viewer gets
+/// after it, a read at a time; `None` lets some time go by.
+type Between = (&'static str, &'static [Option<&'static str>]);
+
+/// The reports that come between, each way they can; the release, `{}`, is
+/// read with the last report or on its own.
+const BETWEEN: [Between; 4] = [
+    (
+        "out, in, in one read",
+        &[Some("\x1b[O"), None, Some("\x1b[I{}")],
+    ),
+    (
+        "out, in, in two reads",
+        &[Some("\x1b[O"), None, Some("\x1b[I"), Some("{}")],
+    ),
+    ("only out", &[Some("\x1b[O"), None, Some("{}")]),
+    ("only in", &[Some("\x1b[I"), None, Some("{}")]),
+];
+
+/// The viewer is as before after a press on `pressed`, what comes
+/// `between` and a release on `released`, with every selection and without.
+fn a_report_forgets_the_press(between: Between) {
+    let (how, reads) = between;
+    let mut selections: Vec<Selection> = vec![("no selection", |_| {})];
+    selections.extend(Terminal::selections());
+    for (name, select) in selections {
+        for to in ["epsilon", "amma"] {
+            let mut terminal = Terminal::new(TEXT, "doc.txt");
+            select(&mut terminal);
+            let pressed = terminal.cell("alpha");
+            let released = terminal.cell(to);
+            let before = terminal.marked();
+
+            terminal.read(&press(pressed));
+            for read in reads {
+                match read {
+                    Some(bytes) => terminal.read(&bytes.replace("{}", &release(released))),
+                    None => terminal.pass(LATER),
+                }
+            }
+
+            assert_eq!(terminal.marked(), before, "{how}, {name}, to {to}");
+        }
+    }
+}
+
+#[test]
+fn the_focus_gone_and_back_forgets_a_held_press() {
+    a_report_forgets_the_press(BETWEEN[0]);
+    a_report_forgets_the_press(BETWEEN[1]);
+}
+
+#[test]
+fn the_focus_gone_alone_forgets_a_held_press() {
+    a_report_forgets_the_press(BETWEEN[2]);
+}
+
+#[test]
+fn the_focus_come_alone_forgets_a_held_press() {
+    a_report_forgets_the_press(BETWEEN[3]);
 }

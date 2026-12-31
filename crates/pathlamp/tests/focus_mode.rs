@@ -266,6 +266,17 @@ fn the_click_that_brings_the_focus_back_leaves_the_selection_and_the_cursor() {
     assert_eq!(scratch.ok("view.cursor", json!({})), cursor);
 }
 
+/// As in zellij: a press in the viewer let go in another pane, and the
+/// release alone of the click that comes back.
+#[test]
+fn a_press_let_go_elsewhere_makes_no_drag_of_the_click_that_comes_back() {
+    let scratch = Scratch::new();
+    let reports = "\x1b[<0;1;3M\x1b[O\x1b[I\x1b[<0;3;5m";
+    let (_harness, cursor) = clicked(&scratch, &[], reports);
+    assert_eq!(scratch.ok("sel.get", json!({}))["text"], "alpha");
+    assert_eq!(scratch.ok("view.cursor", json!({})), cursor);
+}
+
 #[test]
 fn inside_tmux_a_click_leaves_the_selection() {
     let scratch = Scratch::new();
