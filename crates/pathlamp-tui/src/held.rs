@@ -117,6 +117,10 @@ pub(crate) struct Held {
     /// divider, which shows the line above and the line below as well.
     shown: isize,
     pub(crate) screen_row: usize,
+    /// The rows from the top of the screen down to a cursor that the wheel
+    /// left off it ([`DocView::cursor_left`]), negative above it: the screen
+    /// goes on that far from the cursor. `None` for a cursor on the screen.
+    left_at: Option<isize>,
     /// The column cursor's offset ([`DocView::column`]); `None` also once
     /// the cursor mode has ended on the place
     /// ([`DocView::end_column`]).
@@ -191,6 +195,16 @@ pub(crate) struct HeldPlace {
 }
 
 impl Held {
+    /// The top of a screen of `rows` rows with the cursor on global line
+    /// `cursor`: that has it on `screen_row`, or as far off the screen as the
+    /// wheel left it.
+    fn top_for(&self, cursor: usize, screen_row: usize, rows: usize) -> usize {
+        match self.left_at {
+            Some(below) => cursor.saturating_add_signed(-below),
+            None => cursor.saturating_sub(screen_row.min(rows.saturating_sub(1))),
+        }
+    }
+
     pub(crate) fn hscroll(&self) -> usize {
         self.hscroll
     }
@@ -451,8 +465,7 @@ impl DocView {
                 if let Some(top) = top {
                     screen_row = cursor - top;
                 }
-                let above = screen_row.min(rows.saturating_sub(1));
-                self.settle_at(cursor.saturating_sub(above), cursor, rows);
+                self.settle_at(held.top_for(cursor, screen_row, rows), cursor, rows);
             } else {
                 self.column = Some(pos.offset);
             }
@@ -594,6 +607,10 @@ impl DocView {
             shape: self.shape(),
             shown: shown.cast_signed() - line.cast_signed(),
             screen_row,
+            left_at: self.cursor_left().then(|| {
+                let cursor = self.global_cursor().cast_signed();
+                cursor - self.global_top().cast_signed()
+            }),
             column: self.column,
             on_character: character.is_some(),
             hscroll: self.hscroll,
@@ -673,8 +690,8 @@ impl DocView {
         };
         let cursor = self.row_in_drawing(cursor, held.drawn);
         self.hscroll = self.hscroll_within(self.hscroll);
-        let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
-        self.settle_at(top, cursor, rows);
+        self.away = held.left_at.is_some();
+        self.settle_at(held.top_for(cursor, held.screen_row, rows), cursor, rows);
         let placed = if held.shown == 0 { offset } else { start };
         let cursor = self.global_cursor();
         self.placed = placed.map(|offset| (cursor, offset));
