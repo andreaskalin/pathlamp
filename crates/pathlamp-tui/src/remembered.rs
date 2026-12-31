@@ -44,6 +44,9 @@ pub(crate) struct Told {
     pub(crate) place: Place,
     /// Whether it is on a spacer row.
     pub(crate) spacer: bool,
+    /// Whether it was the free end of the selection, which is then where a new
+    /// layout has it when the view goes back.
+    is_free_end: bool,
 }
 
 /// The screen the wheel went to, while the view is on the remembered cursor
@@ -96,9 +99,13 @@ impl DocView {
         Some(row - self.base)
     }
 
-    /// The view on the remembered cursor, on the row of the screen it had.
-    fn show_remembered(&mut self, place: HeldPlace, rows: usize) {
+    /// The view on the remembered cursor, on the row of the screen it had, and
+    /// the selection's free end with it.
+    fn show_remembered(&mut self, place: HeldPlace, told: &Told, rows: usize) {
         self.show_again(place, rows);
+        if told.is_free_end {
+            self.free_at_cursor();
+        }
         self.park();
     }
 
@@ -108,8 +115,8 @@ impl DocView {
         let top = self.global_top();
         match self.remembered.take() {
             None => {}
-            Some(Remembered::Cursor(place, _)) => {
-                self.show_remembered(place, rows);
+            Some(Remembered::Cursor(place, told)) => {
+                self.show_remembered(place, &told, rows);
                 let cursor = self.global_cursor();
                 let on_screen = (top..top.saturating_add(rows)).contains(&cursor);
                 if on_screen && top != self.global_top() {
@@ -122,6 +129,7 @@ impl DocView {
                 let Some((free, text)) = free.zip(self.text.as_ref()) else {
                     return;
                 };
+                let (free, _) = free;
                 let line = text.line_col(free).0;
                 let cursor = self.locate_holding(line, free);
                 self.reveal_at(top, cursor, rows, margin);
@@ -159,11 +167,13 @@ impl ViewState {
             area.remembered = Some(Remembered::End);
             return;
         };
+        let spacer = area.spacer(area.cursor);
         let told = area.position().map(|position| Told {
             position,
             outline: area.outline_place(),
             place,
-            spacer: area.spacer(area.cursor),
+            spacer,
+            is_free_end: area.free_put() == Some((place.offset, spacer)),
         });
         let held = area.place_to_keep(line);
         if let Some((held, told)) = held.zip(told) {
@@ -200,7 +210,7 @@ impl ViewState {
         };
         let remembered = area.remembered.take();
         let (anchor, held): (Anchor, _) = (area.anchor(), area.held);
-        area.show_remembered(place, rows);
+        area.show_again(place, rows);
         let found = ask(self);
         let area = self.area_mut();
         area.stand(anchor);
@@ -222,8 +232,8 @@ impl ViewState {
             document: area.document_shown(),
             place: area.place_to_keep(None)?,
         };
-        if let Some(Remembered::Cursor(place, _)) = area.remembered.take() {
-            area.show_remembered(place, rows);
+        if let Some(Remembered::Cursor(place, told)) = area.remembered.take() {
+            area.show_remembered(place, &told, rows);
         }
         Some(screen)
     }

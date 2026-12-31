@@ -190,12 +190,21 @@ proptest! {
         // of others then, with the cursor put on the nearest it has.
         let compares = |step: &&Step| !(matches!(step, Format) && name.ends_with(".md"));
         for (at, step) in steps.iter().filter(compares).enumerate() {
+            let marked = viewer.selected();
             viewer.run(step);
             if !matches!(step, Wheel(..)) {
                 twin.run(step);
             }
             prop_assert!(viewer.is_on_screen(), "{at} {step:?}");
-            prop_assert_eq!(viewer.selected(), twin.selected(), "{} {:?}", at, step);
+            // In another layout the cursor may be on the next character, for
+            // want of its own; the wheel's selection is what it was until then.
+            match step {
+                Wheel(..) => prop_assert_eq!(viewer.selected(), marked, "{} {:?}", at, step),
+                Key(_) => {
+                    prop_assert_eq!(viewer.selected(), twin.selected(), "{} {:?}", at, step);
+                }
+                _ => {}
+            }
             prop_assert_eq!(viewer.cursor(), twin.cursor(), "{} {:?}", at, step);
             if twin.selected().is_null() {
                 // A reload has ended it.
