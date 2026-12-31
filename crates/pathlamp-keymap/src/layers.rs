@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
+use crate::sequence::ESC;
 use crate::{BindError, Bindings, Context, Key, Lookup, format};
 
 /// What a layer says about one key sequence.
@@ -215,15 +216,46 @@ impl Layers {
 
     /// [`bindings`](Layers::bindings) over the fall-through `chain`,
     /// nearest first, as [`ContextStack::chain`](crate::ContextStack::chain)
-    /// gives it for the contexts in effect.
+    /// gives it for the contexts in effect. `esc` runs at once in them only
+    /// where a built-in binding, not the user's, begins a sequence with it;
+    /// else it waits for the user's own ([`KeyLookup::esc_waits`]).
+    ///
+    /// [`KeyLookup::esc_waits`]: crate::KeyLookup::esc_waits
     pub fn bindings_in(&self, chain: &[Context]) -> Bindings {
         let mut bindings = Bindings::new();
+        bindings.esc_waits = !self.built_in_begins_with_esc(chain);
         for e in self.effective_in(chain) {
             bindings
                 .insert(&e.keys, e.command)
                 .expect("a layer holds no empty sequence");
         }
         bindings
+    }
+
+    /// Whether, the user's bindings aside, a sequence that begins with a
+    /// plain `esc` is in reach over `chain`: the nearest context that
+    /// binds one, or `esc` alone, which hides those further out, says.
+    fn built_in_begins_with_esc(&self, chain: &[Context]) -> bool {
+        let profile = self.profile.as_ref().map(|(_, layer)| layer);
+        let built_in = [Some(&self.base), profile];
+        for &context in chain {
+            let mut alone = false;
+            for layer in built_in.into_iter().flatten() {
+                for (keys, entry) in layer.map(context) {
+                    if keys[0] != ESC || !matches!(entry, Entry::Command(_)) {
+                        continue;
+                    }
+                    if keys.len() > 1 {
+                        return true;
+                    }
+                    alone = true;
+                }
+            }
+            if alone {
+                return false;
+            }
+        }
+        false
     }
 
     /// The resolved bindings of `context`, sorted by key notation. Each

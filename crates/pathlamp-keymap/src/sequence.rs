@@ -21,6 +21,9 @@ pub enum BindError {
 #[derive(Debug, Clone, Default)]
 pub struct Bindings {
     root: Node,
+    /// Whether a bound `esc` that begins sequences waits for them, as any
+    /// other key does.
+    pub(crate) esc_waits: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -43,11 +46,21 @@ pub enum Lookup<'a> {
 pub trait KeyLookup {
     /// Classifies `keys`.
     fn lookup(&self, keys: &[Key]) -> Lookup<'_>;
+
+    /// Whether a bound `esc` that begins sequences waits for them, as any
+    /// other key does ([`Resolver::feed`]).
+    fn esc_waits(&self) -> bool {
+        false
+    }
 }
 
 impl KeyLookup for Bindings {
     fn lookup(&self, keys: &[Key]) -> Lookup<'_> {
         Bindings::lookup(self, keys)
+    }
+
+    fn esc_waits(&self) -> bool {
+        self.esc_waits
     }
 }
 
@@ -104,7 +117,7 @@ const ANY_CHAR: Key = Key {
 };
 
 /// `esc` without a modifier.
-const ESC: Key = Key {
+pub(crate) const ESC: Key = Key {
     code: KeyCode::Esc,
     mods: Modifiers {
         ctrl: false,
@@ -233,7 +246,7 @@ impl Resolver {
     /// `esc` after such a pending sequence cancels without resolving.
     ///
     /// A plain `esc` that is both, typed with nothing pending, does not
-    /// wait: the outcomes are [`Outcome::Resolved`] for its own binding and
+    /// wait, unless the bindings say so ([`KeyLookup::esc_waits`]): the outcomes are [`Outcome::Resolved`] for its own binding and
     /// [`Outcome::Pending`] without a timeout, and `esc` stays the start of
     /// the sequences.
     pub fn feed(&mut self, bindings: &impl KeyLookup, key: Key) -> Vec<Outcome> {
@@ -254,6 +267,7 @@ impl Resolver {
         // them: it runs at once and stays their start.
         if esc
             && self.is_empty()
+            && !bindings.esc_waits()
             && let Lookup::Both(command) = bindings.lookup(&[key])
         {
             let command = command.to_string();
@@ -355,6 +369,7 @@ impl Resolver {
     /// feeds `key`, which so acts as itself.
     pub fn esc_lets_go(&self, bindings: &impl KeyLookup, key: Key) -> bool {
         self.count.is_none()
+            && self.fallback.is_none()
             && self.keys == [ESC]
             && key != ESC
             && bindings.lookup(&[ESC, key]) == Lookup::Unbound
