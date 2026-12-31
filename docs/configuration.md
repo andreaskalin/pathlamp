@@ -166,6 +166,19 @@ reports it as information. In one context a key that is both bound and
 the start of a longer sequence still runs after the key timeout, 50 ms,
 if nothing follows.
 
+A sequence of your own takes precedence over a shipped key that begins
+it. With `"S a"` under `[keys.document]` and no `"S"` of your own, the
+shipped `S` (send the selection) gives way: `S` waits for the `a` however
+long it takes, and `S` alone does nothing. So it is with every sequence
+that begins with a shipped key, such as `g s` in the less profile, where
+`g` alone is the first line. To have both, bind the key too: with `"S" =
+"view.send"` beside `"S a"`, `S` runs after the key timeout if nothing
+follows. This holds in the context you bind the sequence in, and in those
+that fall through to it and do not bind the key themselves. `esc` is the
+exception: it runs at once and still starts your sequence. `keys.lint`
+lists each shipped key that gives way, as information, and
+`keys.effective` no longer lists it.
+
 `pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
 map as a cheat sheet, a table per context. The bindings are read when the
