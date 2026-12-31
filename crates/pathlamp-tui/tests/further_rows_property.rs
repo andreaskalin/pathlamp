@@ -28,6 +28,9 @@
 //!   blanks at its end. In a record of two long fields beside each other it
 //!   is text, so there only characters are selected, not rows (what rows
 //!   select there has a test of its own, `further_rows_selected.rs`).
+//! * What is copied of rows is the lines of the file that they show a part of,
+//!   whole, and a record is several of them in the one file: each copy is
+//!   compared with the lines of its own file.
 //!
 //! The words have no doubled quotes: where a row ends with one is a matter of
 //! the quotes and not of the breaks.
@@ -150,6 +153,27 @@ fn plain(text: &str) -> String {
     text.replace('\n', " ").trim_end().to_owned()
 }
 
+/// Copies the selection; what was copied, if there is one.
+fn copy(view: &mut EventLoop) -> Option<String> {
+    dispatch(view, "sel.yank", json!({"target": "selection"})).ok()?;
+    copied().last().cloned()
+}
+
+/// The lines of the file `text` that what is marked has a part of, whole,
+/// where a copy takes them and not only what is marked.
+fn lines_taken(view: &mut EventLoop, text: &str) -> Option<String> {
+    let got = dispatch(view, "sel.get", json!({})).ok()?;
+    got.get("taken").filter(|taken| !taken.is_null())?;
+    let range = &got["range"];
+    let (start, end) = (
+        number(&range["start"]["offset"]),
+        number(&range["end"]["offset"]),
+    );
+    let first = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let last = text[end - 1..].find('\n').map_or(text.len(), |at| end + at);
+    Some(text[first..last].to_owned())
+}
+
 /// Runs `step`; what a copy copied. `alike` says that both sessions are at
 /// the same offset.
 fn run(view: &mut EventLoop, step: &Step, alike: bool) -> Option<String> {
@@ -180,10 +204,7 @@ fn run(view: &mut EventLoop, step: &Step, alike: bool) -> Option<String> {
             drop(dispatch(view, "mark.jump", json!({"name": "a"})));
         }
         Step::Select(mode) => drop(dispatch(view, "sel.start", json!({ "mode": mode }))),
-        Step::Copy => {
-            dispatch(view, "sel.yank", json!({"target": "selection"})).ok()?;
-            return copied().last().map(|text| plain(text));
-        }
+        Step::Copy => return copy(view).map(|text| plain(&text)),
         Step::Resize(width) => resize(view, *width),
         _ => {}
     }
@@ -214,6 +235,24 @@ fn assert_alike(text: &str, steps: &[Step]) -> Result<(), TestCaseError> {
     let (mut single, _other) = wrapped("t.csv", &one);
     prop_assert_eq!(shown(&mut several), shown(&mut single));
     for (at, step) in steps.iter().enumerate() {
+        if matches!(step, Step::Copy) {
+            let lines = (
+                lines_taken(&mut several, text),
+                lines_taken(&mut single, &one),
+            );
+            if lines.0.is_some() || lines.1.is_some() {
+                for (view, lines) in [(&mut several, lines.0), (&mut single, lines.1)] {
+                    let copied = copy(view);
+                    prop_assert!(copied.is_some(), "step {}: nothing copied", at);
+                    if lines.is_some() {
+                        prop_assert_eq!(copied, lines, "step {}: {:?}", at, step);
+                    }
+                }
+                let both = (shown(&mut several), shown(&mut single));
+                prop_assert_eq!(both.0, both.1, "step {}: {:?}", at, step);
+                continue;
+            }
+        }
         let alike = place(&mut several) == place(&mut single);
         let copies = (
             run(&mut several, step, alike),
