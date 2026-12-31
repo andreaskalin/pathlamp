@@ -98,6 +98,7 @@ What a user notices in each version of pathlamp, newest first.
 * **Two viewers in one project no longer lose each other's bookmarks, visited files and searches.** Each command reads
   the file anew, and a write adds only what its own viewer did, so what you set or delete in one is so in the other at
   its next command. 0.2.2 and older wrote the whole list they had in memory, and the last to write won.
+  A viewer of 0.2.2 that is still open does so also after the upgrade: quit all viewers and open them again.
 * **A small markdown file can no longer use up the memory with one very wide table cell.** This is the known fault of
   0.2.2. In such a table the wide cell is wrapped, and the table scrolls sideways.
 * **A project can no longer make git wait for ever** with a named pipe in the place of a file that git reads. pathlamp
