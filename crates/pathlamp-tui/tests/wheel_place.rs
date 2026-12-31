@@ -10,11 +10,19 @@ mod mouse_select_common;
 
 use mouse_select_common::*;
 use pathlamp_tui::EventLoop;
-use serde_json::json;
+use serde_json::{Value, json};
+use tempfile::TempDir;
 
 const WIDTH: u16 = 40;
 /// Ten rows of document between the breadcrumbs and the status line.
 const HEIGHT: u16 = 12;
+
+/// 120 lines, `line 001 alpha` and on.
+fn text() -> String {
+    (1..=120)
+        .map(|line| format!("line {line:03} alpha\n"))
+        .collect()
+}
 
 /// 120 lines that take three rows each at [`WIDTH`].
 fn wrapped() -> String {
@@ -118,4 +126,52 @@ fn a_new_layout_keeps_the_text_on_the_screen_as_without_a_selection() {
         }
     }
     assert!(lost.is_empty(), "{lost:#?}");
+}
+
+/// What a reader sees and what the next key goes by.
+fn state(view: &mut EventLoop) -> Value {
+    json!({
+        "rows": document_rows(view),
+        "cursor": ok(view, "view.cursor", json!({})),
+        "selection": selected(view),
+        "mode": status(view).contains("LINE"),
+    })
+}
+
+/// The lines `from` to `to` selected in the cursor mode, the cursor on `to`.
+fn by_lines(view: &mut EventLoop, from: u64, to: u64) {
+    ok(view, "view.cursor", json!({ "line": from }));
+    ok(view, "sel.start", json!({ "mode": "line" }));
+    ok(view, "view.cursor", json!({ "line": to }));
+}
+
+/// A viewer whose wheel took the screen `count` ticks from what `select`
+/// marked, and the twin whose wheel was never turned.
+fn wheeled(
+    text: &str,
+    name: &str,
+    select: impl Fn(&mut EventLoop),
+    (down, count): (bool, usize),
+) -> [(EventLoop, TempDir); 2] {
+    let mut viewers = [true, false].map(|_| selecting(text, name, WIDTH, HEIGHT));
+    for (view, _dir) in &mut viewers {
+        select(view);
+    }
+    ticks(&mut viewers[0].0, down, count);
+    viewers
+}
+
+/// `y` and `enter` end the selection and show its start, also when the
+/// cursor is there already.
+#[test]
+fn a_yank_of_a_selection_made_upwards_shows_its_start() {
+    for chord in ["y", "enter"] {
+        let viewers = wheeled(&text(), "log.txt", |view| by_lines(view, 6, 5), (true, 40));
+        let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+        for step in [chord, "j", "v"] {
+            key(&mut view, step);
+            key(&mut twin, step);
+            assert_eq!(state(&mut view), state(&mut twin), "{chord}, {step}");
+        }
+    }
 }
