@@ -101,6 +101,11 @@ fn guard_without_a_sequence_of_mine_the_key_sends() {
     }
 }
 
+fn bindings(session: &mut Session, context: &str) -> Vec<Value> {
+    let effective = call(session, "keys.effective", json!({"context": context}));
+    effective["bindings"].as_array().unwrap().clone()
+}
+
 /// The problems `keys.lint` lists as information about the reader's keys.
 fn told(session: &mut Session, params: Value) -> Vec<(String, String, String, String)> {
     let report = call(session, "keys.lint", params);
@@ -152,4 +157,16 @@ fn guard_keys_lint_says_nothing_of_keys_that_take_no_shipped_one() {
                 \"S b\" = \"config.list\"\n\"esc x\" = \"config.list\"\n";
     let (_dir, mut session, _) = session("less", keys);
     assert_eq!(told(&mut session, json!({})), []);
+}
+
+#[test]
+fn a_key_of_my_own_on_search_filter_lines_has_its_label() {
+    for profile in PROFILES {
+        let keys = "[keys.document]\n\"ctrl-g\" = \"search.filter_lines\"\n";
+        let (_dir, mut session, _) = session(profile, keys);
+        let bound = bindings(&mut session, "document");
+        let mine = bound.iter().find(|b| b["keys"] == "ctrl-g").unwrap();
+        assert_eq!(mine["label"], "filter lines", "{profile}");
+        assert_eq!(mine["group"], "search", "{profile}");
+    }
 }
