@@ -151,9 +151,10 @@ Design stances:
   cursor.
   Demo: `f1` opens help on the key sheet, `space` pages into the
   reference, `q` returns; `esc` removes the search highlight.
-* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 11 pts
-  Phase 6 (0.4), planned late on purpose: rows of a wrapped table told
-  apart, a row number in the record view, the active profile shown.
+* [ ] **Milestone 10 — Reading polish** ([milestone-10-reading-polish.md](milestone-10-reading-polish.md)) — 20 pts
+  Phase 9 (0.7, P144): rows of a wrapped table told apart, a row number in
+  the record view, the keys after a prefix, the current match, a search for
+  text as typed, resume after quitting.
   Demo: a wrapped table shows where each row starts; `x` says "row 3
   of 12"; the viewer names its profile.
 * [x] **Milestone 11 — Cursor mode** ([milestone-11-cursor-mode.md](milestone-11-cursor-mode.md)) — 31 pts
@@ -170,9 +171,8 @@ Design stances:
   Demo: the directory pane on `crates/` reads as a tree, not a page of
   links; the toc's arrows are visible and coloured by level.
 
-* [ ] **Milestone 13 — Finding and returning** ([milestone-13-finding-and-returning.md](milestone-13-finding-and-returning.md)) — 14 pts
-  Phase 6 (0.4): the current match stands out, a search for text as
-  typed, line numbers in markdown, resume after quitting.
-  Demo: search, name a line in a markdown file, quit, and resume there.
+* [ ] **Milestone 13 — Line numbers in markdown** ([milestone-13-finding-and-returning.md](milestone-13-finding-and-returning.md)) — 3 pts
+  Phase 6 (0.4, P144): a line in a rendered markdown file can be named.
+  Demo: read a line number in a markdown file.
 
-Total: 261 pts across 13 milestones.
+Total: 259 pts across 13 milestones.
