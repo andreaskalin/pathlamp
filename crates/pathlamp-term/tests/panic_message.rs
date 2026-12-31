@@ -238,3 +238,28 @@ fn a_worker_panic_after_leaving_writes_its_message_at_once_sanitised() {
         ],
     );
 }
+
+/// The message of a panic on the thread that entered, with the variables
+/// that ask for a backtrace set to `asked`.
+fn message_with_backtrace_set_to(asked: &str) -> String {
+    let fixture = Path::new(env!("CARGO_BIN_EXE_pathlamp-term-fixture"));
+    let options = Options {
+        env: ["RUST_BACKTRACE", "RUST_LIB_BACKTRACE"]
+            .map(|name| (name.to_owned(), asked.to_owned()))
+            .to_vec(),
+        ..Options::default()
+    };
+    let harness = Harness::spawn(fixture, &["enter", "panic"], SIZE, options).unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    let output = harness.output();
+    String::from_utf8_lossy(after_leaving(&output)).into_owned()
+}
+
+#[test]
+fn a_backtrace_is_in_the_message_only_when_it_is_asked_for() {
+    let plain = message_with_backtrace_set_to("0");
+    assert!(plain.contains("the main thread panics"), "{plain:?}");
+    assert!(!plain.contains("backtrace:"), "{plain:?}");
+    let asked = message_with_backtrace_set_to("1");
+    assert!(asked.contains("stack backtrace:"), "{asked:?}");
+}

@@ -341,7 +341,8 @@ fn a_narrowed_list_with_no_match_says_so_and_goes_nowhere() {
     let (mut view, _tmp, _root) = searched();
     narrow(&mut view, "txt");
     let fed = key(&mut view, "esc n");
-    let error = &fed["dispatched"][0]["error"];
+    // `esc` runs a command of its own first.
+    let error = &fed["dispatched"][1]["error"];
     assert_eq!(error["message"], "no match in the narrowed list", "{fed}");
     assert!(at(&mut view).0.starts_with("results:filter_lines:"));
 }

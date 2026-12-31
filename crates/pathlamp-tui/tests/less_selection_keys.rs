@@ -124,7 +124,7 @@ fn an_esc_sequence_after_the_selection_is_ended_runs_as_without_one() {
     key(&mut view, "esc");
     assert!(matches(&mut view) > 0);
 
-    assert!(ran(&mut view, "esc").is_empty());
+    assert_eq!(ran(&mut view, "esc"), ["view.clear_link"]);
     assert_eq!(ran(&mut view, "u"), ["search.clear"]);
 
     assert_eq!(matches(&mut view), 0);

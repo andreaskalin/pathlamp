@@ -129,12 +129,18 @@ that does not parse and a command that does not exist are each reported
 with the file and line (see Inspecting) and skipped; the other bindings
 still apply.
 
+A link selected with `view.goto target=link` stays selected until a
+motion or a jump, also one that moves nothing; `view.clear_link` and
+`search.clear` end it too. A scroll with `keep_selection`, which is what
+the wheel does, leaves it.
+
 `link` is in effect in the document while `view.follow` has something to
-follow: a selected link of which something is on the screen (one beside
-the screen, in a table or a line scrolled sideways, is not), or, with none
-selected, the entry on the cursor's line of a list of results or of a
-directory. In such a list, in every profile, a selected entry that is out
-of sight counts as none: `view.follow` opens the one on the cursor's line.
+follow: a selected link of which something is on the screen (one above,
+below or beside it is not), or, with none selected, the entry on the
+cursor's line of a list of results or of a directory. In every profile a
+selected link that is out of sight counts as none: `view.follow` then
+opens the entry on the cursor's line of a list, and elsewhere has nothing
+to follow.
 In a pane, the help, the cursor mode, the record view and with a
 selection it is not. The less profile binds `enter` there, so that it
 follows a link or opens an entry, and is a line down everywhere else.
@@ -145,6 +151,9 @@ wins over `document` while there is something to follow:
 [keys.link]
 "o" = "view.follow"
 ```
+
+With a selection in the record view or in the help, `select` is asked
+first, then `record` or `help`, then `document`.
 
 A context that falls through to `document` (`toc`, `dir`, `results`,
 `select`, `help`, `cursor`, `record` and `link`) is asked first, and the innermost context
@@ -159,7 +168,22 @@ help, `g ?` goes back, and `g g` is still the top, since the help binds
 listed for the inner context by `keys.effective`, and `keys.lint`
 reports it as information. In one context a key that is both bound and
 the start of a longer sequence still runs after the key timeout, 50 ms,
-if nothing follows.
+if nothing follows. `esc` is the exception where a built-in binding begins
+a sequence with it, as in the less profile's document: there it runs at
+once when pressed and still begins the sequences, yours among them, and a
+key after it that goes on with none of them does what it does by itself.
+
+A key that got its binding after version 0.2.2 takes nothing from a
+sequence of your own that begins with it. These are `S` (send the
+selection) in all three profiles, and `v`, `tab` and `shift-tab` in the
+less profile, each in `document`. With `"S a"` under `[keys.document]`
+and no `"S"` of your own, the shipped `S` gives way: it waits for the `a`
+however long it takes, and `S` alone does nothing. To have both, bind the
+key too: with `"S" = "view.send"` beside `"S a"`, `S` runs after the key
+timeout if nothing follows. `keys.lint` lists each shipped key that gives
+way, as information, and `keys.effective` no longer lists it. Every other
+shipped key stays: with `"g s"` in the less profile, `g` alone is still
+the first line, after the key timeout.
 
 `pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
@@ -200,7 +224,9 @@ From the directory pane, help first returns focus to the document, as
 While it is shown the keys resolve in the `help` context, which falls
 through to `document`: there the help key and `q` go back to where you
 were, so `q` quits only from outside the help. Bindings under
-`[keys.help]` apply in the help alone.
+`[keys.help]` apply in the help alone. A selection made with the mouse
+in the help has the `select` context before these, as in a document: the
+copy key copies it and `esc` ends it.
 
 A project search has keys of its own: `g /` in the vi and emacs
 profiles, `esc /` in the less profile, opens the project prompt (`*`),
@@ -348,7 +374,9 @@ The rows `j` and `k` go to are the ones with text and every blank row,
 the empty lines of the source and the blank rows between two blocks
 alike; the top and bottom of a code block's frame, a table's rule and a
 thematic break are stepped over. On a blank row the cursor is one
-reversed cell where the line's text would start. The document's keys
+reversed cell where the line's text would start. Outside the mode the
+line you are on is in bold, and a blank row, where bold is not seen, has
+the same one reversed cell, unless something is selected. The document's keys
 that the mode does not take still work in it (`d` and `u` for half a
 page, say): they scroll as they always do, with the pager's margin, and
 the cursor rides along.
@@ -366,6 +394,8 @@ be one long line. An empty line is its line end, and a blank row between
 two blocks adds nothing to the text. A blank row inside a selection, by
 rows or by characters, is marked with one cell, as in vi; a selection of
 such rows alone is empty, and `y` copies nothing and stays in the mode.
+In a file shown as text or source, and in a code block, an empty line
+that the selection begins or ends on is marked in the same way.
 `v` and `V` switch between characters and rows without moving the ends.
 
 A selection made with the mouse outside the mode (see Mouse) is not the

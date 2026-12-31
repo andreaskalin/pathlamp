@@ -11,6 +11,42 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **The cursor is not marked after a search that is given up, on a diagram shown as written.** A mermaid diagram and a
+  paragraph, height 10: cursor mode on, search for `a` and accept, `=`, then type `ash` in a search and press esc. The
+  first cell was marked before the search and is not after it; the reported place is the same. Seen by a random test,
+  which can fail so in any run: `crates/pathlamp-tui/tests/drawn_search_property.rs` ("given up"), seed
+  `b0e8f227c7b1e63a756e7df832732523adff1682b8a1d258ab9b35a1d72e8c44`. Found 2026-12-31 by rows-share-their-prefixes,
+  and older than it; new in 0.3, as diagrams are.
+* **A key sequence of the reader's own does nothing in a prompt or among the hints.** With `"g b"` under `[keys.prompt]`,
+  `: g b` types `b`: the contexts of the prompt, the hints and a question are taken off and put back after every key, and
+  the keys typed so far go with them (`crates/pathlamp-tui/src/front_end.rs`). Single keys work. By reading and in test
+  programs; older. Found 2026-12-31 by moving-on-ends-the-choice-of-a-link.
+* **`S` sends though the key file has a sequence `S a`, when that was not loaded.** A row with an unknown command is
+  skipped, and a file that does not parse gives no keys at all; pathlamp says so, but `S` is then the shipped key and
+  sends the selection to the paired pane. To see it: `"S a" = "no.such"`, a selection, a paired pane, `S`. Suggested: a
+  skipped row still holds its first key, and a reload that does not parse keeps the keys from before. Found 2026-12-31 by
+  the review of own-sequence-before-a-shipped-key.
+* **In rendered markdown an empty line at an end of a mouse selection is copied but not marked.** `# T`, an empty line,
+  `para one`: a drag from the empty row to the paragraph copies `"\npara one"`. The cursor mode marks it. Older; found
+  2026-12-31 by the review of empty-entry-seen-in-a-selection (`empty_line` in `crates/pathlamp-tui/src/column.rs`).
+* **A reload that puts markup where the cursor's character was leaves the cursor and the session a character apart.** In
+  `a.md` with `p0\n\nsee xx here\n`, turn the cursor mode on, go to the first `x`, and write `see **xx** here` in the
+  file: the cursor shows the space before, the session the first `*`. Found 2026-12-31 by heading-letter-over-reload.
+* **`t` in a directory outside a repository makes an index of another directory:** of the one pathlamp was started in, not
+  of the one shown. Seen in a test program, not tried in the viewer. Found 2026-12-31 by the review of the chosen link.
+* **A blank line has two line numbers in a markdown file that draws nothing.** In `doc.md` with `\n\n[l]: x.md\n\n` (a link
+  definition and blank lines alone), from line 3: a typed line number of a blank line leaves the session on line 3, and a
+  jump there on line 1. Only a script sees it. Found by a random test on GitHub,
+  `a_blank_line_has_one_row_however_it_is_gone_to` in `crates/pathlamp-tui/tests/blank_line_typed.rs`; the test leaves
+  such files out until then (`draws`).
+* **Each highlighting job fills caches that are not freed.** The regular expressions of the highlighter keep a set of
+  caches for each thread, up to some nine, and each job is a thread of its own. A 4 kB `.rs` file that is written 50
+  times takes the viewer from 41 to 103 MB, where it stays. One long-lived thread for these jobs kept it at 43 MB in a
+  trial; the price is that one document's colours wait for another's. Found 2026-12-31 by the search for the memory of
+  a followed file; the same in 0.2.2.
+* **The event `sym.upgraded` copies the whole outline.** With 30,000 functions in a file that is some 630 MB for a
+  moment, and keys wait 0.4 to 0.7 s; nothing to notice in ordinary files. The viewer gets the event and does not use it.
+  Found as the one above; the same in 0.2.2.
 * **A file written again with the same text moves the reader to line 1.** With `user.follow` on, `touch` a file that is
   open, or write the same bytes again: the reader is moved to line 1 though no line differs. `docs/command-signatures.md`
   does not say what a reload without a changed line gives, and a test pins line 1. Recommended: the reader stays.

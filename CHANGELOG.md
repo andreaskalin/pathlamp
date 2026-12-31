@@ -38,6 +38,13 @@ What a user notices in each version of pathlamp, newest first.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
   links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.
+* **A link you chose with `tab` is let go when you move on**, in every profile, so that `enter` never follows a link
+  you have left behind. After `tab` and `j` in a list, `enter` opens the entry you are on; it opened the one chosen. A key
+  or a click that moves the cursor, the page or the document ends the choice, and so does `esc`. The wheel leaves it, and
+  while the link is off the screen `enter` does not follow it. In
+  less, a lone `esc` now does that, and a key after it that begins no `esc` sequence acts as itself: `esc` then `tab`
+  chooses a link. A script ends the choice with `view.clear_link`; `search.clear` ends it too, and `view.scroll` keeps it
+  with `keep_selection`.
 * **In the less profile `y` copies what you selected with the mouse.** It scrolled a line up and copied nothing. Now
   `y` copies a selection and `esc` ends it, as in the vi profile. With a selection `esc` does only that: press it
   again for `esc u`, `esc v` and the other `esc` keys. `v` opens the editor, as in `less`.
@@ -81,7 +88,9 @@ What a user notices in each version of pathlamp, newest first.
   see where a link goes and how a table is typed. Search, copying, links and the contents pane work in both views.
 * **`S` sends what is selected to another pane**, in all three key profiles (`view.send`). The first time, in zellij and
   tmux, a list of the panes opens, with the agents first: type to narrow it, and `enter` picks a pane and sends. After
-  that `S` sends there at once. A key of your own on `S` stays yours (`docs/configuration.md`).
+  that `S` sends there at once. A key of your own on `S` stays yours, and so does a sequence
+  that begins with it, as `"S a"`: `S` then waits for the `a`, and alone it does nothing unless you bind `S` too. The
+  same goes for the other keys that are new since 0.2 (`keys.lint` lists them; `docs/configuration.md`).
 * **The list of panes has a heading over its columns**, and what you type is looked for in all that a row shows, the
   title too. Panes matched by their title alone come last, since a program can choose its title.
 * **Sending and pairing say what happened**, such as `sent to terminal_2 (claude)`, or why nothing was sent.
@@ -94,6 +103,9 @@ What a user notices in each version of pathlamp, newest first.
 * **The lines that have changed since the last commit are marked in CSV and TSV files too**, once you have asked git.
 * **`W` cuts a list of results to one row for each result**, and `,` and `.` scroll it sideways. The key did nothing
   there. A list starts wrapped, also with `view.wrap = false`, as before.
+* **For your own keys in the less profile:** a key or a sequence under `[keys.document]` gives way while there is
+  something to follow (`enter`) or text is selected (`y`, `esc`). To have it there too, bind `enter` under `[keys.link]`,
+  and `y` or `esc` under `[keys.select]`.
 * **For your own keys and themes:** the key context `link` is in effect where there is something to follow. The theme
   classes `math.inline`, `math.block`, `diagram.node`, `diagram.edge`, `diagram.label` and `diagram.group` are new.
 * **For scripts:** `doc.draw` gives a diagram as rows of text and a formula as SVG. `doc.links` takes a `range`,
@@ -101,8 +113,13 @@ What a user notices in each version of pathlamp, newest first.
 
 ### Mended faults
 
-* **Following a large source file that is written often no longer fills the memory.** After each write the colouring of
-  the text before went on to its end; it stops at once now.
+* **The line you are on is seen when it is empty.** After a jump to an empty line, such as `enter` on an empty entry of
+  a list, no row had a mark. Now its row has one reversed cell.
+* **An empty line at either end of a selection is marked** in files shown as text or source, in code blocks and in
+  lists of results. A drag from or to an empty line or an empty entry marked the rows with text only, though `y` copied
+  the empty line too.
+* **What you mark in the help with the mouse can be copied.** `y` did nothing there, or scrolled a line up in the less
+  profile, and `esc` left the selection. Now they copy it and end it, as in a document.
 * **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
   parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
   the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and
@@ -144,6 +161,14 @@ What a user notices in each version of pathlamp, newest first.
 * **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
   lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
   gone at the next piece of the input, until `n`.
+* **Following goes on to the last of two quick writes.** When a file was written twice in quick succession,
+  `user.follow` could stay at the first change, or go on to line 1 a second later, and the list of changes said the
+  same. Both now have the line of the last text.
+* **Following a large source file that is written often no longer fills the memory.** After each write the colouring of
+  the text before went on to its end; it stops at once now.
+* **A batch of `pathlamp run --batch` can wait for a job.** `job.wait` for a job that is running was error 1004
+  there; now it waits and answers with the result, and keeps `timeout_ms`. So `search.tree` and `job.wait` in one batch
+  give the result every time.
 * **A command typed at the `:` prompt says what it did, as its key does.** `:view.follow` on a link to the network or
   on an image, `:sel.yank target=line` and `:config.toggle` left an empty message line. What they say stays until the
   next key.

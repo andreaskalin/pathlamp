@@ -15,9 +15,9 @@
 //!   since) only focuses the pane.
 //! * A wheel tick does nothing while the link hints are showing, and
 //!   while a selection is active it scrolls a line and leaves it.
-//! * A click on a link that leads nowhere leaves the view exactly as
-//!   `enter` on that link does: the link focused, the cursor on its
-//!   line.
+//! * A click on a link that leads nowhere shows what `enter` on that
+//!   link does, the cursor on its line, but leaves no link chosen: the
+//!   click moved the cursor.
 
 mod mouse_common;
 
@@ -302,7 +302,7 @@ fn a_wheel_tick_while_a_selection_is_active_scrolls_a_line_and_leaves_it() {
 // ----- a click on a link that leads nowhere is enter on that link
 
 #[test]
-fn a_click_on_a_link_whose_target_is_missing_leaves_the_view_as_enter_on_it_does() {
+fn a_click_on_a_link_whose_target_is_missing_shows_what_enter_does_and_chooses_nothing() {
     let (_tmp, root) = tree();
     let path = root.join("a.md");
     let mut twin = viewing_path(&path, size(), true);
@@ -320,14 +320,10 @@ fn a_click_on_a_link_whose_target_is_missing_leaves_the_view_as_enter_on_it_does
     let (col, row) = cell_of(&mut view, "nowhere", 1);
     click(&mut view, col, row);
 
-    assert_eq!(state(&mut view), state(&mut twin));
-    // The link is the focused one: `enter` now tries it again, and the
-    // other link is one step back.
-    ok(
-        &mut view,
-        "view.goto",
-        json!({"target": "link", "direction": "prev"}),
-    );
-    key(&mut view, "enter");
-    assert_eq!(current(&mut view), "b.md");
+    let mut expected = state(&mut twin);
+    assert_eq!(expected["panes"]["context"], "link", "premise");
+    expected["panes"]["context"] = json!("document");
+    assert_eq!(state(&mut view), expected);
+    let error = dispatch(&mut view, "view.follow", json!({})).expect_err("no link is chosen");
+    assert_eq!(error["data"]["kind"], "view.no_link", "{error}");
 }

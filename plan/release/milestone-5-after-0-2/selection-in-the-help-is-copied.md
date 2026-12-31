@@ -12,10 +12,16 @@ so that the help is a document like the others.
 
 ## Acceptance criteria
 
-- [ ] In the help, under each shipped profile: drag, then the profile's copy key: copied, the help stands still. `esc` ends the selection first, then does as today.
-- [ ] The help's own keys are as before without a selection.
+- [x] In the help, under each shipped profile: drag, then the profile's copy key: copied, the help stands still. `esc` ends the selection first, then does as today.
+- [x] The help's own keys are as before without a selection.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. After less-profile-copies-a-mouse-selection. One implementer, test-first.
 * **Points:** 1. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red: `6c63a7fbb`, `1ce32babf`.
+* `select` was left out in the help because it fell through to `document`, where `q` closes the viewer. It falls through to `help` first now, as it does above `record`.
+* The other copy keys, a reader's own `[keys.select]` and `S` work in the help as in a document; `S` was tried without a paired pane only.

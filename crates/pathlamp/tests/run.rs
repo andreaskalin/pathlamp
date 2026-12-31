@@ -509,6 +509,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "user.send_wezterm",
             "user.send_zellij",
             "view.answer",
+            "view.clear_link",
             "view.column",
             "view.cursor",
             "view.follow",

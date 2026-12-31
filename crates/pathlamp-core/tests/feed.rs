@@ -451,14 +451,14 @@ mod less_profile {
     }
 
     #[test]
-    fn esc_u_clears_the_search_and_a_lone_esc_does_nothing() {
-        assert_eq!(fed("esc u"), ["search.clear"]);
+    fn esc_u_clears_the_search_and_a_lone_esc_ends_the_choice_of_a_link() {
+        assert_eq!(fed("esc u"), ["view.clear_link", "search.clear"]);
         let mut session = Session::new();
         session
             .dispatch("keys.profile", json!({"name": "less"}))
             .unwrap();
         let dispatched = feed(&mut session, json!({"keys": "esc", "wait": true}));
-        assert!(dispatched.is_empty());
+        assert_eq!(commands(&dispatched), ["view.clear_link"]);
     }
 
     #[test]
