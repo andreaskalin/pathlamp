@@ -78,7 +78,7 @@ published moves on in the same way, to
 * [x] [What 0.2.2 left behind is read by 0.3, and 0.3 is no slower](milestone-5-after-0-2/upgrade-from-0-2-2.md) — 2 pts (found 2026-12-31, asked what stands before 0.3)
 * [x] [A state file that cannot be read is put aside, not written over](milestone-5-after-0-2/damaged-state-is-kept.md) — 3 pts (found 2026-12-31 by upgrade-from-0-2-2; older)
 * [x] [Two viewers in one project do not lose each other's bookmarks](milestone-5-after-0-2/sessions-keep-each-others-state.md) — 3 pts (found 2026-12-31 by damaged-state-is-kept, by reading; older; after it)
-* [ ] [Closing the file finder takes "walking: N files" back](milestone-5-after-0-2/walking-words-go-with-the-finder.md) — 1 pts (found 2026-12-31 by a `ci` run; older)
+* [x] [Closing the file finder takes "walking: N files" back](milestone-5-after-0-2/walking-words-go-with-the-finder.md) — 1 pts (found 2026-12-31 by a `ci` run; older)
 * [ ] [The cursor line is seen on an empty line too](milestone-5-after-0-2/cursor-line-seen-on-an-empty-line.md) — 1 pts (found by Andreas in the demos 2026-12-30)
 * [ ] [An empty entry at the end of a selection is marked](milestone-5-after-0-2/empty-entry-seen-in-a-selection.md) — 1 pts (found by Andreas in the demos 2026-12-30)
 * [ ] [The list of panes says what its columns are](milestone-5-after-0-2/pane-list-names-its-columns.md) — 1 pts (found by Andreas in the demos 2026-12-30)
