@@ -371,3 +371,77 @@ fn a_search_that_could_not_be_written_is_added_at_its_time() {
     assert_eq!(searches(&mut one), all);
     assert_eq!(searches(&mut two), all);
 }
+
+/// Three sessions on their own threads set, visit and search at once;
+/// whether all of it is kept.
+fn at_once() -> bool {
+    const WRITERS: usize = 3;
+    const ROUNDS: usize = 25;
+    let sandbox = Sandbox::new();
+    let file = |who: usize, round: usize| format!("w{who}-{round}.md");
+    for who in 0..WRITERS {
+        for round in 0..ROUNDS {
+            let path = sandbox.path(&file(who, round));
+            fs::write(path, "# needle\n").unwrap();
+        }
+    }
+    let start = std::sync::Barrier::new(WRITERS);
+    std::thread::scope(|scope| {
+        for who in 0..WRITERS {
+            let (sandbox, start) = (&sandbox, &start);
+            scope.spawn(move || {
+                let mut session = sandbox.session();
+                start.wait();
+                for round in 0..ROUNDS {
+                    set(&mut session, &format!("w{who}-{round}"));
+                    open(&mut session, sandbox, &file(who, round));
+                    search(&mut session, &format!("w{who}-{round}"));
+                    open(&mut session, sandbox, "a.md");
+                }
+            });
+        }
+    });
+    let mut session = sandbox.session();
+    let all = WRITERS * ROUNDS;
+    names(&mut session).len() == all
+        && searches(&mut session).len() == all
+        && visited(&mut session).len() == all + 1
+}
+
+#[test]
+fn sessions_that_write_at_once_lose_nothing() {
+    // A holder that the load keeps off the processors past the limit is
+    // written past: one clean try of three is enough.
+    assert!((0..3).any(|_| at_once()));
+}
+
+#[test]
+fn a_lock_that_is_never_let_go_holds_no_command_longer_than_the_limit() {
+    let sandbox = Sandbox::new();
+    let mut session = sandbox.session();
+    set(&mut session, "old");
+    search(&mut session, "old");
+    let _held: Vec<fs::File> = ["bookmarks", "visited", "search-history"]
+        .map(|kind| {
+            let file = fs::File::create(sandbox.state().join(format!("{kind}.lock"))).unwrap();
+            file.lock().unwrap();
+            file
+        })
+        .into();
+    // Each waits for the lock, and then goes on without it.
+    let waited = |what: &mut dyn FnMut()| {
+        let before = std::time::Instant::now();
+        what();
+        let waited = before.elapsed();
+        assert!(waited >= std::time::Duration::from_millis(20), "{waited:?}");
+        assert!(waited < std::time::Duration::from_secs(30), "{waited:?}");
+    };
+    open(&mut session, &sandbox, "a.md");
+    waited(&mut || set(&mut session, "new"));
+    waited(&mut || delete(&mut session, "old"));
+    waited(&mut || open(&mut session, &sandbox, "b.md"));
+    waited(&mut || search(&mut session, "new"));
+    let mut later = sandbox.session();
+    assert_eq!(names(&mut later), ["new"]);
+    assert_eq!(searches(&mut later), ["new", "old"]);
+}

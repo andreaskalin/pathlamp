@@ -7,7 +7,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Creates `dir` and any missing parents, each one made private (0700 on
 /// Unix). A directory that exists already and is `dir` itself or lies
@@ -58,6 +58,15 @@ pub fn write_private_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// `AlreadyExists` error: of two that write one name at once, one does.
 pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     create_new_private(path, bytes)
+}
+
+/// A lock that is held until this is dropped.
+#[derive(Debug)]
+pub struct Lock(fs::File);
+
+/// Takes the lock of the file at `path`.
+pub fn lock(_path: &Path, _patience: Duration) -> Option<Lock> {
+    None
 }
 
 /// Whether `path` is private to the user: on Unix, no permission bit is set
@@ -233,4 +242,50 @@ mod tests {
         let names = fs::read_dir(&root).unwrap().count();
         assert_eq!(names, 2);
     }
+
+    #[test]
+    fn a_lock_is_one_holders_until_it_is_let_go() {
+        umask_022();
+        let (_root_tmp, root) = scratch("lock");
+        let path = root.join("x.lock");
+        let held = lock(&path, Duration::from_secs(10)).expect("nobody holds it");
+        assert_eq!(mode(&path), 0o600);
+        let limit = Duration::from_millis(30);
+        let before = std::time::Instant::now();
+        assert!(lock(&path, limit).is_none());
+        assert!(before.elapsed() >= limit);
+        drop(held);
+        assert!(lock(&path, limit).is_some());
+        assert!(path.exists(), "the file stays, held or not");
+    }
+
+    #[test]
+    fn a_lock_that_is_let_go_while_it_is_waited_for_is_taken() {
+        let (_root_tmp, root) = scratch("lock-wait");
+        let path = root.join("x.lock");
+        let held = lock(&path, Duration::ZERO).expect("nobody holds it");
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                drop(held);
+            });
+            assert!(lock(&path, Duration::from_secs(60)).is_some());
+        });
+    }
+
+    #[test]
+    fn no_lock_is_taken_through_a_symlink_or_on_a_pipe() {
+        let (_root_tmp, root) = scratch("lock-link");
+        let target = root.join("target");
+        std::os::unix::fs::symlink(&target, root.join("link.lock")).unwrap();
+        assert!(lock(&root.join("link.lock"), Duration::ZERO).is_none());
+        assert!(!target.exists());
+        let made = std::process::Command::new("mkfifo")
+            .arg(root.join("pipe.lock"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(lock(&root.join("pipe.lock"), Duration::ZERO).is_none());
+    }
+
 }
