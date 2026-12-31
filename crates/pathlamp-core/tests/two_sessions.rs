@@ -2,10 +2,13 @@
 //! the dispatcher: what one keeps there (bookmarks, visited files,
 //! searches) is not lost to what another writes.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
 use pathlamp_core::Session;
+use pathlamp_core::jobs::handle_job;
+use proptest::prelude::*;
 use serde_json::{Value, json};
 
 /// A throwaway directory holding a project and a state directory,
@@ -121,5 +124,180 @@ fn a_bookmark_of_one_name_set_in_both_is_the_last() {
     for session in [&mut one, &mut two] {
         let list = call(session, "bookmark.list", json!({}));
         assert_eq!(list["bookmarks"][0]["path"], sandbox.path("c.md"));
+    }
+}
+
+fn visited(session: &mut Session) -> Vec<String> {
+    let list = call(session, "nav.visited", json!({}));
+    let list = list["entries"].as_array().unwrap();
+    list.iter()
+        .map(|entry| entry["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn search(session: &mut Session, pattern: &str) {
+    let handle = call(session, "search.tree", json!({ "pattern": pattern }));
+    let job = handle_job(&handle)
+        .expect("a handle")
+        .to_owned();
+    session
+        .wait_job(&job, Some(std::time::Duration::from_secs(60)))
+        .unwrap();
+}
+
+fn searches(session: &mut Session) -> Vec<String> {
+    let history = call(session, "search.history", json!({}));
+    let history = history["entries"].as_array().unwrap();
+    history
+        .iter()
+        .map(|entry| entry["pattern"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn what_each_of_two_sessions_visits_is_listed_in_both() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    open(&mut one, &sandbox, "b.md");
+    open(&mut two, &sandbox, "c.md");
+    open(&mut one, &sandbox, "d.md");
+    let all = ["d.md", "c.md", "b.md", "a.md"].map(|file| sandbox.path(file));
+    assert_eq!(visited(&mut one), all);
+    assert_eq!(visited(&mut two), all);
+    assert_eq!(visited(&mut sandbox.session())[1..], all[..3]);
+}
+
+#[test]
+fn what_each_of_two_sessions_searches_is_listed_in_both() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    search(&mut one, "first");
+    search(&mut two, "second");
+    search(&mut one, "third");
+    for session in [&mut one, &mut two, &mut sandbox.session()] {
+        assert_eq!(searches(session), ["third", "second", "first"]);
+    }
+    // A repeat of what the other searched last is one entry.
+    search(&mut two, "third");
+    assert_eq!(searches(&mut one), ["third", "second", "first"]);
+}
+
+/// The longest history of the property test.
+const HISTORY: usize = 4;
+
+/// What one of the sessions does.
+#[derive(Debug, Clone)]
+enum Command {
+    Set(usize, usize),
+    Delete(usize),
+    Visit(usize),
+    Search(usize),
+    ListBookmarks,
+    ListVisited,
+    ListSearches,
+}
+
+/// One list for all the sessions.
+#[derive(Default)]
+struct Model {
+    bookmarks: BTreeMap<String, String>,
+    visited: Vec<String>,
+    searches: Vec<String>,
+}
+
+impl Model {
+    fn visit(&mut self, path: String) {
+        self.visited.retain(|there| *there != path);
+        self.visited.insert(0, path);
+    }
+
+    fn search(&mut self, pattern: &str) {
+        if self.searches.first().is_none_or(|newest| newest != pattern) {
+            self.searches.insert(0, pattern.to_owned());
+            self.searches.truncate(HISTORY);
+        }
+    }
+}
+
+fn command() -> impl Strategy<Value = Command> {
+    prop_oneof![
+        (0..3usize, 0..FILES.len()).prop_map(|(name, file)| Command::Set(name, file)),
+        (0..3usize).prop_map(Command::Delete),
+        (0..FILES.len()).prop_map(Command::Visit),
+        (0..6usize).prop_map(Command::Search),
+        Just(Command::ListBookmarks),
+        Just(Command::ListVisited),
+        Just(Command::ListSearches),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 32,
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn several_sessions_keep_what_one_list_would(
+        sessions in 2..=3usize,
+        commands in prop::collection::vec((0..3usize, command()), 1..25),
+    ) {
+        let sandbox = Sandbox::new();
+        let mut model = Model::default();
+        let mut open_sessions = Vec::new();
+        for _ in 0..sessions {
+            let mut session = sandbox.session();
+            call(
+                &mut session,
+                "config.set",
+                json!({"name": "search.history_size", "value": HISTORY}),
+            );
+            open_sessions.push((session, 0));
+            model.visit(sandbox.path(FILES[0]));
+        }
+        for (who, command) in commands {
+            let (session, current) = &mut open_sessions[who % sessions];
+            match command {
+                Command::Set(name, file) => {
+                    let (name, path) = (format!("n{name}"), sandbox.path(FILES[file]));
+                    call(session, "bookmark.set", json!({"name": name, "path": path}));
+                    model.bookmarks.insert(name, path);
+                }
+                Command::Delete(name) => {
+                    let name = format!("n{name}");
+                    let deleted = session.dispatch("bookmark.delete", json!({ "name": name }));
+                    prop_assert_eq!(deleted.is_ok(), model.bookmarks.remove(&name).is_some());
+                }
+                Command::Visit(file) => {
+                    open(session, &sandbox, FILES[file]);
+                    // Opening the file that is current is no visit.
+                    if *current != file {
+                        model.visit(sandbox.path(FILES[file]));
+                        *current = file;
+                    }
+                }
+                Command::Search(pattern) => {
+                    let pattern = format!("p{pattern}");
+                    search(session, &pattern);
+                    model.search(&pattern);
+                }
+                Command::ListBookmarks => {
+                    let list = call(session, "bookmark.list", json!({}));
+                    let list: BTreeMap<String, String> = list["bookmarks"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|bookmark| {
+                            let text = |key: &str| bookmark[key].as_str().unwrap().to_owned();
+                            (text("name"), text("path"))
+                        })
+                        .collect();
+                    prop_assert_eq!(&list, &model.bookmarks);
+                }
+                Command::ListVisited => prop_assert_eq!(&visited(session), &model.visited),
+                Command::ListSearches => prop_assert_eq!(&searches(session), &model.searches),
+            }
+        }
     }
 }
