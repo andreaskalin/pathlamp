@@ -17,14 +17,17 @@ so that paging down and up, or a window of another size, costs no waiting.
   * pathlamp-tui: a full redraw because the size changed uses the new way. `view.redraw`, a resume, and a redraw after a frame that failed use the old one: they are the reader's means when the screen or the pictures are wrong.
   * pathlamp-tui: `formulas.rs` remembers the pictures it has made, by their content as it finds equal ones now, beyond the screen and one each way. The limit is that of the terminal layer (64 MiB of PNG, 160 MiB of pixels), those not shown for the longest go first, and those near the screen always stay. The bytes are shared with the core while it has them.
   * With another size of a cell all are dropped, with another ink those of formulas, as now. A document that is opened again finds its pictures.
+* **Not in zellij** (decided 2026-12-31, after the review). There pictures were lost after some 100 large ones, and only `view.redraw` brought them back. By the source of zellij 0.45.1 the whole session, all panes and programs, has one store of 320 MiB; it counts each image and one scaled copy for every size in cells it was shown at, frees the copies only with the image, and tells nobody what it drops. So no limit of ours is safe. In zellij pathlamp does as before this story: a picture more than a screen away is made anew, and a resize clears the screen. zellij is known by `ZELLIJ` or by its answer to the query of the version, which works over ssh. What was lost then is little: zellij sends its own terminal the pixels again for each new size.
+  * Ruled out for now: errors of placements asked for (`q=1`) and a lost picture sent again. It is the only way that sees a loss, but an answer that comes late and in two parts can be read as keys today.
 * Cells of another size need no trial: such pictures are made anew.
 
 ## Acceptance criteria
 
 - [ ] Three pages down and up again send no byte of a picture that is within the limit.
 - [ ] A resize that changes neither the size of a cell nor a room sends no picture again, and leaves no placement where it was before.
+- [ ] In zellij, known by its variable or by its answer, a picture that comes back from more than a screen away is sent again, and so are those on the screen after a resize.
 - [ ] `view.redraw` and a resume send the pictures on the screen again.
-- [ ] What the terminal keeps, and what the viewer remembers, stays within the limit but for what is near the screen (a property over random scrolls, resizes and documents). Nothing stays in the terminal after quit or Ctrl-Z, and no picture of a document on the screen after another is opened.
+- [ ] What the terminal keeps, and what the viewer remembers, stays within the limit but for what is near the screen, also while no document is shown (a property over random scrolls, resizes and documents). Nothing stays in the terminal after quit or Ctrl-Z, and no picture of a document on the screen after another is opened.
 
 ## Execution notes
 

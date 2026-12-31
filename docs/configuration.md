@@ -66,6 +66,36 @@ file left with wider permissions is tightened the next time pathlamp
 writes to it. On Windows the files inherit the permissions of your
 user profile.
 
+Only a file of these that is missing is taken as empty. One that is
+there and cannot be parsed (a full disk, another program, a newer
+pathlamp's format) is copied to `<name>.json.damaged` before the file
+is first written anew; an older one of that name stays, and the next is
+`<name>.json.damaged.2`, then `.3`. The status line says so, with the
+path, and `pathlamp run` says it on standard error. One that cannot be
+read (no permission, an I/O error) is not written over: the
+`bookmark.*` commands fail with error 1003 `fs.unreadable`, and for the
+visited files and the search history, which are written by the way, the
+status line or standard error says it. A write that fails (a full disk,
+say) is told of in the same place, once for each file and reason; the
+command succeeds and the session keeps what it could not write, and
+adds it at the next write that succeeds. What another session has done
+later goes first: a visit or a search is added at its own time, and a
+bookmark change is given up when the file shows that the name has
+changed since. Reading alone changes nothing.
+
+Several sessions in one project share these lists. A command reads the
+file anew, and a write adds only what its own session has done: a
+bookmark set or deleted, a visit, a search. A session therefore shows
+what another did at its next command; of one bookmark name set in two
+sessions the last stands. (A change that could not be written is made
+later all the same where the other session left the file as it was for
+that name: set and deleted again, or set to the same path.) While a session writes, it holds a lock on
+`bookmarks.lock`, `visited.lock` or `search-history.lock` in the state
+directory. Another waits 50 ms for it at most and then writes without
+it, as it does at once where the file system refuses locks (some network
+home directories): two writes at the same moment may then lose one. The
+lock files are empty and stay.
+
 ## Key bindings
 
 The key profile is the option `keys.profile`: `vi` (the default),

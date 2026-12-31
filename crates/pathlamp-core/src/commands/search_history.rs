@@ -2,17 +2,19 @@
 //! project, newest first, and one of them run again. The list, its
 //! collapse of a repeat and its cap, and its file, are
 //! [`pathlamp_search::history`]; this module holds the lists in memory
-//! for the session, reads one from the state directory when a project
-//! is first used, and writes it after every change. `search.tree` calls
+//! for the session, reads one from the state directory anew each time,
+//! so that what other sessions search is in it, and writes it after
+//! every change. `search.tree` calls
 //! [`record`] when it starts a job.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pathlamp_command::{
     CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_fs::Kept;
 use pathlamp_platform::paths;
 use pathlamp_search::history::{self, Entry};
 use schemars::JsonSchema;
@@ -28,7 +30,16 @@ use crate::state::StateDir;
 /// key.
 #[derive(Default)]
 struct Histories {
-    lists: HashMap<String, Vec<Entry>>,
+    lists: HashMap<String, Held>,
+}
+
+/// The history of one project.
+#[derive(Default)]
+struct Held {
+    entries: Vec<Entry>,
+    /// The searches of this session that no write has put in the file
+    /// yet, newest first.
+    unwritten: Vec<Entry>,
 }
 
 /// A query as `search.tree` was given it.
@@ -50,44 +61,45 @@ fn histories<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Histories {
         .expect("the histories slot is inserted at registration")
 }
 
-/// The history of `root`, read from the state directory the first time.
-fn list<'a>(context: &'a mut Context<'_, Open>, root: &Path) -> &'a mut Vec<Entry> {
-    let key = pathlamp_fs::project_key(root);
-    let state = context
-        .other_state::<StateDir>()
-        .and_then(|state| state.0.clone());
-    histories(context)
-        .lists
-        .entry(key.clone())
-        .or_insert_with(|| {
-            state
-                .as_deref()
-                .map(|dir| history::load(dir, &key))
-                .unwrap_or_default()
+fn history_size(context: &mut Context<'_, Open>) -> usize {
+    context
+        .other_state::<ConfigLoad>()
+        .map_or(pathlamp_config::DEFAULT_HISTORY_SIZE as usize, |config| {
+            config.history_size()
         })
 }
 
-/// Writes the history of `root` to the state directory, if there is
-/// one. A failure is not the search's: the list stays in memory.
-fn save(context: &mut Context<'_, Open>, root: &Path) {
-    let Some(dir) = context
+/// The history of `root`, as the state directory has it now, with the
+/// searches of this session that are not in it. Where that cannot be
+/// read or parsed, the session keeps what it has.
+fn list<'a>(context: &'a mut Context<'_, Open>, root: &Path) -> &'a mut Held {
+    let size = history_size(context);
+    let key = pathlamp_fs::project_key(root);
+    let state = state_dir(context);
+    let held = histories(context).lists.entry(key.clone()).or_default();
+    if let Some(dir) = state {
+        let kept = match history::load(&dir, &key) {
+            Kept::Missing => Some(Vec::new()),
+            Kept::Read(kept) => Some(kept),
+            Kept::Damaged(_) | Kept::Unreadable(_) => None,
+        };
+        if let Some(kept) = kept {
+            held.entries = history::merge(kept, &held.unwritten, size);
+        }
+    }
+    held
+}
+
+fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
+    context
         .other_state::<StateDir>()
         .and_then(|state| state.0.clone())
-    else {
-        return;
-    };
-    let entries = list(context, root).clone();
-    let _ = history::save(&dir, &pathlamp_fs::project_key(root), &entries);
 }
 
 /// Records the search `query` that is starting, in the history of the
 /// project `root` it searches.
 pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query<'_>) {
-    let size = context
-        .other_state::<ConfigLoad>()
-        .map_or(pathlamp_config::DEFAULT_HISTORY_SIZE as usize, |config| {
-            config.history_size()
-        });
+    let size = history_size(context);
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -105,8 +117,22 @@ pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query
         ignore: query.ignore,
         at,
     };
-    history::push(list(context, root), entry, size);
-    save(context, root);
+    let dir = state_dir(context);
+    // From the reading to the writing no other session writes.
+    let _lock = dir.as_deref().and_then(history::lock);
+    let held = list(context, root);
+    history::push(&mut held.entries, entry.clone(), size);
+    let Some(dir) = dir else {
+        return;
+    };
+    // A failure is not the search's: the list stays in memory.
+    match history::save(&dir, &pathlamp_fs::project_key(root), &held.entries) {
+        Ok(()) => held.unwritten.clear(),
+        Err(not_written) => {
+            not_written.tell();
+            history::push(&mut held.unwritten, entry, size);
+        }
+    }
 }
 
 /// `path` relative to `root` with `/` between its components; `path`
@@ -174,6 +200,7 @@ fn listed(index: usize, entry: Entry) -> Listed {
 fn history_of_project(context: &mut Context<'_, Open>, _: NoParams) -> Result<History, Error> {
     let root = search_tree::current_project(context);
     let entries = list(context, &root)
+        .entries
         .iter()
         .cloned()
         .enumerate()
@@ -184,7 +211,7 @@ fn history_of_project(context: &mut Context<'_, Open>, _: NoParams) -> Result<Hi
 
 fn recall(context: &mut Context<'_, Open>, p: RecallParams) -> Result<Value, Error> {
     let root = search_tree::current_project(context);
-    let entries = list(context, &root);
+    let entries = &list(context, &root).entries;
     let Some(entry) = entries.get(p.index).cloned() else {
         return Err(Error::not_found(
             "search.no_history_entry",

@@ -8,6 +8,13 @@ What a user notices in each version of pathlamp, newest first.
   command is renamed or gone. The symbol index is made anew: until `sym.index` has run again,
   `pathlamp run sym.search` answers from nothing, with `complete: false`. The viewer indexes by itself when you ask for a
   definition. What follows is what works differently with the same files.
+* **A damaged file of bookmarks, visited files or search history is no longer written over.** One that cannot be
+  parsed is kept as `<name>.json.damaged` and the status line says where; one that cannot be read stays as it is, and
+  the `bookmark.*` commands say why. A write that fails is told of too. 0.2.2 and older took such a file as empty and
+  replaced it, and said nothing of a write that failed.
+* **Two viewers in one project no longer lose each other's bookmarks, visited files and searches.** Each command reads
+  the file anew, and a write adds only what its own viewer did, so what you set or delete in one is so in the other at
+  its next command. 0.2.2 and older wrote the whole list they had in memory, and the last to write won.
 * **The diagrams, formulas and images of a markdown file are drawn**, where the terminal can show them (diagrams are
   text and need no more than any terminal). To see the source as before, set `view.draw = false`; `view.images = false`
   turns off the images alone. 0.2.2 knows neither setting and says so if you go back to it.

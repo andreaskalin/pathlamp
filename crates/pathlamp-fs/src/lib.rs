@@ -11,6 +11,7 @@ mod editorconfig;
 mod ignored;
 mod image;
 mod image_file;
+mod kept;
 mod left_out;
 mod list;
 mod project_key;
@@ -26,8 +27,10 @@ pub use image::{
     HEADER_BYTES, ImageShape, image_shape_in, image_size, image_size_in, image_size_of, is_image,
 };
 pub use image_file::{ImageFile, ImageRoot};
+pub use kept::{Kept, LOCK_PATIENCE, NotWritten, lock_kept, read_kept, write_kept};
 pub use left_out::{LeftOut, Untold, leave_out};
 pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use pathlamp_platform::private::Lock;
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};
 pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while, walk_within};
