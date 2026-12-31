@@ -46,9 +46,6 @@ pub(crate) struct Told {
     pub(crate) place: Place,
     /// Whether it is on a spacer row.
     pub(crate) spacer: bool,
-    /// Whether it was the free end of the selection, which is then where a new
-    /// layout has it when the view goes back.
-    is_free_end: bool,
 }
 
 /// The screen the wheel went to, while the view is on the remembered cursor
@@ -101,13 +98,9 @@ impl DocView {
         Some(row - self.base)
     }
 
-    /// The view on the remembered cursor, on the row of the screen it had, and
-    /// the selection's free end with it.
+    /// The view on the remembered cursor, on the row of the screen it had.
     fn show_remembered(&mut self, told: &Told, rows: usize) {
         self.show_again(told.held, rows);
-        if told.is_free_end {
-            self.free_at_cursor();
-        }
         self.park();
     }
 
@@ -131,7 +124,6 @@ impl DocView {
                 let Some((free, text)) = free.zip(self.text.as_ref()) else {
                     return;
                 };
-                let (free, _) = free;
                 let line = text.line_col(free).0;
                 let cursor = self.locate_holding(line, free);
                 self.reveal_at(top, cursor, rows, margin);
@@ -178,7 +170,6 @@ impl ViewState {
             outline: area.outline_place(),
             place,
             spacer,
-            is_free_end: area.free_put() == Some((place.offset, spacer)),
         })));
         area.column = None;
     }

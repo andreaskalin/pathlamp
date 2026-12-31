@@ -439,15 +439,6 @@ impl Selection {
     pub(crate) fn made_in(&self) -> Option<&(String, usize)> {
         self.made_in.as_ref()
     }
-
-    /// Puts the free end at `free`. A range given stands for itself only where
-    /// that was.
-    fn put_free(&mut self, free: (usize, bool)) {
-        if free != (self.free, self.free_spacer) {
-            (self.free, self.free_spacer) = free;
-            (self.kept, self.as_given) = (None, false);
-        }
-    }
 }
 
 /// Where the free end of a selection was in a layout, and the cursor.
@@ -726,22 +717,15 @@ impl DocView {
         let Some((selection, free)) = self.selection.as_mut().zip(free) else {
             return;
         };
-        selection.put_free(free);
-    }
-
-    /// The offset the selection's free end was put at, and whether that is on a
-    /// spacer.
-    pub(crate) fn free_put(&self) -> Option<(usize, bool)> {
-        let selection = self.selection.as_ref()?;
-        Some((selection.free, selection.free_spacer))
-    }
-
-    /// Has the selection's free end be where the cursor is.
-    pub(crate) fn free_at_cursor(&mut self) {
-        let end = self.end();
-        if let Some((selection, end)) = self.selection.as_mut().zip(end) {
-            selection.put_free(end);
+        if free != (selection.free, selection.free_spacer) {
+            (selection.free, selection.free_spacer) = free;
+            (selection.kept, selection.as_given) = (None, false);
         }
+    }
+
+    /// The offset the selection's free end was put at.
+    pub(crate) fn free_put(&self) -> Option<usize> {
+        self.selection.as_ref().map(|selection| selection.free)
     }
 
     /// Has the selection's free end stay where it was put until a motion

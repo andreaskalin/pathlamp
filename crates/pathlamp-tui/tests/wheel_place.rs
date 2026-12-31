@@ -442,3 +442,26 @@ fn a_cursor_the_wheel_leaves_on_the_screen_is_drawn_at_its_place() {
         assert_eq!(styles(&view, 1..7), before, "{by_rows}");
     }
 }
+
+/// A narrower screen may break a line at the blank the cursor is on, which is
+/// then no character of a row. The selection ends where it does without the
+/// wheel, also by a key with nowhere to go.
+#[test]
+fn a_line_broken_at_the_cursor_ends_the_selection_where_it_does_without_the_wheel() {
+    let long = "alpha bravo charlie delta echo foxtrot golf hotel india juliett\n\n".to_owned();
+    let mark = |view: &mut EventLoop| {
+        ok(view, "view.cursor", json!({ "line": 1, "col": 1 }));
+        ok(view, "sel.start", json!({ "mode": "char" }));
+        ok(view, "view.cursor", json!({ "line": 1, "col": 26 }));
+    };
+    for width in 20..40 {
+        let viewers = wheeled(&(long.clone() + &text()), "notes.md", mark, (true, 40));
+        let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
+        for viewer in [&mut view, &mut twin] {
+            let size = json!({ "width": width, "height": HEIGHT });
+            ok(viewer, "view.resize", size);
+            key(viewer, "k");
+        }
+        assert_eq!(state(&mut view), state(&mut twin), "{width}");
+    }
+}
