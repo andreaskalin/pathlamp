@@ -32,5 +32,5 @@ From the backlog, as it stood 2026-12-26:
 ## Execution notes
 
 * **Crates:** pathlamp-tui.
-* **Depends on:** nothing.
+* **Depends on:** one-place-decided (core 7), which says whether this comes before or after the stories of the place (P139).
 * **Model:** opus.

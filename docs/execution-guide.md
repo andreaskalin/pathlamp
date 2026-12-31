@@ -61,6 +61,9 @@ has answered the open questions that block it.
    Each red step is committed on its own, subject `red: …`: the new
    tests and at most stubs so it compiles. The green step and the
    refactor follow in later commits (P40).
+   **Rules that are another program's** (git's ignore files, a parser's
+   blocks, a terminal's widths) are compared with that program on
+   random input from the first red commit on, not after a review.
    **One agent, one step at a time (P129).** The implementer writes one
    failing test, takes it green and refactors before the next. After
    each green it commits a `refactor:` or says in its report why there
