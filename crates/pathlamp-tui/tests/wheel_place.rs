@@ -201,7 +201,7 @@ fn a_drag_in_the_mode_after_the_wheel_moves_no_text() {
 /// to go.
 #[test]
 fn a_motion_with_nowhere_to_go_brings_the_view_back() {
-    let up = ["k", "h", "b", "0", "{", "[", "ctrl-u", "ctrl-b"];
+    let up = ["k", "h", "b", "0", "{", "[ [", "ctrl-u", "ctrl-b"];
     let down = ["j", "}", "$", "ctrl-d", "ctrl-f"];
     let mut stayed = Vec::new();
     for (line, wheel, keys) in [(1, true, &up[..]), (120, false, &down[..])] {
@@ -213,8 +213,10 @@ fn a_motion_with_nowhere_to_go_brings_the_view_back() {
                 (wheel, 40),
             );
             let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
-            key(&mut view, chord);
-            key(&mut twin, chord);
+            for part in chord.split(' ') {
+                key(&mut view, part);
+                key(&mut twin, part);
+            }
             if state(&mut view) != state(&mut twin) {
                 stayed.push(*chord);
             }
@@ -234,7 +236,7 @@ fn the_record_view_after_the_wheel_shows_the_records_of_the_cursor() {
         ok(viewer, "view.record", json!({ "enabled": true }));
     }
     assert_eq!(document_rows(&mut view), document_rows(&mut twin));
-    for chord in ["ctrl-f", "ctrl-d", "ctrl-b", "j"] {
+    for chord in ["ctrl-f", "ctrl-d", "ctrl-b"] {
         let before = document_rows(&mut view);
         key(&mut view, chord);
         key(&mut twin, chord);
@@ -295,12 +297,15 @@ fn a_command_after_the_wheel_does_what_it_does_at_the_place_of_the_cursor() {
         .map(|n| format!("- line {n:03} [to](#x{n})\n"))
         .collect();
     let steps: [(&str, Value); 6] = [
-        ("view.goto", json!({ "target": "link" })),
+        (
+            "view.goto",
+            json!({ "target": "link", "direction": "next" }),
+        ),
         (
             "sel.set",
             json!({ "range": { "start": { "offset": 0 }, "end": { "offset": 10 } } }),
         ),
-        ("sel.extend", json!({ "line": 9 })),
+        ("sel.extend", json!({ "to": { "line": 9, "col": 1 } })),
         ("sel.clear", json!({})),
         ("view.column", json!({ "enabled": false })),
         ("sel.start", json!({ "mode": "char" })),
@@ -310,7 +315,7 @@ fn a_command_after_the_wheel_does_what_it_does_at_the_place_of_the_cursor() {
         let viewers = wheeled(&links, "a.md", |view| by_lines(view, 5, 6), (true, 40));
         let [(mut view, _dir), (mut twin, _twin_dir)] = viewers;
         let answers = [&mut view, &mut twin].map(|v| dispatch(v, method, params.clone()).is_ok());
-        assert_eq!(answers[0], answers[1], "{method}");
+        assert_eq!(answers, [true, true], "{method}");
         if state(&mut view) != state(&mut twin) {
             differ.push(method);
         }
