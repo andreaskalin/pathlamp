@@ -87,8 +87,12 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   same path on the host: rebuild it here after merges.
 * **Disk:** a `ci` without debug information takes some 50 GB; `cargo xtask red` 1 to 4 since 820164ee, and needs no turn. Start one only with 120 GB
   free, one at a time, never beside a stress run; keep 60 GB free; delete a worktree when it is
-  merged. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
+  merged. The limits are for the disk the worktree is on (`df -h .` there); tests also write to `/var/tmp`, on the disk of `/home`. `main`'s `target/debug` may be deleted. A red check beside an implementer: in a worktree
   of its own, on fixed commits (tests may get the fixed binary otherwise).
+* **New worktrees go on the 4 TB disk** (12-31): `git worktree add --lock --reason "on /ext" /ext/andreas/devel-tmp/pathlamp-wt/NAME -b BRANCH`.
+  The lock keeps `git worktree prune`, which `xtask red` runs, from forgetting it when the disk is not mounted; `git worktree unlock` before `remove`.
+  `../pathlamp-wt/` is still the old place: give full paths in briefs. The old worktrees finish where they are, and `main` stays. That disk may be emptied: commit often, keep notes here.
+  Is the folder missing, ask Andreas and do not make it. One `ci` or `red` series at a time over both sessions still holds.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite, never during a stress run
   (12-25).
