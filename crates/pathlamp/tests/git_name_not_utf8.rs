@@ -178,7 +178,7 @@ fn git_is_given_no_path_made_text() {
     let given: Vec<&[u8]> = given.split(|&byte| byte == b'\n').collect();
     let mut hooks = OsString::from("core.hooksPath=");
     hooks.push(bin.join("git/none"));
-    let has = |wanted: &[u8]| given.iter().any(|arg| *arg == wanted);
+    let has = |wanted: &[u8]| given.contains(&wanted);
     assert!(has(&hooks.into_vec()), "core.hooksPath");
     assert!(has(root.as_os_str().as_bytes()), "-C");
 }
