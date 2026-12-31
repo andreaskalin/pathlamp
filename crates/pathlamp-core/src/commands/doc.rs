@@ -552,13 +552,26 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return reload_stdin(context, threshold, &bus);
                 }
                 let open = context.state_mut();
+                let leads_away = |path: &str| open.sight().leads_by_now(Path::new(path)).away();
                 let path = match p.path {
+                    // To resolve what leads away by now is to look at it.
+                    Some(path) if open.get(&path).is_some() && leads_away(&path).is_some() => path,
                     Some(path) => resolve_lenient(&path),
                     None => current(open)?.path.clone(),
                 };
                 let kind = open.get(&path).ok_or_else(|| not_open(&path))?.kind;
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
+                }
+                // The file, or a directory above it, may have been replaced.
+                if let Some(why) = leads_away(&path) {
+                    if let Some(changes) = context.other_state::<Changes>() {
+                        changes.note_reload(&path, None);
+                    }
+                    let message = format!("cannot read `{path}`: by now it {why}");
+                    return Err(
+                        Error::not_found("doc.not_found", message).with_data("path", path.into())
+                    );
                 }
                 // Its writer is gone: opening it again waits for another.
                 refuse_special(Path::new(&path), &path)?;
