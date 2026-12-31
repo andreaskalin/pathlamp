@@ -249,3 +249,32 @@ fn enter_on_an_entry_of_a_narrowed_git_status_opens_the_file() {
     key(&mut view, "enter");
     assert_eq!(at(&mut view).0, repo.path("pear.txt"));
 }
+
+#[test]
+fn an_empty_filter_line_goes_back_to_the_search_list_at_the_entry() {
+    for narrowings in [vec!["pear"], vec!["pear", "needle"]] {
+        let (mut view, _tmp, _root) = searched();
+        let second = cursor_on(&mut view, "pear needle", 1);
+        for pattern in &narrowings {
+            narrow(&mut view, pattern);
+        }
+        cursor_on(&mut view, "pear needle", 1);
+        key(&mut view, "& enter");
+        assert_eq!(
+            at(&mut view),
+            ("results:search.tree".to_owned(), second),
+            "after {narrowings:?}"
+        );
+    }
+}
+
+/// The line of a file's name has a link too, to the file.
+#[test]
+fn an_empty_filter_line_on_a_file_name_goes_back_to_it() {
+    let (mut view, _tmp, _root) = searched();
+    let second = cursor_on(&mut view, "b.txt", 0);
+    narrow(&mut view, "txt");
+    cursor_on(&mut view, "b.txt", 0);
+    key(&mut view, "& enter");
+    assert_eq!(at(&mut view), ("results:search.tree".to_owned(), second));
+}
