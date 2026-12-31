@@ -227,6 +227,33 @@ fn a_command_of_file_names_is_none_behind_an_option_or_a_double_dash() {
     }
 }
 
+/// A script may be called as a mode is, and a file as a command is.
+#[test]
+fn a_command_goes_on_working_beside_a_file_named_as_one_of_its_words() {
+    let texts = ["path=a.md", "--raw"];
+    for here in [&["run", "ctl", "a.md"][..], &["doc.text", "a.md"]] {
+        let dir = folder(here);
+        let run = pathlamp(dir.path(), &[&["run", "doc.text"], &texts[..]].concat());
+        assert_eq!(run.stdout, b"tabs.width = 7\n", "{here:?}: {run:?}");
+        // It looks for a session, and there is none.
+        let ctl = pathlamp(dir.path(), &[&["ctl", "doc.text"], &texts[..]].concat());
+        assert_eq!(ctl.status.code(), Some(3), "{here:?}: {ctl:?}");
+    }
+}
+
+#[test]
+fn files_named_as_a_command_are_opened_when_they_are_given_as_files() {
+    let dir = folder(&["ctl", "session.info"]);
+    for args in [
+        ["--", "ctl", "session.info"].as_slice(),
+        &["./ctl", "./session.info"],
+    ] {
+        let output = pathlamp(dir.path(), args);
+        let both = b"tabs.width = 7\ntabs.width = 7\n";
+        assert_eq!(output.stdout, both, "{args:?}: {output:?}");
+    }
+}
+
 #[test]
 fn an_option_that_is_no_file_here_is_an_option() {
     let dir = folder(&["a.md", "my.toml", "-", "run", "sub/--config=my.toml"]);
@@ -295,11 +322,22 @@ fn names() -> impl Strategy<Value = Vec<String>> {
             "--version", "--width=9", "--width", "--batch", "--session", "--generate=list",
         ]).prop_map(str::to_owned),
     ];
-    prop::collection::vec((name, any::<Index>()), 1..6).prop_map(|drawn| {
-        let mut names: Vec<String> = Vec::new();
+    let command = prop::sample::select(vec![
+        "session.info",
+        "session.list",
+        "keys.feed",
+        "doc.list",
+    ]);
+    let words = (prop::sample::select(vec!["ctl", "run"]), command)
+        .prop_map(|(mode, command)| vec![mode.to_owned(), command.to_owned()]);
+    // One list in three begins with a command.
+    let start = prop_oneof![2 => Just(Vec::new()), 1 => words];
+    let others = prop::collection::vec((name, any::<Index>()), 1..6);
+    (start, others).prop_map(|(mut names, drawn)| {
+        let start = names.len();
         for (name, at) in drawn {
             if !names.iter().any(|other| other.eq_ignore_ascii_case(&name)) {
-                names.insert(at.index(names.len() + 1), name);
+                names.insert(start + at.index(names.len() - start + 1), name);
             }
         }
         names
@@ -310,8 +348,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
     /// With names of files as its arguments the program refuses, or each
-    /// of them is a file that it shows, or a place; `render`, `caps` and
-    /// `help` in front do no more than print. No command runs, no session
+    /// of them is a file that it shows, or a place; `render` and `caps` in
+    /// front, and `help`, do no more than print. No command runs, no session
     /// is looked for, and no file here is read as configuration.
     #[test]
     fn of_the_names_of_files_none_is_an_option_or_a_command(names in names()) {
@@ -328,7 +366,7 @@ proptest! {
         if option || output.status.code() == Some(2) {
             prop_assert_eq!(output.status.code(), Some(2), "{:?}: {}{}", names, shown, said);
             prop_assert_eq!(shown, "", "{:?}", names);
-        } else if matches!(first, "caps" | "help") {
+        } else if first == "caps" || (first != "render" && names[..end].iter().any(|n| n == "help")) {
             let printed = if first == "caps" { "alternate_screen: " } else { "Usage: " };
             prop_assert!(shown.contains(printed), "{:?}: {}", names, shown);
             prop_assert_eq!(said, "", "{:?}", names);

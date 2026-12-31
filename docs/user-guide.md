@@ -48,10 +48,10 @@ With several files, the list of them is the document behind the first
 one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 `+G` opens a file at its last line. A file name that starts with a plus
 is written `./+name`. pathlamp does not start when an option you give,
-such as `-N`, is also the name of a file in the working directory: for
-all files of a folder that others made, write `pathlamp ./*` or
-`pathlamp -- *`. A document that comes from standard input cannot
-be reloaded.
+such as `-N`, or both words of a command, such as `ctl` and `doc.text`,
+are also names of files in the working directory: for all files of a
+folder that others made, write `pathlamp ./*` or `pathlamp -- *`. A document
+that comes from standard input cannot be reloaded.
 
 When the output is not a terminal, for example in a pipe, pathlamp
 prints the file as text and exits, like `cat`: `pathlamp README.md | head`

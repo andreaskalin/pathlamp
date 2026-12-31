@@ -5,15 +5,20 @@ What a user notices in each version of pathlamp, newest first.
 ## 0.2.3 (not released)
 
 A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such
-as an unpacked archive, update.
+as an unpacked archive or a cloned project, update.
 
-* **A file name is no longer taken for an option.** With `pathlamp *` the shell gives pathlamp the names of the files,
-  and a name can read as an option. Whoever made the folder could so choose pathlamp's settings, and with them have a
-  program run with your rights when the viewer opened. Now pathlamp stops with status 2 before it reads anything when an
-  argument that starts with a `-` is also the name of a file in the working directory, and says which one. Write
-  `pathlamp ./*` or `pathlamp -- *` to open such files; with an older version write it always. What you may notice: an
-  option cannot be given in a folder that has a file of the same name. This is so for `run`, `ctl` and the other
-  subcommands too.
+* **File names are no longer taken for options or commands.** With `pathlamp *` the shell gives pathlamp the names of
+  the files, and pathlamp could read them as an option, or as a subcommand and its command. Whoever made the folder could
+  so have a program run with your rights, either as soon as the viewer opened, or in another pathlamp that you had open.
+  You had to run `pathlamp *` in that folder; opening its files by name, or the folder itself, was safe. Now pathlamp
+  stops with status 2 before it reads anything, and says which names it means, when
+  * an argument that starts with a `-` is also the name of a file in the working directory, or
+  * after `run` or `ctl`, both that word and the command are names of files there.
+
+  To open such files write `pathlamp ./*` or `pathlamp -- *`. With an older version write one of these always. What you
+  may notice: an option or a command that you do mean is refused in a folder that has files of the same names; start
+  pathlamp in another directory then. Names that come from elsewhere, as in `pathlamp $(ls folder)`, cannot be told from
+  what you typed: put `--` before them.
 
 ## 0.2.2 (2026-12-28)
 

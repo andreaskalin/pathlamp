@@ -213,6 +213,18 @@ enum Mode {
     Ctl(ctl::CtlArgs),
 }
 
+impl Mode {
+    /// The word of the mode and the command to run, for a mode that runs
+    /// one.
+    fn command(&self) -> Option<(&'static str, &str)> {
+        match self {
+            Mode::Run(args) => Some(("run", args.command.as_deref()?)),
+            Mode::Ctl(args) => Some(("ctl", args.command.as_deref()?)),
+            Mode::Caps | Mode::Render(_) | Mode::Serve(_) => None,
+        }
+    }
+}
+
 #[derive(clap::Args)]
 struct ServeArgs {
     /// Serve without a terminal: the session's client is virtual.
@@ -408,6 +420,11 @@ fn main() -> ExitCode {
             return exit_code(written.map(|()| error.exit_code()));
         }
     };
+    if let Some((mode, command)) = cli.mode.as_ref().and_then(Mode::command)
+        && let Err(message) = names::refuse_command(mode, command)
+    {
+        return exit_code(usage_error(&message));
+    }
     let Cli {
         no_query,
         query_timeout,
