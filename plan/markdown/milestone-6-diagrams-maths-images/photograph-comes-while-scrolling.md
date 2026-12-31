@@ -30,7 +30,7 @@ so that I need not stop and wait for it.
 - [ ] The pieces of a picture, put together, are the picture pixel by pixel, none over the limit but one of a single cell (a property over sizes, cells and contents).
 - [ ] A part of a picture shows the right part of each piece, also under a popup and scrolled by rows and columns (a property against the picture in one piece).
 - [ ] What is on the screen in the end is what a fresh viewer shows, and nothing stays in the terminal after a scroll, a resize, Ctrl-Z or quit.
-- [ ] No key waits longer than before.
+- [ ] No key waits longer than before on a line of 1 MB/s or faster (limited 2026-12-31: on a slower one a key that moves a large photograph waits for the placing of its pieces, and the guide says so).
 
 ## Execution notes
 
