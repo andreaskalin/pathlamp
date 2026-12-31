@@ -13,6 +13,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::links::Why;
+
 /// Why a file that is there is not read, or not all of what it says holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -38,6 +40,9 @@ pub enum Refusal {
     /// The system does not let it be read, for this reason: no
     /// permission, or a lease that another process keeps (`WouldBlock`).
     Unreadable(io::ErrorKind),
+    /// It is a link, or behind one, that leads away from this computer, or
+    /// may: nobody asked for it, so it was not looked at.
+    LeadsAway(Why),
     /// It was read, and a part of it does not hold: what its reader says
     /// of it, to go after "it".
     InPart(&'static str),
@@ -63,6 +68,7 @@ impl fmt::Display for Refusal {
                 f.write_str("is leased by another program, which does not give it back")
             }
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
+            Refusal::LeadsAway(_) => f.write_str("leads away"),
             Refusal::InPart(what) => f.write_str(what),
         }
     }

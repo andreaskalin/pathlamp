@@ -14,6 +14,8 @@ mod pattern;
 
 use std::path::Path;
 
+use pathlamp_platform::sight::Sight;
+
 use crate::left_out::SettingsFiles;
 use pattern::{Name, Pattern};
 
@@ -43,6 +45,12 @@ pub struct EditorConfig {
 /// makes them too large together is left out, and no farther one is
 /// looked at.
 pub fn editorconfig(path: &Path) -> EditorConfig {
+    editorconfig_in(&Sight::default(), path)
+}
+
+/// [`editorconfig`] in `sight`, which says whether an `.editorconfig` leads
+/// away.
+pub fn editorconfig_in(sight: &Sight, path: &Path) -> EditorConfig {
     let absolute = match std::env::current_dir() {
         Ok(dir) if path.is_relative() => dir.join(path),
         _ => path.to_path_buf(),
@@ -50,10 +58,10 @@ pub fn editorconfig(path: &Path) -> EditorConfig {
     if absolute.as_os_str().len() > LONGEST_PATH {
         return EditorConfig::default();
     }
-    let mut files = SettingsFiles::editorconfigs();
+    let mut files = SettingsFiles::editorconfigs().in_sight(sight.clone());
     let mut said = Said::default();
     for dir in absolute.ancestors().skip(1) {
-        if let Some(text) = files.read(&dir.join(".editorconfig")) {
+        if let Some(text) = files.read(dir, &dir.join(".editorconfig")) {
             let below = absolute.strip_prefix(dir).unwrap_or(&absolute);
             let file = said_by(&text, below);
             said = Said {

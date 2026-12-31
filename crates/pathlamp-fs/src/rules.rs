@@ -207,7 +207,7 @@ fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut SettingsFiles, others:
     for (at, file) in FILES.iter().enumerate() {
         let mut path = dir.to_path_buf();
         path.extend(*file);
-        if let Some(text) = files.read(&path) {
+        if let Some(text) = files.read(dir, &path) {
             let within = InForce::of(stacks.iter().flatten());
             let in_force = InForce {
                 wildcards: others.wildcards + within.wildcards,
