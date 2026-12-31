@@ -4,8 +4,9 @@
 //! [`pathlamp_search::history`]; this module holds the lists in memory
 //! for the session, reads one from the state directory anew each time,
 //! so that what other sessions search is in it, and writes it after
-//! every change. `search.tree` calls
-//! [`record`] when it starts a job.
+//! every change. An index of `search.recall` is one of the list that
+//! `search.history` last gave, until the session searches itself.
+//! `search.tree` calls [`record`] when it starts a job.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,9 @@ struct Held {
     /// The searches of this session that no write has put in the file
     /// yet, newest first.
     unwritten: Vec<Entry>,
+    /// The list as `search.history` last gave it, while this session has
+    /// not searched since: what another one does moves none of its numbers.
+    given: Option<Vec<Entry>>,
 }
 
 /// A query as `search.tree` was given it.
@@ -121,6 +125,7 @@ pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query
     // From the reading to the writing no other session writes.
     let _lock = dir.as_deref().and_then(history::lock);
     let held = list(context, root);
+    held.given = None;
     history::push(&mut held.entries, entry.clone(), size);
     let Some(dir) = dir else {
         return;
@@ -150,7 +155,7 @@ fn relative(root: &Path, path: &Path) -> String {
 
 #[derive(Deserialize, JsonSchema)]
 struct RecallParams {
-    /// The entry to repeat, as `search.history` numbers them: 0 is the
+    /// The entry to repeat, as `search.history` numbered them: 0 is the
     /// newest.
     index: usize,
 }
@@ -199,7 +204,9 @@ fn listed(index: usize, entry: Entry) -> Listed {
 
 fn history_of_project(context: &mut Context<'_, Open>, _: NoParams) -> Result<History, Error> {
     let root = search_tree::current_project(context);
-    let entries = list(context, &root)
+    let held = list(context, &root);
+    held.given = Some(held.entries.clone());
+    let entries = held
         .entries
         .iter()
         .cloned()
@@ -211,7 +218,8 @@ fn history_of_project(context: &mut Context<'_, Open>, _: NoParams) -> Result<Hi
 
 fn recall(context: &mut Context<'_, Open>, p: RecallParams) -> Result<Value, Error> {
     let root = search_tree::current_project(context);
-    let entries = &list(context, &root).entries;
+    let held = list(context, &root);
+    let entries = held.given.as_ref().unwrap_or(&held.entries);
     let Some(entry) = entries.get(p.index).cloned() else {
         return Err(Error::not_found(
             "search.no_history_entry",
@@ -272,7 +280,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "search.recall",
             Layer::Session,
             Stability::Unstable,
-            "Runs the search at `index` of `search.history` again, with \
+            "Runs the search at `index` of `search.history` again: of the \
+             list that this session was last given, whatever other sessions \
+             have searched since, or of the list as it is now when it was \
+             given none or has searched itself since. It runs with \
              its stored parameters, as `search.tree` would if they were \
              typed again, and returns the job's handle as it does. The \
              search is recorded: it collapses into the newest entry when \

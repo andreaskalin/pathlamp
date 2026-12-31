@@ -263,8 +263,8 @@ pub(super) fn run_declaration(
 /// Runs the program `argv[0]`, found as a declared `run`'s first word
 /// is, with the arguments `argv[1..]` each passed as it is, in `mode`,
 /// as a job of `command`: a call a command composes, such as the
-/// editor's. Its output is not handled (`stdout = "ignore"`) and it has
-/// no timeout.
+/// editor's. Its output goes nowhere, unless it has the terminal
+/// (`foreground`), so that it may outlive pathlamp, and it has no timeout.
 pub(super) fn run_composed(
     registry: &mut Registry,
     argv: Vec<String>,
@@ -278,6 +278,7 @@ pub(super) fn run_composed(
         stdin,
         stdout: Stdout::Ignore,
         timeout: None,
+        captured: false,
     };
     run(registry, &composed, command, |_, follow| follow)
 }
@@ -285,7 +286,8 @@ pub(super) fn run_composed(
 /// Runs the program `argv[0]` with the arguments `argv[1..]`, each passed
 /// as it is, with the mode, input, output handling and timeout of `rule`,
 /// as a job of `command`: a call a command composes that a declaration
-/// still governs, such as an open-with rule.
+/// still governs, such as an open-with rule. The output of an `async` one
+/// that nothing is done with goes nowhere, as for [`run_composed`].
 pub(super) fn run_rule(
     registry: &mut Registry,
     argv: Vec<String>,
@@ -294,6 +296,7 @@ pub(super) fn run_rule(
 ) -> Result<Handle, Error> {
     let composed = Run {
         argv,
+        captured: rule.mode != Mode::Async || rule.stdout != Stdout::Ignore,
         ..Run::of(rule)
     };
     run(registry, &composed, command, |_, follow| follow)
@@ -308,6 +311,10 @@ struct Run {
     stdout: Stdout,
     /// As written.
     timeout: Option<String>,
+    /// Whether the result has what a program that is not `foreground`
+    /// writes. That takes a pipe, and a program that writes to one after
+    /// pathlamp has ended is ended by it (`SIGPIPE`).
+    captured: bool,
 }
 
 impl Run {
@@ -318,6 +325,7 @@ impl Run {
             stdin: declaration.stdin,
             stdout: declaration.stdout,
             timeout: declaration.timeout.clone(),
+            captured: true,
         }
     }
 
@@ -344,6 +352,7 @@ impl Run {
             stdin: None,
             stdout: Stdout::Ignore,
             timeout: None,
+            captured: true,
         }
         .output()
         .0
@@ -569,13 +578,18 @@ fn start(
     let name = command.to_owned();
     let (resolved, args) = program(run, &name)?;
     let prepared = user_context::prepare(registry, run.stdin);
+    let output = if run.captured {
+        Output::Capture
+    } else {
+        Output::Nowhere
+    };
     let running = spawn::run(RunSpec {
         program: resolved,
         args,
         env: prepared.env,
         stdin: prepared.stdin,
-        stdout: Output::Capture,
-        stderr: Output::Capture,
+        stdout: output,
+        stderr: output,
         limit: user_output::STREAM_LIMIT,
         own_group: true,
     })
@@ -752,6 +766,7 @@ pub(super) fn run_calls_chained(
             stdin: None,
             stdout: Stdout::Ignore,
             timeout: None,
+            captured: true,
         };
         let (resolved, args) = program(&shape, &name)?;
         steps.push(Step {

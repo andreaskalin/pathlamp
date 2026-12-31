@@ -1263,11 +1263,11 @@ Result: object {anchor, path, pos, view, wrapped}
 
 Layer: session · Stability: unstable
 
-Runs the search at `index` of `search.history` again, with its stored parameters, as `search.tree` would if they were typed again, and returns the job's handle as it does. The search is recorded: it collapses into the newest entry when it is that one, else it becomes the newest. An `index` beyond the list is 1001 `search.no_history_entry`.
+Runs the search at `index` of `search.history` again: of the list that this session was last given, whatever other sessions have searched since, or of the list as it is now when it was given none or has searched itself since. It runs with its stored parameters, as `search.tree` would if they were typed again, and returns the job's handle as it does. The search is recorded: it collapses into the newest entry when it is that one, else it becomes the newest. An `index` beyond the list is 1001 `search.no_history_entry`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `index` | yes | integer | - | The entry to repeat, as `search.history` numbers them: 0 is the newest. |
+| `index` | yes | integer | - | The entry to repeat, as `search.history` numbered them: 0 is the newest. |
 
 Result: any
 
@@ -1678,7 +1678,7 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Opens the file `path` (default the current document's file) in the program that suits it: the `[open_with.<ext>]` rule for its extension (lower case, without the dot), else the platform's opener (`xdg-open`, `open`), with the path as the last argument; on Windows the shell's `open` (`ShellExecuteW`), whose failure is exit 1 with the reason in `stderr`. On Windows a file of a type that it runs as a program (in `PATHEXT`, or a program, script or shortcut type), that may contact a server or that it mounts as a disk is not opened without a rule for its extension; a link or a short name is judged also by the file it leads to. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not an error. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; 1003 `open_with.executable` for a file of such a type with no rule for its extension; 1004 `user.program_missing` for a program that is not there.
+Opens the file `path` (default the current document's file) in the program that suits it: the `[open_with.<ext>]` rule for its extension (lower case, without the dot), else the platform's opener (`xdg-open`, `open`), with the path as the last argument; on Windows the shell's `open` (`ShellExecuteW`), whose failure is exit 1 with the reason in `stderr`. On Windows a file of a type that it runs as a program (in `PATHEXT`, or a program, script or shortcut type), that may contact a server or that it mounts as a disk is not opened without a rule for its extension; a link or a short name is judged also by the file it leads to. Runs `async` unless the rule says otherwise. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated`, and a nonzero exit is not an error. The output of the opener, and of an `async` rule with `stdout = "ignore"`, goes nowhere, so that the program can go on when pathlamp has ended: `stdout` and `stderr` are empty. Error 1001 `fs.not_found`, 1003 `fs.unreadable`; without a path 1001 `doc.no_current` or 1003 `doc.not_a_file`; 1003 `open_with.executable` for a file of such a type with no rule for its extension; 1004 `user.program_missing` for a program that is not there.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

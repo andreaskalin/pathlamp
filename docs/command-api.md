@@ -252,7 +252,7 @@ timeout = "5s"
 
 | Mode | Behaviour |
 |---|---|
-| `async` | Runs detached from the UI. Output is handled when it exits. |
+| `async` | Runs detached from the UI. Output is handled when it exits. It is read through a pipe: a program that writes after pathlamp has ended is ended by that, unless it sent its output elsewhere. |
 | `filter` | The caller (key, prompt or script) waits for the result, up to `timeout`. The main loop keeps running: the program is an ordinary job, and input typed meanwhile is queued. For quick transformations. |
 | `foreground` | pathlamp leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
 

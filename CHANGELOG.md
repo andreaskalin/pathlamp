@@ -99,6 +99,11 @@ What a user notices in each version of pathlamp, newest first.
   the file anew, and a write adds only what its own viewer did, so what you set or delete in one is so in the other at
   its next command. 0.2.2 and older wrote the whole list they had in memory, and the last to write won.
   A viewer of 0.2.2 that is still open does so also after the upgrade: quit all viewers and open them again.
+* **An application that you opened with `user.open_with` goes on when you quit pathlamp.** On a desktop that `xdg-open`
+  does not know, such as i3, the application was ended the next time it wrote a message, with what you had not saved in
+  it. The same went for the program of an `[open_with.EXT]` rule. That opening failed is still shown, with the exit
+  status; what the program wrote about it is no longer in the status line or the result, unless the rule has
+  `stdout = "status"` or `"commands"`.
 * **A small markdown file can no longer use up the memory with one very wide table cell.** This is the known fault of
   0.2.2. In such a table the wide cell is wrapped, and the table scrolls sideways.
 * **A project can no longer make git wait for ever** with a named pipe in the place of a file that git reads. pathlamp

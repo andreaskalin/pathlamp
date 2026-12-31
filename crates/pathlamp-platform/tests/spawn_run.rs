@@ -58,6 +58,27 @@ fn stdout_stderr_and_the_exit_status_come_back_separately() {
     assert!(!finished.stdout.truncated && !finished.stderr.truncated);
 }
 
+/// A pipe would end the program at its next line once pathlamp is gone.
+#[test]
+fn output_that_goes_nowhere_is_no_pipe_and_no_terminal_and_the_exit_status_comes_back() {
+    let dir = Dir::new("nowhere");
+    let program = dir.script(
+        "p",
+        "exec 3> \"$0.wrong\"\n\
+         for fd in 1 2; do\n\
+           if [ -p /dev/fd/$fd ] || [ -t $fd ]; then echo $fd >&3; fi\n\
+         done\n\
+         echo out; echo err >&2; exit 3",
+    );
+    let mut spec = spec(&program, Input::Closed);
+    (spec.stdout, spec.stderr) = (Output::Nowhere, Output::Nowhere);
+    let finished = run(spec).unwrap().wait().unwrap();
+    assert_eq!(finished.code, Some(3));
+    assert_eq!(fs::read_to_string(dir.0.join("p.wrong")).unwrap(), "");
+    assert_eq!(finished.stdout.bytes, b"");
+    assert_eq!(finished.stderr.bytes, b"");
+}
+
 #[test]
 fn a_program_ended_by_a_signal_has_no_code_and_names_the_signal() {
     let dir = Dir::new("signal");

@@ -1455,6 +1455,13 @@ pathlamp run search.history               # another process: the same list
 pathlamp run search.recall index=0 --wait
 ```
 
+In a session that stays, `index` is one of the list that `search.history`
+last gave there, whatever other sessions have searched since. A search of
+the session itself, a recall too, ends that list: until `search.history`
+is asked again, `index` is one of the list as it is now. Each `pathlamp
+run` is a session of its own, so its `index` is always one of the list as
+it is now, but for a `run --batch` that asks for the list first.
+
 A search that repeats the newest, recalled or typed, is one entry with
 the later time; the same pattern with another option is another entry.
 The history is kept as one JSON file per project under
@@ -1946,6 +1953,15 @@ The output is waited for as long as a program that yours started has it
 open, also past the `timeout`: one that is to go on by itself must send
 its output elsewhere, as with `>/dev/null 2>&1 &`.
 
+So must one that is to go on when pathlamp has ended. Its output is read
+through a pipe, which ends with pathlamp, and on Linux and macOS the next
+thing the program writes then ends it too (`SIGPIPE`), with whatever it
+had not saved. This holds for a user command or a hook in the mode
+`async` or `filter`, whatever `stdout` says, since the result has the
+output. To open an application, use `user.open_with`, whose programs [go
+on](#opening-a-file-with-another-program), or start it from a script with
+its output sent elsewhere.
+
 The name is lower-case letters, digits and underscores, starting with a
 letter. A declaration with another name, without `run`, or with a value
 that is not one of the choices is reported with its file and line and
@@ -2247,12 +2263,23 @@ platform's opener, with the file as its last argument:
 | Windows | the shell's `open` (`ShellExecuteW`): no program is started by pathlamp and no command line is built, so nothing in a file name can run as a command; a failure is `exit` 1 with the reason in `stderr` |
 
 The opener runs `async`, with its input closed and its output ignored.
-`xdg-open` returns at once, before the viewer has shown the file, and
-says so by its exit status when there is no application (3): a nonzero
-exit of the opener, as of a rule's program, is not an error of the
-command but shows in the status line as `user.open_with: exit <n>`. A
-markdown file with a rule for `md` goes to that program. A program that
-is not there is 1004 (`user.program_missing`).
+On a desktop it knows, `xdg-open` returns at once, before the viewer has
+shown the file; on another it may run the application itself and return
+when that ends. It says by its exit status that there is no application
+(3) or that opening failed (4): a nonzero exit of the opener, as of a
+rule's program, is not an error of the command but shows in the status
+line as `user.open_with: exit <n>`. What it wrote about the reason is not
+shown; run `xdg-open FILE` in a shell to see it. A markdown file with a
+rule for `md` goes to that program. A program that is not there is 1004
+(`user.program_missing`).
+
+**The application goes on when pathlamp has ended**, whether you quit it
+or closed its terminal. The output of the opener goes nowhere, and so does
+that of a rule that is `async` with `stdout = "ignore"`, as a rule is when
+it says nothing else: `stdout` and `stderr` of the result are empty. A
+rule that uses the output (`stdout = "status"` or `"commands"`) or is a
+`filter` has it in its result, as a user command has, and its program is
+ended when it writes after pathlamp has ended.
 
 On Windows the shell's `open` runs a file whose type is a program or a
 script: `.exe`, `.bat`, `.cmd`, `.ps1`, `.js` and `.vbs` (Windows
