@@ -8,8 +8,8 @@ use std::fmt;
 
 use crate::layers::hidden_by;
 use crate::{
-    Bindings, Context, Key, KeyCode, Labels, LoadError, Loaded, Modifiers, PROFILE_NAMES, RawEntry,
-    load, notation, parse,
+    Bindings, Context, Key, KeyCode, Labels, Layer, Layers, LoadError, Loaded, Modifiers,
+    PROFILE_NAMES, RawEntry, load, notation, parse,
 };
 
 /// One finding: where, which command, and what is wrong.
@@ -101,6 +101,40 @@ pub fn lint_shipped(names: &[&str]) -> Result<Report, LintError> {
         all_profiles,
     ));
     Ok(report)
+}
+
+/// What the reader's `user` layer takes from the shipped profiles called
+/// `names`, every one when `names` is empty: each shipped key that gives
+/// way to a sequence that begins with it. Information, not errors. A name
+/// that is no profile's gives nothing; [`lint_shipped`] reports it.
+pub fn lint_user(names: &[&str], user: &Layer) -> Vec<Problem> {
+    let names = if names.is_empty() {
+        &PROFILE_NAMES[..]
+    } else {
+        names
+    };
+    let mut found = Vec::new();
+    for name in names {
+        let Some(profile) = crate::profile(name) else {
+            continue;
+        };
+        let mut layers = Layers::new(crate::base().layer);
+        layers.set_profile(*name, profile.layer);
+        layers.set_user(user.clone());
+        for (shipped, own) in layers.given_way() {
+            let (key, own) = (shipped.notation(), notation(own));
+            found.push(Problem {
+                profile: (*name).to_string(),
+                context: shipped.context,
+                command: shipped.command,
+                problem: format!(
+                    "the shipped `{key}` gives way to `{own}` of your own keys, so `{key}` \
+                     alone does nothing; bind `{key}` too to have both"
+                ),
+            });
+        }
+    }
+    found
 }
 
 /// Checks the label table `labels` against the shipped files `base` and

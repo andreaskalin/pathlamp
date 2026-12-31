@@ -14,7 +14,8 @@ use pathlamp_command::{
 use pathlamp_config::Options;
 use pathlamp_keymap::{
     Bindings, Context, ContextStack, DEFAULT_PROFILE, Key, Layer as KeyLayer, Layers, LintError,
-    Outcome, PROFILE_NAMES, Problem, Report, Resolution, Resolver, lint_shipped, load_user, parse,
+    Outcome, PROFILE_NAMES, Problem, Report, Resolution, Resolver, lint_shipped, lint_user,
+    load_user, parse,
 };
 use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
@@ -146,8 +147,10 @@ struct LintResult {
     /// any, the command fails (error 1007, kind `keys.lint_failed`) and
     /// the error's `data` carries this report.
     errors: Vec<LintProblem>,
-    /// Chords that zellij's or tmux's default configuration takes,
-    /// listed for information only.
+    /// For information only: chords that zellij's or tmux's default
+    /// configuration takes, shipped keys that another context hides or
+    /// that hide counts, and shipped keys that give way to a sequence of
+    /// the `user` layer.
     info: Vec<LintProblem>,
 }
 
@@ -825,7 +828,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Empty {})
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "keys.lint",
             Layer::Primitive,
@@ -835,14 +838,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              movements one off the navigation cluster, no forbidden chord as a \
              sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, \
              and every bound command string has a label in the label table \
-             (no unused label, no unknown group). Returns the informational list of chords zellij and tmux take; \
+             (no unused label, no unknown group). Returns a list for \
+             information: the chords zellij and tmux take, and each shipped \
+             key that gives way to a sequence of the `user` layer that begins \
+             with it, among others; \
              fails with kind `keys.lint_failed` and the report in `data` when \
              there are errors.",
         ),
-        |p: LintParams| {
+        |state: &mut KeysState, p: LintParams| {
             let names = p.profiles.unwrap_or_default();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            let report = lint_shipped(&names).map_err(|e| match e {
+            let mut report = lint_shipped(&names).map_err(|e| match e {
                 LintError::UnknownProfile(name) => Error::invalid_params(
                     "keys.unknown_profile",
                     format!("{}", LintError::UnknownProfile(name.clone())),
@@ -850,6 +856,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .with_data("name", name.into()),
                 LintError::Load(e) => Error::internal("keys.lint_failed", e.to_string()),
             })?;
+            report.info.extend(lint_user(&names, state.layers.user()));
             lint_result(report)
         },
     )?;

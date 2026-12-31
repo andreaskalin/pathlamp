@@ -32,6 +32,14 @@ impl Layer {
         &mut self.contexts[Context::ALL.iter().position(|c| *c == context).unwrap()]
     }
 
+    /// The one-key sequences the layer has an entry for in `context`.
+    pub(crate) fn single_keys(&self, context: Context) -> impl Iterator<Item = Key> {
+        self.map(context).keys().filter_map(|keys| match keys[..] {
+            [key] => Some(key),
+            _ => None,
+        })
+    }
+
     fn map(&self, context: Context) -> &HashMap<Vec<Key>, Entry> {
         &self.contexts[Context::ALL.iter().position(|c| *c == context).unwrap()]
     }
@@ -225,6 +233,38 @@ impl Layers {
             .filter(|(own, entry)| own.first() == Some(key) && matches!(entry, Entry::Command(_)))
             .map(|(own, _)| own.as_slice())
             .min_by_key(|own| notation(own))
+    }
+
+    /// The shipped bindings that give way to a sequence of the `user`
+    /// layer ([`gives_way_to`](Layers::gives_way_to)), each with that
+    /// sequence, in the order of the contexts and then of the notation.
+    pub(crate) fn given_way(&self) -> Vec<(Effective, &[Key])> {
+        let mut out = Vec::new();
+        for context in Context::ALL {
+            let shipped = [Some(&self.base), self.profile.as_ref().map(|p| &p.1)];
+            let mut keys: Vec<Key> = shipped
+                .into_iter()
+                .flatten()
+                .flat_map(|layer| layer.single_keys(context))
+                .collect();
+            keys.sort_by_cached_key(format);
+            keys.dedup();
+            for key in keys {
+                let keys = vec![key];
+                if let Some(own) = self.gives_way_to(context, &keys)
+                    && let Some((Some(command), origin)) = self.resolve(context, &keys)
+                {
+                    let shipped = Effective {
+                        context,
+                        keys,
+                        command,
+                        origin,
+                    };
+                    out.push((shipped, own));
+                }
+            }
+        }
+        out
     }
 
     /// The effective bindings of `context` as a trie, for
