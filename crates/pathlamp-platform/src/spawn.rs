@@ -433,6 +433,9 @@ pub enum Output {
     Capture,
     /// pathlamp's own stream.
     Inherit,
+    /// Nowhere: no pipe is kept, so that the program can write also
+    /// after pathlamp has ended.
+    Nowhere,
 }
 
 /// A program to [`run`].
@@ -782,7 +785,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         }
     });
     let stdio = |output: Output| match output {
-        Output::Capture => Stdio::piped(),
+        Output::Capture | Output::Nowhere => Stdio::piped(),
         Output::Inherit => Stdio::inherit(),
     };
     command
