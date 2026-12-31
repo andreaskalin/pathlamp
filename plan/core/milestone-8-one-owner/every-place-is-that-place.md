@@ -20,5 +20,5 @@ so that looking something up costs me nothing.
 ## Execution notes
 
 * **Crates:** pathlamp-tui, pathlamp-core, pathlamp-nav
-* **Depends on:** view-works-out-its-rows
+* **Depends on:** follow-says-what-happened
 * **Points:** 8. **Model:** opus (the main loop, source mapping); split roles

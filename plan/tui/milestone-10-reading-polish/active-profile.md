@@ -39,3 +39,11 @@ so that I know why a key does what it does.
 * **Depends on:** core/milestone-3, tui/milestone-9 help-readable,
   keys/milestone-3 key-profile-option.
 * **Model:** sonnet.
+
+## Adjusted (2026-12-31, against the code)
+
+* **Done by other stories; close it.** All seen in a run:
+  * `config.get name=keys.profile` says `vi`; `config.sources` says `built-in`; with `--keys emacs` it says `emacs`.
+  * The first line of the help is `Keys: document, vi · q, f1 or g ?: back · space: all keys`, and with `--keys emacs`, `Keys: document, emacs · …`. Also for the contexts record, select, cursor, link, prompt and hints. It is tested: `crates/pathlamp-core/tests/help.rs:503` and `:756`, `crates/pathlamp-tui/tests/help.rs:143`.
+* **Not done:** the configuration profiles in that line (`--profile NAME`, files of settings). **Default:** leave it out. It is another thing with the same word, the line is about keys, and `config.get name=profile` answers it.
+* Tick criteria 1 and 2, strike the second half of criterion 3, and tick the story. **Points left:** 0.

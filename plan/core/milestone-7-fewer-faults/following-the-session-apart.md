@@ -10,10 +10,10 @@ so that a change there can be read and reviewed.
 
 ## Acceptance criteria
 
-Those of part 2 in [split-the-view](split-the-view.md).
+Those of part 2 in [split-the-view](../milestone-6-upkeep/split-the-view.md).
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui
-* **Depends on:** one-place-decided (core 7), which says when.
+* **Depends on:** one-place-decided. The first of the three steps of P143.
 * **Points:** 3. **Model:** opus (cross-cutting); split roles (the main loop's turn).

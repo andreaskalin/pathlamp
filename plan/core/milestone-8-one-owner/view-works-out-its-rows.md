@@ -9,6 +9,8 @@ so that I never have to find my place again.
 * The first half of one-place-decided: the text area, a reload, a resize, and options that lay out anew. An estimate until
   that story is done.
 
+* Step 4 of the design in core 7's [notes](../milestone-7-fewer-faults/notes.md); follow-says-what-happened is step 5.
+
 ## Acceptance criteria
 
 - [ ] The view keeps no place beside the one that the design names; the fields it replaces are gone.
@@ -19,5 +21,5 @@ so that I never have to find my place again.
 ## Execution notes
 
 * **Crates:** pathlamp-tui, pathlamp-core
-* **Depends on:** one-place-decided
+* **Depends on:** view-brings-its-places-the-same-way (core 7)
 * **Points:** 8. **Model:** opus (the main loop, source mapping); split roles
