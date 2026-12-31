@@ -414,7 +414,8 @@ impl Project<'_> {
 
 /// How `candidate` (a target, with its position) names a file: as
 /// written, as `fs.resolve` finds it, or else by suffix. One on another
-/// server than the document names none: it is not looked at.
+/// server than the document, or behind a link that leads away, names none:
+/// it is not looked at.
 fn check(
     target: &str,
     from: &Path,
@@ -497,7 +498,7 @@ fn verify_paths(
 ) -> Vec<Found> {
     let from = Path::new(&document.path);
     let mut project = Project {
-        root: pathlamp_fs::project_root_of(from, root),
+        root: pathlamp_fs::project_root_in(sight, from, root),
         files: None,
         cancelled,
     };
