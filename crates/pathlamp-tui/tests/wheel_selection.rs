@@ -327,9 +327,12 @@ fn cursor_text(view: &mut EventLoop) -> String {
         .to_owned()
 }
 
+/// What became of the text of the file, by its name.
+type Change = (&'static str, fn(&str) -> String);
+
 #[test]
 fn a_reload_while_the_cursor_is_off_the_screen_keeps_the_places() {
-    let changes: [(&str, fn(&str) -> String); 3] = [
+    let changes: [Change; 3] = [
         ("unchanged", str::to_owned),
         ("appended to", |text| format!("{text}one more\n")),
         ("added to above", |text| format!("new\nnew\n{text}")),
