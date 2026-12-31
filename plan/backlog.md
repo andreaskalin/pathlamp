@@ -11,6 +11,9 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **A reload that puts markup where the cursor's character was leaves the cursor and the session a character apart.** In
+  `a.md` with `p0\n\nsee xx here\n`, turn the cursor mode on, go to the first `x`, and write `see **xx** here` in the
+  file: the cursor shows the space before, the session the first `*`. Found 2026-12-31 by heading-letter-over-reload.
 * **`t` in a directory outside a repository makes an index of another directory:** of the one pathlamp was started in, not
   of the one shown. Seen in a test program, not tried in the viewer. Found 2026-12-31 by the review of the chosen link.
 * **A blank line has two line numbers in a markdown file that draws nothing.** In `doc.md` with `\n\n[l]: x.md\n\n` (a link

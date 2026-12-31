@@ -21,7 +21,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [A red check builds the test programs it runs, and no others](milestone-5-after-0-2/red-builds-what-it-runs.md) — 2 pts (2026-12-27, the orchestrators; early: it saves some 50 GB for each check; split roles)
 * [x] [The hostile tags test holds on a slow CI runner](milestone-5-after-0-2/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
 * [x] [The long line budgets hold on a slow CI runner](milestone-5-after-0-2/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
-* [ ] [A cursor on the first letter of a heading stays there over a reload](milestone-5-after-0-2/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
+* [x] [A cursor on the first letter of a heading stays there over a reload](milestone-5-after-0-2/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
 * [x] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
 * [x] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
 * [ ] [A request that searches does not hold the viewer](milestone-5-after-0-2/requests-never-hold-the-viewer.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; after keys-never-wait-for-a-search; split roles)
