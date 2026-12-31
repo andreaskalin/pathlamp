@@ -8,10 +8,12 @@ so that nothing is missing or old after a quick change.
 
 * **Why:** some 35 stories were about the order of jobs and events. Links, outlines, colours, formatting and lists each
   have a rule of their own for a job that runs when the text changes, and for one that failed.
-* **One small part in the core** for a question about a document at a revision: at most one job for each document; an ask
+* **One small part in the core** for a question about a document at a revision: at most one job for each document and thing asked for (links, outline); an ask
   for a newer revision is carried out when the old job has ended or been cancelled; an answer for an old revision is
   dropped; a job that failed is not started again by itself; whoever asks learns "made", "still at it" or "failed" in one
   look that starts nothing.
+* **A question about a place** (a definition, references; the language servers of 0.5) may have several under way at
+  once, each with its own job handle. It takes the other rules without that limit.
 * This story makes it and moves two users to it, links and outlines, whose faults are the best known.
 
 ## Acceptance criteria
