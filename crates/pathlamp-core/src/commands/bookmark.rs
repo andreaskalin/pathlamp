@@ -37,7 +37,24 @@ type Named = BTreeMap<String, String>;
 /// The bookmarks of the projects used in this session, by project key.
 #[derive(Default)]
 struct Bookmarks {
-    lists: HashMap<String, Named>,
+    lists: HashMap<String, Held>,
+}
+
+/// The bookmarks of one project, as the session holds them.
+#[derive(Default)]
+struct Held {
+    named: Named,
+    /// The names set (to a path) or deleted by this session that no
+    /// write has put in the file yet.
+    unwritten: BTreeMap<String, Option<String>>,
+}
+
+/// Sets `name` to `path` in `named`, or deletes it.
+fn change(named: &mut Named, name: String, path: Option<String>) {
+    match path {
+        Some(path) => named.insert(name, path),
+        None => named.remove(&name),
+    };
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -89,34 +106,56 @@ fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
         .lists;
     let held = lists.entry(key.clone()).or_default();
     if let Some(dir) = dir {
-        match state::read::<Named>(&dir, KIND, &key) {
-            Kept::Missing => held.clear(),
-            Kept::Read(named) => *held = named,
-            Kept::Damaged(_) => {}
+        let kept = match state::read::<Named>(&dir, KIND, &key) {
+            Kept::Missing => Some(Named::new()),
+            Kept::Read(named) => Some(named),
+            Kept::Damaged(_) => None,
             Kept::Unreadable(why) => {
                 return Err(unreadable(&state::file(&dir, KIND, &key), why));
             }
+        };
+        if let Some(mut named) = kept {
+            for (name, path) in &held.unwritten {
+                change(&mut named, name.clone(), path.clone());
+            }
+            held.named = named;
         }
     }
-    Ok((held.clone(), key))
+    Ok((held.named.clone(), key))
 }
 
-/// Holds `named` as the bookmarks of the project `key` and writes them if
-/// there is a state directory. Over a file that cannot be read nothing is
-/// written or held, and that is the command's failure; a write that fails
-/// otherwise is told of, and the list stays in memory.
-fn save(context: &mut Context<'_, Open>, key: String, named: Named) -> Result<(), Error> {
-    if let Some(dir) = state_dir(context)
-        && let Err(not_written) = state::write(&dir, KIND, &key, &named)
-    {
-        if let NotWritten::Unreadable { file, why } = &not_written {
-            return Err(unreadable(file, *why));
+/// Sets the bookmark `name` of the project `key` to `path`, or deletes
+/// it, after [`current`] has read the list, and writes the list if there
+/// is a state directory. Over a file that cannot be read nothing is
+/// written or held, and that is the command's failure; a write that
+/// fails otherwise is told of, the list stays in memory, and the change
+/// is made again in what the next command reads.
+fn save(
+    context: &mut Context<'_, Open>,
+    key: String,
+    name: String,
+    path: Option<String>,
+) -> Result<(), Error> {
+    let dir = state_dir(context);
+    let held = context
+        .other_state::<Bookmarks>()
+        .expect("the bookmarks slot is inserted at registration")
+        .lists
+        .entry(key.clone())
+        .or_default();
+    let mut named = held.named.clone();
+    change(&mut named, name.clone(), path.clone());
+    if let Some(dir) = dir {
+        match state::write(&dir, KIND, &key, &named) {
+            Ok(()) => held.unwritten.clear(),
+            Err(NotWritten::Unreadable { file, why }) => return Err(unreadable(&file, why)),
+            Err(not_written) => {
+                not_written.tell();
+                held.unwritten.insert(name, path);
+            }
         }
-        not_written.tell();
     }
-    if let Some(bookmarks) = context.other_state::<Bookmarks>() {
-        bookmarks.lists.insert(key, named);
-    }
+    held.named = named;
     Ok(())
 }
 
@@ -169,9 +208,8 @@ fn set(context: &mut Context<'_, Open>, p: SetParams) -> Result<Empty, Error> {
         return Err(invalid_name(&p.name));
     }
     let path = target(context.state_mut(), p.path.as_deref())?;
-    let (mut named, key) = current(context)?;
-    named.insert(p.name, path);
-    save(context, key, named)?;
+    let (_, key) = current(context)?;
+    save(context, key, p.name, Some(path))?;
     Ok(Empty {})
 }
 
@@ -189,11 +227,11 @@ fn listing(context: &mut Context<'_, Open>, _: NoParams) -> Result<List, Error> 
 }
 
 fn delete(context: &mut Context<'_, Open>, p: NameParams) -> Result<Empty, Error> {
-    let (mut named, key) = current(context)?;
-    if named.remove(&p.name).is_none() {
+    let (named, key) = current(context)?;
+    if !named.contains_key(&p.name) {
         return Err(not_set(&p.name));
     }
-    save(context, key, named)?;
+    save(context, key, p.name, None)?;
     Ok(Empty {})
 }
 

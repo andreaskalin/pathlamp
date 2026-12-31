@@ -2,12 +2,13 @@
 //! first. [`Open`] queues the file documents that become current; the
 //! session [`record`]s them, stamped with the time, onto the list of
 //! the project the file is in, which is read from
-//! `<state>/visited/<project key>.json` the first time its project is
-//! touched and written after each change (see [`crate::state`]). Without
-//! a state directory the lists live for the session. `nav.visited`
+//! `<state>/visited/<project key>.json` anew each time and written after
+//! each change (see [`crate::state`]), so that what other sessions visit
+//! is in it. Without a state directory the lists live for the session. `nav.visited`
 //! answers for the project of the current document, else of the working
 //! directory.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -37,8 +38,8 @@ pub(crate) struct Lists {
 #[derive(Default)]
 struct Held {
     visited: Visited,
-    /// What the state directory held is in it.
-    loaded: bool,
+    /// The visits of this session that no write has put in the file yet.
+    unwritten: Visited,
 }
 
 /// One entry as kept in the state file.
@@ -60,39 +61,38 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The list of project `key`, with what the state directory holds once
-/// that can be read and parsed, behind what the session has visited.
-fn list<'a>(lists: &'a mut Lists, dir: Option<&Path>, key: &str) -> &'a mut Visited {
+/// The list of project `key`, as the state directory has it now, with
+/// the visits of this session that are not in it. Where that cannot be
+/// read or parsed, the session keeps what it has.
+fn list<'a>(lists: &'a mut Lists, dir: Option<&Path>, key: &str) -> &'a mut Held {
     let held = lists.lists.entry(key.to_owned()).or_default();
-    if !held.loaded
-        && let Some(dir) = dir
-    {
+    if let Some(dir) = dir {
         let kept: Option<Vec<Entry>> = match state::read(dir, KIND, key) {
             Kept::Missing => Some(Vec::new()),
             Kept::Read(kept) => Some(kept),
             Kept::Damaged(_) | Kept::Unreadable(_) => None,
         };
         if let Some(kept) = kept {
-            let kept = kept.into_iter().map(|entry| Visit {
-                path: entry.path,
-                at: entry.last_visited_at,
-            });
-            let here = held.visited.entries().iter().cloned();
-            held.visited = Visited::from_entries(here.chain(kept));
-            held.loaded = true;
+            held.visited = merged(kept, &held.unwritten);
         }
     }
-    &mut held.visited
+    held
 }
 
-fn save(list: &Visited, dir: Option<&Path>, key: &str) {
-    let Some(dir) = dir else {
-        return;
-    };
-    let kept: Vec<Entry> = entries(list);
-    if let Err(not_written) = state::write(dir, KIND, key, &kept) {
-        not_written.tell();
+/// The list in the file, `kept`, with the visits of `unwritten` put in
+/// at their times.
+fn merged(kept: Vec<Entry>, unwritten: &Visited) -> Visited {
+    let kept = kept.into_iter().map(|entry| Visit {
+        path: entry.path,
+        at: entry.last_visited_at,
+    });
+    if unwritten.entries().is_empty() {
+        return Visited::from_entries(kept);
     }
+    let mut all: Vec<Visit> = unwritten.entries().iter().cloned().chain(kept).collect();
+    // Stable: of two visits in one second the session's own stays first.
+    all.sort_by_key(|visit| Reverse(visit.at));
+    Visited::from_entries(all)
 }
 
 fn entries(list: &Visited) -> Vec<Entry> {
@@ -111,9 +111,18 @@ fn apply(paths: Vec<String>, lists: &mut Lists, dir: Option<&Path>) {
     let at = now();
     for path in paths {
         let key = pathlamp_fs::project_key(&canonical_root(Path::new(&path)));
-        let visited = list(lists, dir, &key);
-        visited.push(&path, at);
-        save(visited, dir, &key);
+        let held = list(lists, dir, &key);
+        held.visited.push(&path, at);
+        let Some(dir) = dir else {
+            continue;
+        };
+        match state::write(dir, KIND, &key, &entries(&held.visited)) {
+            Ok(()) => held.unwritten = Visited::new(),
+            Err(not_written) => {
+                not_written.tell();
+                held.unwritten.push(&path, at);
+            }
+        }
     }
 }
 
@@ -161,7 +170,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .expect("the visited slot is inserted at registration");
             apply(paths, lists, dir.as_deref());
             Ok::<Listed, Error>(Listed {
-                entries: entries(list(lists, dir.as_deref(), &key)),
+                entries: entries(&list(lists, dir.as_deref(), &key).visited),
             })
         },
     )

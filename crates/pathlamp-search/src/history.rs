@@ -6,6 +6,7 @@
 //! reads no environment. This module does I/O: it reads and writes
 //! that file.
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 
 use pathlamp_fs::{Kept, NotWritten, read_kept, write_kept};
@@ -49,6 +50,22 @@ pub fn push(entries: &mut Vec<Entry>, entry: Entry, cap: usize) {
     }
     entries.insert(0, entry);
     entries.truncate(cap.max(1));
+}
+
+/// The history `kept`, with the searches of `unwritten`, newest first,
+/// put in at their times: what was in neither list twice in a row stays
+/// so, and the list keeps at most `cap` entries (at least one). With
+/// nothing unwritten it is `kept` as it is.
+pub fn merge(mut kept: Vec<Entry>, unwritten: &[Entry], cap: usize) -> Vec<Entry> {
+    if unwritten.is_empty() {
+        return kept;
+    }
+    kept.splice(0..0, unwritten.iter().cloned());
+    // Stable: of two searches in one second the unwritten stays first.
+    kept.sort_by_key(|entry| Reverse(entry.at));
+    kept.dedup_by(|older, newer| newer.repeats(older));
+    kept.truncate(cap.max(1));
+    kept
 }
 
 /// The file that holds the history of the project `key` under the state

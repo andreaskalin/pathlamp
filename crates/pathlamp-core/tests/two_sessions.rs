@@ -281,6 +281,10 @@ proptest! {
                     let pattern = format!("p{pattern}");
                     search(session, &pattern);
                     model.search(&pattern);
+                    // The results are current now, which have no project:
+                    // back to the file, which is a visit of it again.
+                    open(session, &sandbox, FILES[*current]);
+                    model.visit(sandbox.path(FILES[*current]));
                 }
                 Command::ListBookmarks => {
                     let list = call(session, "bookmark.list", json!({}));
