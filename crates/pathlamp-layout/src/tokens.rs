@@ -61,7 +61,7 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
         }
         let mut col = 0;
         let mut runs: Vec<Run> = Vec::with_capacity(line.runs.len());
-        for run in std::mem::take(&mut line.runs) {
+        for run in line.runs.take_own() {
             if !takes_tokens(&run.class) {
                 col += graphemes(&run.text)
                     .map(|g| grapheme_width(g, width))
@@ -98,7 +98,7 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
             }
             runs.extend(pieces);
         }
-        line.runs = runs;
+        line.runs.set_own(runs);
     }
 }
 

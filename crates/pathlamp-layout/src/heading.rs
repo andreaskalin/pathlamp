@@ -63,7 +63,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         // none either.
         let prefixes = line.runs.iter().take_while(|r| is_prefix(&r.class));
         let prefixes = prefixes.count();
-        for run in line.runs.iter_mut().skip(prefixes) {
+        for run in line.runs.own_mut().iter_mut().skip(prefixes) {
             run.class = match run.class.as_str() {
                 "text" => base.clone(),
                 other => format!("{base}.{other}"),

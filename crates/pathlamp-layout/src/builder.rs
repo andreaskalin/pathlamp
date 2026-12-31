@@ -57,7 +57,7 @@ use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, hard_wrap_items, wrap_items};
 use crate::{
     BlockId, CodeLayout, DrawnId, Glyphs, InlinePicture, LayoutOptions, Line, PictureRow, Run,
-    TableLayout,
+    Runs, TableLayout,
 };
 use pathlamp_model::{Block, SpanStyle};
 use pathlamp_text::{
@@ -934,7 +934,7 @@ impl<'a> Builder<'a> {
         all_runs.append(&mut runs);
         let all_units = behind(offset, units);
         self.lines.push(Line {
-            runs: all_runs,
+            runs: Runs::behind(None, all_runs),
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
@@ -1062,7 +1062,7 @@ impl<'a> Builder<'a> {
             col += item.width;
         }
         self.lines.push(Line {
-            runs,
+            runs: Runs::behind(None, runs),
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
