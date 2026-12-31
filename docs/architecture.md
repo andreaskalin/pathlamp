@@ -653,7 +653,8 @@ Platforms:
 - **A bound `esc` that also begins sequences of a shipped profile** (the
   document of the less profile) runs at once when pressed and stays
   their start. A key after it that goes on with none of them is resolved
-  anew, from the start (P134).
+  anew, from the start (P134). Where only the user's own sequences begin
+  with it, it waits for the key timeout as any such key.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
 - **A shipped key that is new gives way to a sequence of the user's.** A
   profile lists such keys per context (`give_way`). Where the `user`

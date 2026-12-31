@@ -11,6 +11,10 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **A key sequence of the reader's own does nothing in a prompt or among the hints.** With `"g b"` under `[keys.prompt]`,
+  `: g b` types `b`: the contexts of the prompt, the hints and a question are taken off and put back after every key, and
+  the keys typed so far go with them (`crates/pathlamp-tui/src/front_end.rs`). Single keys work. By reading and in test
+  programs; older. Found 2026-12-31 by moving-on-ends-the-choice-of-a-link.
 * **`S` sends though the key file has a sequence `S a`, when that was not loaded.** A row with an unknown command is
   skipped, and a file that does not parse gives no keys at all; pathlamp says so, but `S` is then the shipped key and
   sends the selection to the paired pane. To see it: `"S a" = "no.such"`, a selection, a paired pane, `S`. Suggested: a
