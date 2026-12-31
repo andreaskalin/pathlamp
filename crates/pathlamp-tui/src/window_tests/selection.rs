@@ -15,8 +15,8 @@
 use serde_json::json;
 
 use super::{
-    EventLoop, SIZE, assert_bounded, copied, laid_out, large, large_text, line_start, ok, text_of,
-    viewing, window_bound,
+    EventLoop, SIZE, Viewing, assert_bounded, copied, laid_out, large, large_text, line_start, ok,
+    text_of, viewing, window_bound,
 };
 
 /// Each document row of the screen, as a mask of its cells: `S` for a
@@ -138,7 +138,8 @@ fn far_from_the_selection_the_wheel_lays_out_what_it_does_without_one() {
             "view.scroll",
             json!({ "unit": "line", "count": 1, "keep_selection": true }),
         );
-        assert_bounded(&mut view, SIZE.height, "far away");
+        let window = view.view_mut().area().window();
+        assert!(window.len() <= window_bound(SIZE.height), "{window:?}");
         let ticked = laid_out(&runs);
         ok(&mut view, "view.cursor", json!({ "line": 11 }));
         let back = laid_out(&runs);
