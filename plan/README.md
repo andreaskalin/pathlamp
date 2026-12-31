@@ -48,9 +48,9 @@ their `Depends on:` lines allow.
 | 6 | Diagrams and reading | Version 0.4: mermaid diagrams, TeX mathematics, images; daily reading; upkeep (P118) | 53 | 184 |
 | 7 | Language servers | Version 0.5: language servers and Emacs `TAGS` files (P118) | 8 | 37 |
 | 8 | Own keys and behaviour | Version 0.6: own key profile files, options for single rules, several commands on a key; last, and cut if too hard, all behaviour as configuration (P135) | 9 | 42 |
-| 9 | Installing and leftovers | Version 0.7: packages and static binaries; PuTTY; what 0.3 did not wait for; open for more from the backlog (P136) | 15 | 44 |
+| 9 | Installing and leftovers | Version 0.7: packages and static binaries; PuTTY; what 0.3 did not wait for; open for more from the backlog (P136) | 16 | 46 |
 | 10 | Plugins and web | Later, no version set: plugins, web client, web shell | 12 | 58 |
-| | **Total** | | **858** | **2618** |
+| | **Total** | | **859** | **2620** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -118,7 +118,7 @@ All tracks are fully broken out to story files.
 * [**Web**](web/README.md) — a web client as a second client of the
   core; web shell integration. 2 milestones, 42 pts.
 * [**Release**](release/README.md) — pager integration, packaging,
-  documentation. 6 milestones, 1036 pts.
+  documentation. 6 milestones, 1038 pts.
 
 ## Wishes
 
