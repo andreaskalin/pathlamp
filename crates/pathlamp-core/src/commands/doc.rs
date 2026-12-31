@@ -748,7 +748,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             move |context: &mut Context<'_, Open>, p: OptionalPath| {
                 let threshold = long_line_threshold(context);
                 let open = context.state_mut();
+                let leads_away = |path: &str| open.sight().leads_by_now(Path::new(path)).away();
                 let path = match p.path {
+                    // To resolve what leads away by now is to look at it.
+                    Some(path) if open.get(&path).is_some() && leads_away(&path).is_some() => path,
                     Some(path) => resolve_lenient(open, &path),
                     None => current(open)?.path.clone(),
                 };
@@ -758,6 +761,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let document = open.get(&path).ok_or_else(|| not_open(&path))?;
                 if !open.has_file(document) {
                     return Err(not_a_file(&path));
+                }
+                // The file, or a directory above it, may have been replaced.
+                if let Some(why) = leads_away(&path) {
+                    note_unread(context.registry_mut(), &path, true);
+                    let message = format!("cannot read `{path}`: by now it {why}");
+                    return Err(
+                        Error::not_found("doc.not_found", message).with_data("path", path.into())
+                    );
                 }
                 let streams = open.streams().is_streaming();
                 let watched = context

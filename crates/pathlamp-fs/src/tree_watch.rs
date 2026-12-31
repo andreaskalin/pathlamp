@@ -108,10 +108,9 @@ impl TreeWatcher {
     }
 
     /// [`TreeWatcher::new`] in `sight`, which says whether a directory that
-    /// changed leads away.
+    /// changed leads away: it is then no longer one of the tree.
     pub fn new_in(
-        // Not used yet.
-        _sight: Sight,
+        sight: Sight,
         root: &Path,
         on_change: impl Fn(Vec<Change>) + Send + 'static,
     ) -> io::Result<TreeWatcher> {
@@ -148,7 +147,7 @@ impl TreeWatcher {
             let stopping = Arc::clone(&stopping);
             std::thread::Builder::new()
                 .name("pathlamp-tree-watch".into())
-                .spawn(move || run(&root, notify, &rx, &status, stopping, on_change))?
+                .spawn(move || run(sight, &root, notify, &rx, &status, stopping, on_change))?
         };
         Ok(TreeWatcher {
             status,
@@ -187,6 +186,7 @@ impl Drop for TreeWatcher {
 /// The watcher's thread: the first walk, then one settled window after
 /// another until the stop message.
 fn run(
+    sight: Sight,
     root: &Path,
     mut watcher: impl Watch,
     rx: &Receiver<Message>,
@@ -195,6 +195,7 @@ fn run(
     on_change: impl Fn(Vec<Change>),
 ) {
     let mut tree = Tree::new(root);
+    tree.sight = sight;
     tree.stopping = Arc::clone(&stopping);
     tree.scan(root, &mut watcher, &|| !stopping.load(Ordering::Relaxed));
     publish(&tree, status);
@@ -277,6 +278,8 @@ impl Watch for RecommendedWatcher {
 /// What the watcher's thread knows of the tree: the directories it
 /// watches and the files it has listed in them, with their stamps.
 struct Tree {
+    /// By which it is told whether a directory leads away by now.
+    sight: Sight,
     dirs: HashSet<PathBuf>,
     known: HashMap<PathBuf, Stamp>,
     unwatched: Option<String>,
@@ -288,6 +291,7 @@ impl Tree {
     /// A tree whose root is watched and nothing listed yet.
     fn new(root: &Path) -> Tree {
         Tree {
+            sight: Sight::default(),
             dirs: HashSet::from([root.to_path_buf()]),
             known: HashMap::new(),
             unwatched: None,
@@ -297,6 +301,13 @@ impl Tree {
 
     fn watched(&self) -> usize {
         self.dirs.len()
+    }
+
+    /// Whether the watched `dir` is still a directory. A link that leads away
+    /// may have come in its place, or in that of one above it: then it is
+    /// none, and is not looked at.
+    fn is_still_there(&self, dir: &Path) -> bool {
+        self.sight.leads_by_now(dir).away().is_none() && dir.is_dir()
     }
 
     /// Watches the directories under `dir`, which is watched, and lists
@@ -357,7 +368,7 @@ impl Tree {
         let mut listings: HashMap<PathBuf, Listing> = HashMap::new();
         for path in touched {
             if self.dirs.contains(path) {
-                if path.is_dir() {
+                if self.is_still_there(path) {
                     continue;
                 }
                 self.forget(path, watcher, &mut window);
@@ -366,6 +377,12 @@ impl Tree {
                 continue;
             };
             if !self.dirs.contains(parent) {
+                continue;
+            }
+            // Off Windows nothing leads away.
+            if !listings.contains_key(parent) && self.sight.leads_by_now(parent).away().is_some() {
+                let parent = parent.to_path_buf();
+                self.forget(&parent, watcher, &mut window);
                 continue;
             }
             let listing = listings
@@ -413,7 +430,7 @@ impl Tree {
             if !self.dirs.contains(&dir) {
                 continue;
             }
-            if dir.is_dir() {
+            if self.is_still_there(&dir) {
                 let listing = Listing::of(&dir);
                 listings.push((dir, listing));
             } else {
@@ -1002,9 +1019,18 @@ mod tests {
                     scanning: true,
                     unwatched: None,
                 });
-                run(&root, Quiet, &rx, &status, Arc::default(), |changes| {
-                    let _ = reports.send(changes);
-                });
+                let sight = Sight::default();
+                run(
+                    sight,
+                    &root,
+                    Quiet,
+                    &rx,
+                    &status,
+                    Arc::default(),
+                    |changes| {
+                        let _ = reports.send(changes);
+                    },
+                );
             })
         };
         let wait = std::time::Duration::from_secs(10);
