@@ -21,6 +21,8 @@
 //! selection and are not asked about. Nor is what is no rule of behaviour:
 //! a selection goes with its document.
 
+use crate::view::ViewState;
+
 /// What the reader did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Did {
@@ -61,5 +63,14 @@ pub(crate) fn effect(did: Did, selected: bool, knows_focus: bool) -> Effect {
         Did::Click { .. } if !selected => Effect::Leaves,
         Did::Click { dragged, .. } if knows_focus || dragged => Effect::Ends,
         Did::Click { .. } => Effect::Nothing,
+    }
+}
+
+impl ViewState {
+    /// Ends the choice of a link, in the document area and in the
+    /// directory pane.
+    pub(crate) fn end_choice(&mut self) {
+        self.area_mut().focus = None;
+        self.dir_mut().focus = None;
     }
 }

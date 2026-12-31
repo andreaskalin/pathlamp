@@ -32,7 +32,7 @@
 use std::path::Path;
 
 use pathlamp_core::command::{
-    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use serde_json::{Value, json};
 
@@ -305,6 +305,20 @@ fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value
 
 /// Registers `view.follow`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.clear_link",
+            Layer::View,
+            Stability::Unstable,
+            "Ends the choice of a link made with `view.goto target=link`. \
+             With none chosen it does nothing and is no error. A motion ends \
+             the choice too, and so does `search.clear`.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            view.end_choice();
+            Ok::<_, Error>(Empty {})
+        },
+    )?;
     registry.register_with_context(
         CommandSpec::new(
             "view.follow",
