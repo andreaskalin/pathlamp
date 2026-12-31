@@ -537,6 +537,8 @@ fn a_hyphen_after_a_range_or_a_named_class_is_a_character() {
     assert_leaves_out(b"[[:digit:]-a]", b"-", true);
     assert_leaves_out(b"[[:digit:]-a]", b"_", false);
     assert_leaves_out(b"[[:digit:]-]", b"-", true);
+    assert_leaves_out(b"[a-]", b"-", true);
+    assert_leaves_out(b"[a-]", b"a", true);
 }
 
 #[test]
