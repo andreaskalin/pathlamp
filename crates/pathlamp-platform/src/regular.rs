@@ -108,7 +108,7 @@ impl fmt::Display for Refusal {
             }
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
             Refusal::NoPipeNow => f.write_str("is no longer the named pipe that it was"),
-            Refusal::LeadsAway(_) => f.write_str("leads away"),
+            Refusal::LeadsAway(why) => why.fmt(f),
             Refusal::InPart(what) => f.write_str(what),
             Refusal::Unparsed => f.write_str("could not be parsed"),
             Refusal::NotWritten(blocked) => blocked.fmt(f),
