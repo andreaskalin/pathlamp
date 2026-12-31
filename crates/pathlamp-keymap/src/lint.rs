@@ -175,7 +175,7 @@ fn label_problems(
         }
     }
     for (command, label) in labels.entries() {
-        if unused && !bound.iter().any(|e| &e.command == command) {
+        if unused && !labels.is_own(command) && !bound.iter().any(|e| &e.command == command) {
             found.push(problem(
                 Context::Document,
                 command,

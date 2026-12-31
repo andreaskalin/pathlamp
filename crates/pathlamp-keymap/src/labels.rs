@@ -22,6 +22,7 @@ pub struct Labels {
     groups: Vec<String>,
     titles: Vec<(String, String)>,
     entries: Vec<(String, Label)>,
+    own: Vec<String>,
 }
 
 /// Why a label table did not load.
@@ -59,6 +60,12 @@ impl Labels {
             .unwrap_or_default()
     }
 
+    /// Whether `command` has its label for keys of a reader's own, so
+    /// no shipped profile needs to bind it.
+    pub fn is_own(&self, command: &str) -> bool {
+        self.own.iter().any(|c| c == command)
+    }
+
     /// The label of `command`, if the table has it.
     pub fn get(&self, command: &str) -> Option<&Label> {
         self.entries
@@ -68,7 +75,8 @@ impl Labels {
     }
 }
 
-/// Parses a label table: `groups = [..]`, an optional `[titles]` table
+/// Parses a label table: `groups = [..]`, an optional `own = [..]` of
+/// command strings for a reader's own keys, an optional `[titles]` table
 /// of `group = "Title"`, and a `[labels]` table of
 /// `"command string" = [group, label]`.
 pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
@@ -86,6 +94,18 @@ pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
             })
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err(error("`groups` must be an array of strings".into())),
+    };
+    let own = match table.get("own") {
+        None => Vec::new(),
+        Some(toml::Value::Array(items)) => items
+            .iter()
+            .map(|c| {
+                c.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| error("`own` must be strings".into()))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(error("`own` must be an array of strings".into())),
     };
     let mut titles = Vec::new();
     match table.get("titles") {
@@ -124,6 +144,7 @@ pub fn load_labels(text: &str) -> Result<Labels, LabelsError> {
         groups,
         titles,
         entries,
+        own,
     })
 }
 
