@@ -13,11 +13,18 @@ so that I can mend it by hand and do not lose them without knowing.
 
 ## Acceptance criteria
 
-- [ ] For each kind of state (bookmarks, visited files, search history): a file that is no JSON, or JSON of another shape, is there afterwards under the other name with the same bytes, and the reader is told once.
-- [ ] A file without permission to read is left as it is, and the write is refused with an error that names it.
-- [ ] Two sessions at once lose neither file.
+- [x] For each kind of state (bookmarks, visited files, search history): a file that is no JSON, or JSON of another shape, is there afterwards under the other name with the same bytes, and the reader is told once.
+- [x] A file without permission to read is left as it is, and the write is refused with an error that names it.
+- [x] Two sessions at once lose neither file.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, perhaps pathlamp-platform. Test-first; a fresh reviewer.
-* **Points:** 2. **Model:** sonnet.
+* **Points:** 3 (2 before the review). **Model:** sonnet.
+
+**Verified 2026-12-31.** `crates/pathlamp-fs/src/kept.rs` reads and writes the three kinds of files.
+
+* **Otherwise than settled:** the damaged file is copied under the other name, not renamed, so that a good file another session has just written is never moved away. The second is `.json.damaged.2`. The same bytes are copied once.
+* The `bookmark.*` commands fail when the file cannot be read; a visit or a search only tells, since opening a file must not fail for it.
+* **After the review:** a search was listed twice after a damaged history; a write that fails (a full disk) is told of, once for each file and reason; the messages say what stands in the file's place.
+* **Left:** two sessions that copy the same damage at the same moment may make two copies. What two sessions add is still written over by the last: sessions-keep-each-others-state. A full disk was tried with a limit on the file size only.
