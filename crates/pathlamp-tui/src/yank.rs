@@ -5,7 +5,7 @@
 //! [`checked`] passed: there is no other call of `clip.copy` here.
 //!
 //! * **`selection`** is what is taken of the selection
-//!   ([`crate::selection::taken`]): of one made by lines, the whole
+//!   ([`crate::selection::taken_text`]): of one made by lines, the whole
 //!   source lines, in the record view the whole values.
 //! * **`selection`** and **`line`** are source ranges, and their text is
 //!   what `doc.text` returns for the range
@@ -52,7 +52,7 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::path::Path;
 
-use crate::selection::{Shown, no_document, none, range_text, shown, taken};
+use crate::selection::{Shown, no_document, none, range_text, shown, taken_text};
 use crate::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -102,7 +102,7 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
             let as_shown = area.formatted_text(&range);
             let text = match as_shown {
                 Some(rows) if copies_shown(context) => rows,
-                _ => taken(context, &range)?.text,
+                _ => taken_text(context, &range)?,
             };
             Ok(Resolved { text, lines: true })
         }

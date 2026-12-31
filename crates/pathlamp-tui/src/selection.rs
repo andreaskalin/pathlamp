@@ -46,7 +46,7 @@
 //!   how a triple click selects) is marked as it was given, by characters,
 //!   and taken as a selection by lines. Once the free end moves it is a
 //!   selection by rows like any other.
-//! * **What is taken** ([`taken`]), to copy or to send, is what is
+//! * **What is taken** ([`taken_text`]), to copy or to send, is what is
 //!   marked, but for a selection made by lines: that takes the whole
 //!   lines of the source that its rows show, first and last included,
 //!   so that how wide the view is makes no difference (P130). A row of
@@ -1160,34 +1160,15 @@ pub(crate) fn selection_text(
     Ok(lines.join("\n"))
 }
 
-/// What is taken of the selection, to copy it or to send it.
-pub(crate) struct Taken {
-    pub(crate) range: Range<usize>,
-    pub(crate) text: String,
-}
-
-/// What is taken of the selection that covers `marked`: of one made by
-/// lines, the whole lines or values ([`DocView::taken_by_lines`]), else
-/// what is marked, with its text ([`selection_text`]; of whole lines, the
-/// source text).
-pub(crate) fn taken(
+/// The text of what is taken of the selection that covers `marked`, to
+/// copy it or to send it: of one made by lines, that of the whole lines
+/// or values ([`DocView::taken_by_lines`]), else of what is marked.
+pub(crate) fn taken_text(
     context: &mut Context<'_, ViewState>,
     marked: &Range<usize>,
-) -> Result<Taken, Error> {
-    let area = context.state_mut().area();
-    let in_record = area.record_view().is_some();
-    let (range, text) = match area.taken_by_lines(marked) {
-        Some(lines) if !in_record => {
-            let text = range_text(context, Shown::Area, &lines)?;
-            (lines, text)
-        }
-        wider => {
-            let range = wider.unwrap_or_else(|| marked.clone());
-            let text = selection_text(context, &range)?;
-            (range, text)
-        }
-    };
-    Ok(Taken { range, text })
+) -> Result<String, Error> {
+    let lines = context.state_mut().area().taken_by_lines(marked);
+    selection_text(context, lines.as_ref().unwrap_or(marked))
 }
 
 /// Registers the `sel.*` commands of the keyboard selection.
@@ -1385,15 +1366,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &selected);
             let text = selection_text(context, &selected)?;
-            let whole = taken(context, &selected)?;
-            let other = whole.range != selected || whole.text != text;
-            let taken = other.then(|| {
-                let source = context.state_mut().area().text.as_ref();
-                TakenOut {
-                    range: range_out(source.expect("shown checked"), &whole.range),
-                    text: whole.text,
+            let area = context.state_mut().area();
+            let lines = area.taken_by_lines(&selected);
+            let taken = match lines.filter(|lines| *lines != selected) {
+                Some(lines) => {
+                    let text = selection_text(context, &lines)?;
+                    let source = context.state_mut().area().text.as_ref();
+                    let range = range_out(source.expect("shown checked"), &lines);
+                    Some(TakenOut { range, text })
                 }
-            });
+                None => None,
+            };
             Ok::<_, Error>(Got { range, text, taken })
         },
     )?;
