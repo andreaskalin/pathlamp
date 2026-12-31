@@ -27,8 +27,8 @@
 # path. Quit (`q`) and `f1` for help come from the base layer.
 
 # New since 0.2.2 (base.toml says what the list does): the send key, the
-# editor and the link keys.
-give_way = { document = ["S", "v", "tab", "shift-tab"] }
+# editor and the link keys, and copying a selection.
+give_way = { document = ["S", "v", "tab", "shift-tab"], select = ["y"] }
 
 document = [
     ["enter", "view.scroll unit=line"],
