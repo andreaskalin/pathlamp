@@ -15,7 +15,7 @@
 //! [`MouseAggregator`]: a click, a drag or a wheel turn is a
 //! [`Token::Mouse`], the reports that only start or continue a gesture
 //! are [`Token::Ignored`]. A sequence broken off by a new `ESC` is
-//! dropped up to that `ESC`. Nothing that starts as an escape sequence
+//! dropped up to that `ESC`, but `ESC O` is then `O` with Alt. Nothing that starts as an escape sequence
 //! ever comes out as typed text.
 //!
 //! A string (OSC, DCS, APC) runs until its terminator and so would
@@ -590,7 +590,8 @@ fn reply_string(buffer: &[u8], replies: &[&[u8]], read: impl Fn(&[u8]) -> Token)
     }
 }
 
-/// `ESC O` and one byte: the keys in application cursor mode.
+/// `ESC O` and one byte: the keys in application cursor mode. When an `ESC`
+/// comes instead, it was the key `O` with Alt, and something new begins.
 fn ss3(buffer: &[u8]) -> Step {
     let Some(&last) = buffer.get(2) else {
         return Step::Incomplete;
@@ -603,6 +604,7 @@ fn ss3(buffer: &[u8]) -> Step {
         b'H' => KeyCode::Home,
         b'F' => KeyCode::End,
         b'P'..=b'S' => KeyCode::F(1 + last - b'P'),
+        ESC => return alt(buffer),
         _ => return Step::Done(Token::Ignored, 3),
     };
     Step::Done(Token::Key(KeyEvent::new(code, KeyModifiers::NONE)), 3)
@@ -725,11 +727,16 @@ fn csi(buffer: &[u8]) -> Step {
                 )),
                 4,
             ),
+            Some(&ESC) => Step::Done(Token::Ignored, 3),
             Some(_) => Step::Done(Token::Ignored, 4),
         };
     }
-    // The X10 mouse report: three raw bytes follow `ESC [ M`.
+    // The X10 mouse report: three raw bytes, from 0x20 on, follow `ESC [ M`.
     if buffer.get(2) == Some(&b'M') {
+        let mut raw = buffer.iter().skip(3).take(3);
+        if let Some(at) = raw.position(|&byte| byte == ESC) {
+            return Step::Done(Token::Ignored, 3 + at);
+        }
         return if buffer.len() >= 6 {
             Step::Done(Token::Ignored, 6)
         } else {
