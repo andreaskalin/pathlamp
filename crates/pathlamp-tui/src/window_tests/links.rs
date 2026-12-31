@@ -137,11 +137,12 @@ fn a_link_focused_ten_screens_down_keeps_the_window_bounded() {
         "link {link} is focused"
     );
     assert_bounded(&mut view, SIZE.height, "view.goto target=link");
-    // A scroll that keeps the link's line in the window keeps the focus.
+    // A scroll by the wheel that keeps the link's line in the window keeps
+    // the focus.
     ok(
         &mut view,
         "view.scroll",
-        json!({"unit": "line", "count": 1}),
+        json!({"unit": "line", "count": 1, "keep_selection": true}),
     );
     assert!(
         view.view_mut().area().focus.is_some(),

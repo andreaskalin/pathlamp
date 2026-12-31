@@ -165,11 +165,24 @@ fn a_focused_link_wins_over_the_cursor_line() {
     let _server = Server::start(&sandbox);
     sandbox.search();
     sandbox.ctl(&["view.goto", "target=link", "direction=next"]);
-    sandbox.ctl(&["view.cursor", "line=4"]);
     sandbox.ctl(&["view.follow"]);
     assert_eq!(
         sandbox.ctl(&["doc.info"])["path"],
         sandbox.path("crates/a/main.rs")
+    );
+}
+
+#[test]
+fn after_moving_on_the_cursor_line_is_followed_and_not_the_link_left() {
+    let sandbox = Sandbox::new();
+    let _server = Server::start(&sandbox);
+    sandbox.search();
+    sandbox.ctl(&["view.goto", "target=link", "direction=next"]);
+    sandbox.ctl(&["view.cursor", "line=4"]);
+    sandbox.ctl(&["view.follow"]);
+    assert_eq!(
+        sandbox.ctl(&["doc.info"])["path"],
+        sandbox.path("crates/b/main.rs")
     );
 }
 
