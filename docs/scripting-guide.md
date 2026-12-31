@@ -196,6 +196,9 @@ A paragraph that runs over two lines.
   cannot connect. An error that ends pathlamp itself is said on
   standard error, as one line `pathlamp: <error>`, before exit status
   `1`; a closed pipe is silent.
+  Status `2` also when an argument that starts with a `-`, or both the
+  word `run` or `ctl` and the command, are names of files in the working
+  directory: start the script in a directory of its own (`cd /`).
 
 This script reads a field with plain shell tools, prints a string with
 `--raw`, and checks an error's status:

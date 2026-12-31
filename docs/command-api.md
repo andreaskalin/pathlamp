@@ -229,6 +229,12 @@ Work that can take longer than a frame returns at once:
   (`search.progressed`, `search.finished`).
 - `job.status job=j12`, `job.cancel job=j12`, `job.wait job=j12
   timeout_ms=5000`.
+- An argument before a `--` that begins with a `-` (but `-` alone) is a
+  usage error (status 2) when it is the name of something in the working
+  directory, or a path that begins with one, or when that cannot be told.
+  In `run` and `ctl` the same holds when the subcommand's word and the
+  command both are such names. It is looked at before anything is read: no
+  configuration, no session (0.2.3).
 - `pathlamp run` and `pathlamp ctl` accept `--wait`, which waits for the
   job and prints its final result. This is what scripts normally want.
 - In the viewer, a job that the reader started, by a key or at the prompt,
