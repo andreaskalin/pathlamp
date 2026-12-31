@@ -70,12 +70,14 @@
 //!
 //! Containers nested deeper than [`MAX_SPAN_DEPTH`] levels are replaced by
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
-//! so recursion in the model stays bounded and no text is lost.
+//! so recursion in the model stays bounded and no text is lost: a footnote
+//! reference is in it as it is written, unless an alt text has it.
 
 use crate::blocks::Ctx;
 use crate::formulas::{self, Formula};
 use crate::links;
 use comrak::Node;
+use comrak::arena_tree::NodeEdge;
 use comrak::nodes::NodeValue;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
@@ -186,7 +188,8 @@ impl Ctx<'_> {
                         .with_class("footnote.ref")
                         .with_link(links::footnote(&self.written(&r.name)))
                 }
-                // Replaced by the gfm-extras story.
+                // comrak makes no other inline node with the options that are
+                // set.
                 _ => {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
                     Span::new(SpanKind::Text, range, raw)
@@ -302,14 +305,29 @@ impl Ctx<'_> {
     }
 
     /// The plain text below `node`: text and code literals, breaks as `"\n"`,
-    /// inline HTML literally.
+    /// inline HTML and footnote references as written. An alt text, of `node`,
+    /// around it or in it, has no footnote references.
     /// `counts` says whether the formulas in it are counted.
     fn plain_text(&self, node: Node<'_>, counts: bool) -> String {
         let mut out = String::new();
         let mut open = None;
         // Where the leaves so far end.
         let mut floor = 0;
-        for n in node.descendants().skip(1) {
+        let is_image = |n: Node<'_>| matches!(n.data().value, NodeValue::Image(_));
+        // The images that the walk is in.
+        let mut images = node.ancestors().skip(1).filter(|n| is_image(n)).count();
+        for edge in node.traverse() {
+            let n = match edge {
+                NodeEdge::Start(n) => n,
+                NodeEdge::End(n) => {
+                    images -= usize::from(is_image(n));
+                    continue;
+                }
+            };
+            images += usize::from(is_image(n));
+            if n.same_node(node) {
+                continue;
+            }
             let ast = n.data.borrow();
             let offsets = self.offsets(ast.sourcepos);
             if is_in(open, offsets) {
@@ -337,6 +355,9 @@ impl Ctx<'_> {
                 NodeValue::Code(c) => out.push_str(&self.written(&c.literal)),
                 NodeValue::HtmlInline(h) => out.push_str(&self.written(h)),
                 NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
+                NodeValue::FootnoteReference(_) if images == 0 => {
+                    out.push_str(&self.text.text()[offsets.0.max(floor)..offsets.1]);
+                }
                 _ => continue,
             }
             floor = floor.max(offsets.1);

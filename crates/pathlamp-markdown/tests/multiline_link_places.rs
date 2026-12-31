@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{read_nul, verify_ranges};
+use common::verify_ranges;
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
@@ -551,12 +551,12 @@ fn paragraph() -> impl Strategy<Value = (String, (usize, usize), Vec<(LinkKind, 
 /// Every text leaf whose text is in the source has exactly that source;
 /// not a tag, whose later lines can have a prefix that another has not.
 fn check_leaves(doc: &Document, spans: &[Span]) -> Result<(), TestCaseError> {
-    let all = read_nul(doc.text.text());
+    let all = doc.text.text();
     for s in spans {
         let tag = s.class.as_deref() == Some("html.inline");
         if s.kind == SpanKind::Text && !tag && s.children.is_empty() && all.contains(&s.text) {
             let own = &doc.text.text()[s.source.start.offset..s.source.end.offset];
-            prop_assert_eq!(&read_nul(own), &s.text, "source {:?} of {:?}", own, s);
+            prop_assert_eq!(own, &s.text, "source {:?} of {:?}", own, s);
         }
         check_leaves(doc, &s.children)?;
     }

@@ -1,12 +1,14 @@
 //! White space at the edge of a footnote's label.
 //!
-//! comrak normalises the label of a reference when it numbers it, and once
-//! more when it comes by it again, as it does in a definition that refers to
-//! itself. White space other than the blank, the tab and the line end becomes
-//! a blank the first time, which is cut off an edge the second time; comrak
-//! then panics, as it finds no footnote of that label. So it is given other
-//! characters for such white space, each as long as what it stands for, and
-//! they are put back in what it reads.
+//! comrak numbers the references of a footnote's definition when it walks it,
+//! and gives each the label of its definition, normalised. It walks one twice
+//! that nothing before it refers to and that refers to itself, also by way of
+//! others, and normalises such a label again then. White space other than the
+//! blank, the tab and the line end becomes a blank the first time, which is
+//! cut off an edge the second time; comrak then panics, as it finds no
+//! footnote of that label. So it is given other characters for such white
+//! space, each as long as what it stands for, and they are put back in what it
+//! reads.
 
 use crate::stand_ins::{Free, StandIns};
 use std::collections::HashSet;
