@@ -1478,7 +1478,7 @@ pub(crate) const LINK: &str = "link";
 /// ([`crate::link::follows_on_screen`]), but in the help.
 fn wanted(view: &ViewState) -> &'static [&'static str] {
     let record = view.area().record && !view.help_focused();
-    let select = view.area().selection.is_some() && !view.help_focused();
+    let select = view.area().selection.is_some();
     if view.panes.focused_context().is_some() {
         &[]
     } else if view.area().in_cursor_mode() {
