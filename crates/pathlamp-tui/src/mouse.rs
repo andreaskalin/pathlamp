@@ -867,6 +867,8 @@ fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
     let Some(range) = click_range(run.view(), at, count) else {
         return;
     };
+    // The first click has forgotten it only where it had an effect.
+    run.view().area_mut().forget_place();
     if run.view().area().column.is_some() {
         // The cursor goes to the end of the range first, so that the
         // selection stands with the cursor where its free end is.

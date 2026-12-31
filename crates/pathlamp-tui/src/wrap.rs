@@ -137,7 +137,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, p: WrapParams| {
             let view = context.state_mut();
             view.client_size()?;
-            let Some((block, table, wrapped)) = view.active().wrap_target() else {
+            let target = |view: &mut ViewState| view.active().wrap_target();
+            let Some((block, table, wrapped)) = view.at_place(target) else {
                 let enabled = p.enabled.unwrap_or(!view.active().wraps_lines());
                 view.set_document_wrap(enabled)?;
                 return Ok(WrapResult {
@@ -154,10 +155,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 BlockMode::Scroll
             };
             view.set_block_mode(block.clone(), mode)?;
-            let enabled = view
-                .active()
-                .wrap_target()
-                .is_none_or(|(_, _, wrapped)| wrapped);
+            let enabled = view.at_place(target).is_none_or(|(_, _, wrapped)| wrapped);
             let too_wide = table && asked && !enabled;
             if too_wide {
                 let width = view.document_width();

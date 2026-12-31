@@ -11,7 +11,8 @@
 //! * **While it is remembered** the selection covers what it did
 //!   ([`DocView::free_is_remembered`]). In the cursor mode the place is what
 //!   the session, the status line and `view.cursor` are told ([`Told`]), and
-//!   where the cursor is drawn.
+//!   where the cursor is drawn. A command that acts on the line of the cursor
+//!   and moves nothing asks at that place ([`ViewState::at_place`]).
 //! * **A motion, or a command that changes the selection, goes back first**
 //!   ([`ViewState::go_back`]), as a jump there would: it costs what that does,
 //!   however far the wheel went. So does a jump of the session
@@ -234,7 +235,9 @@ impl ViewState {
     pub(crate) fn show_screen(&mut self, screen: Screen) {
         let same = self.area().id() == screen.id.as_deref();
         let Ok(rows) = self.doc_rows() else { return };
-        if self.dir_shown() || !same || self.area().column.is_none() || self.area().record {
+        let area = self.area();
+        let in_record = area.record_view().is_some();
+        if self.dir_shown() || !same || area.column.is_none() || in_record {
             return;
         }
         self.remember_place();

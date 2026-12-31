@@ -344,6 +344,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let view = context.state_mut();
             view.client_size()?;
+            if in_list(view) {
+                // The entry of the cursor may be what is followed.
+                view.go_back_to_move();
+            }
             let link = match to_follow(view) {
                 Some(ToFollow::Link(link)) => link.to_owned(),
                 // Without an entry `dir.enter` says so.

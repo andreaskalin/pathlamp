@@ -57,8 +57,8 @@ enum Step {
     /// Turned in the one viewer alone.
     Wheel(bool, usize),
     Width(u16),
-    /// Lines wrapped or chopped; of a text alone, since elsewhere it is about
-    /// the block at the cursor.
+    /// Lines wrapped or chopped: those of the block the cursor is in, else of
+    /// the document.
     Wrap,
     /// `=`: another view of a document that has two.
     Format,
@@ -108,8 +108,10 @@ impl Viewer {
         self.view.turn().unwrap();
     }
 
-    fn run(&mut self, step: &Step) {
+    /// Takes `step`; what `view.wrap` answered, else null.
+    fn run(&mut self, step: &Step) -> Value {
         let view = &mut self.view;
+        let mut answer = Value::Null;
         match *step {
             Wheel(down, ticks) => {
                 let (col, row) = (10, 5);
@@ -121,10 +123,7 @@ impl Viewer {
                 let size = json!({ "width": width, "height": HEIGHT });
                 ok(view, "view.resize", size);
             }
-            Wrap if self.name == "wrapped.txt" => {
-                ok(view, "view.wrap", json!({}));
-            }
-            Wrap => {}
+            Wrap => answer = ok(view, "view.wrap", json!({})),
             Format => {
                 let _ = dispatch(view, "view.format", json!({}));
             }
@@ -145,6 +144,7 @@ impl Viewer {
             }
         }
         self.view.draw().unwrap();
+        answer
     }
 
     /// The selection, or null.
@@ -191,9 +191,9 @@ proptest! {
         let compares = |step: &&Step| !(matches!(step, Format) && name.ends_with(".md"));
         for (at, step) in steps.iter().filter(compares).enumerate() {
             let marked = viewer.selected();
-            viewer.run(step);
+            let answer = viewer.run(step);
             if !matches!(step, Wheel(..)) {
-                twin.run(step);
+                prop_assert_eq!(answer, twin.run(step), "{} {:?}", at, step);
             }
             prop_assert!(viewer.is_on_screen(), "{at} {step:?}");
             // In another layout the cursor may be on the next character, for
