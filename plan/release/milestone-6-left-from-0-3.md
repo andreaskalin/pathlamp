@@ -47,5 +47,6 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [A program that codegraph leaves behind does not hold the answer](milestone-6-left-from-0-3/codegraph-output-kept-open.md) — 1 pts (found 2026-12-31 by the review of the system before 0.3; older)
 * [ ] [No program and no settings are taken from the folder one stands in](milestone-6-left-from-0-3/nothing-found-by-the-folder.md) — 2 pts (found 2026-12-31 by the review of the system before 0.3; older; security, low)
 * [ ] [A place left in a large file has the anchor of its own line](milestone-6-left-from-0-3/left-place-in-a-large-file-has-its-anchor.md) — 1 pts (found 2026-12-31 by a comparison with 0.2; misleads a script only)
+* [ ] [Tall formulas and extreme widths cost in proportion](milestone-6-left-from-0-3/extremes-of-drawings-and-widths.md) — 2 pts (found 2026-12-31 by the review of hostile files; low)
 
-Total: 66 pts
+Total: 68 pts
