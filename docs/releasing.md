@@ -12,8 +12,9 @@ publish, and come back only for a crate that is new on crates.io.
 
 ## A normal release
 
-1. **Automated: ready.** `main` is clean, `cargo xtask ci` and `cargo xtask
-   publish-check` pass, and no job in `.github/workflows/ci.yml` has
+1. **Automated: ready.** Everything here is done on the version's release
+   branch ("Release branches" below). It is clean, `cargo xtask ci` and
+   `cargo xtask publish-check` pass on it, and no job in `.github/workflows/ci.yml` has
    `continue-on-error`. A crate that is not on crates.io yet has first been
    through "A new crate" below.
 2. **Automated: release notes.** `CHANGELOG.md` in the root gets a section
@@ -28,16 +29,48 @@ publish, and come back only for a crate that is new on crates.io.
 4. **⚠️ The go-ahead.** The maintainer reads the notes and says that this
    version may be published. A go-ahead is for one version only.
 5. **Automated: the tag.** `git tag -a v<version> -m "pathlamp <version>"` on
-   that commit, and `git push origin v<version>`. GitHub runs every check,
-   publishes and installs the published crate (step 7 below says how). You
+   that commit of the release branch, and `git push origin v<version>`.
+   GitHub runs every check, publishes and installs the published crate (step 7 below says how). You
    see: twenty-three `Published` lines in one job.
 6. **Automated: the notes on GitHub.** When the publish has succeeded, a
    GitHub release is made for the tag with the same text as the section in
    `CHANGELOG.md`.
+7. **Automated: forward.** The release branch is merged into `main`.
 
 If a check fails in the tag's run, nothing has been published. A fault in
 the runner or in a test's timing: run the failed job again on the same tag.
 A fault in pathlamp: mend it and release the next version number.
+
+## Release branches
+
+From 0.3 on, each version with a new second part has a branch of its own,
+`release-0.3`, `release-0.4` and so on.
+
+* **It is made from `main` when the last story of the version is merged.**
+  From then on `main` takes the work of the next version, and the branch
+  only what this version needs to go out. Until then there is no branch:
+  each mend would be merged and tested twice.
+* **A fault is mended on the oldest supported branch that has it**, and
+  the branch is then merged into `main`, the same day if it can be. So no
+  mend is missing in the next version. A mend is never made on `main`
+  first and copied back, but where it was found too late that the branch
+  has the fault too: then `git cherry-pick -x`, and the branch is merged
+  forward as always. In that merge `main` keeps its own version number,
+  and `CHANGELOG.md` has the sections of both.
+* **After the release the branch takes grave faults only**: security, lost
+  data, a crash, a freeze in normal use, or something that worked in the
+  version before. They go out as 0.3.1, 0.3.2 and so on. Other faults are
+  mended on `main`, for the next version. New things never go to the
+  branch.
+* **Only the latest published version is supported.** When 0.4.0 is out,
+  `release-0.3` gets nothing more.
+* The checks are those of `main`: the full `cargo xtask ci` before a push.
+  GitHub's daily run is of `main` alone, so the branch is run by hand
+  (`gh workflow run ci --ref release-0.3`).
+
+**Versions are small and come often**, every week or two when there is
+something to release, and do not wait for a whole theme. A version that
+gathers months of work gathers their faults too.
 
 ## What cannot be undone
 
@@ -55,8 +88,8 @@ A fault in pathlamp: mend it and release the next version number.
 | Part | Goes up when |
 |---|---|
 | first | 1.0, and later only for a major break |
-| second | a milestone is finished, or something breaks for scripts, keys or the configuration |
-| third | anything else worth releasing: fixes and small additions |
+| second | there are new things worth releasing, or something breaks for scripts, keys or the configuration |
+| third | mended grave faults, from the release branch |
 
 Below 1.0 cargo reads them the same way: a new second part may break
 something, a new third part is safe to upgrade to. Every published number

@@ -5,7 +5,7 @@ search for text as typed, name a line in markdown, and come back after
 quitting.
 
 Phase: 6
-Depends on: tui/milestone-9.
+Depends on: tui/milestone-9, core/milestone-7 (P139).
 
 Demo: search and see which match is the current one; search for `foo(`;
 read a line number in a markdown file; quit, and resume there.

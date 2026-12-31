@@ -23,7 +23,7 @@ the worktree `../pathlamp-wt/as-written`; mermaid-diagrams, picture-capability a
 `main`. A third session, "pathlamp orchestrator", guides Andreas through the demos (12-30): it reports findings by message, and wrote the plan of 0.6 (own keys and behaviour, P135). Else there is none (12-29): questions, releases and security matters go to Andreas directly, here.
 The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply that Andreas reads first.
 **From 12-31 "pathlamp 0.5" works too**: three stories of code 4 (language servers: lsp-transport, lsp-lifecycle, server-table) on the branch `code4-language-servers`,
-in `/ext/andreas/devel-tmp/pathlamp-wt/lsp`. Nothing of it is merged before 0.3 is tagged; one builder, `-j 6`; it asks for its turn as the others do, and 0.3 goes first.
+in `/ext/andreas/devel-tmp/pathlamp-wt/lsp`. Nothing of it is merged before the branch `release-0.3` exists (P140); one builder, `-j 6`; it asks for its turn as the others do, and 0.3 goes first.
 Agreed: over all pathlamp sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
 a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
 is pushed from here; who edits `plan/README.md` says so.
@@ -57,6 +57,8 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
   The 0.4 session runs its stress on 12-31 from 12:00 UTC: no `ci` or `red` here then, and one builder on cores 1-7 and 10-15.
 * **Ten stories of release 5 outside the viewer are the 0.4 session's** (12-31, Andreas wants 0.3 first): ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them, batch-waits-for-a-job, git-in-a-name-not-utf8, diff-of-a-renamed-file-only, footnote-in-deep-emphasis-is-shown, nul-is-no-white-space, scripts-keep-to-themselves, document-in-a-directory-made-again.
 * **Ready to do, release 5:** moving-on-ends-the-choice-of-a-link (decided by Andreas), cursor-line-seen-on-an-empty-line, empty-entry-seen-in-a-selection, pane-list-names-its-columns, pane-list-matches-what-it-shows, filtered-hits-open-their-files, selection-in-the-help-is-copied, typed-command-keeps-its-message, follow-moves-to-the-second-write, highlights-stay-when-a-stream-grows, heading-letter-over-reload, requests-never-hold-the-viewer, rows-share-their-prefixes; term 6: no-contact-through-links, lifecycle-half-entered.
+* **Fewer faults, core 7** (P139): its first three stories (tests) may be built beside 0.3 when nothing of 0.3 waits; the design stories come once `release-0.3` exists, before tui 10, tui 13 and split-the-view.
+* **`release-0.3` is made when the last story of 0.3 is merged** (P140, `docs/releasing.md`); `main` is then free for 0.4 and 0.5, and a mend made on the branch is merged into `main`.
 * **Moved to 0.7** (P136, 12-31; not to be started): release 4 whole, record-view-scroll, prompt-over-a-record, switch-keeps-the-screen, filter-key-in-vi, code-spans-after-an-open-one (waits for comrak 1.5.0), windows-file-links, putty-recognised. What is open when 0.3 is published goes there too, not to 0.4.
   17 more on 12-31 (P138): they are in release 6 and term 7. **A new finding goes there too**, unless it is a security fault, loses data, crashes, freezes the viewer in normal use, or breaks what worked in 0.2.2.
 * **Waiting for CI runs** (not yet compared with the runs 52527951512 and 52557251391, whose Linux jobs and `macos` ran whole; do that and tick what holds): suite-fits-the-runners-disk (merged; the three Linux jobs); copy-advice-over-ssh and the macOS part of git-waits-on-a-pipe and git-child-keeps-the-output (merged; the job `macos`); long-line-budgets-on-runners (five in a row, from the first run on
@@ -112,5 +114,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P139). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P141). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

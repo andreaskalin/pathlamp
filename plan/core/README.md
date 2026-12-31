@@ -108,4 +108,10 @@ Design stances:
   files opened faster.
   Demo: a 2 MiB markdown file opens with no wait to notice.
 
-Total: 127 pts across 7 milestones.
+* [ ] **Milestone 7 — Fewer faults** ([milestone-7-fewer-faults.md](milestone-7-fewer-faults.md)) — 47 pts
+  Phase 6 (0.4, P139): tests that find slow commands and lost places by
+  themselves; one owner of the reader's place, one table of what an action
+  ends, one way to ask for a job.
+  Demo: a command that is made slow on purpose fails the tests by name.
+
+Total: 174 pts across 8 milestones.
