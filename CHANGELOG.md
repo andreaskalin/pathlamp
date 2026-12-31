@@ -142,6 +142,9 @@ What a user notices in each version of pathlamp, newest first.
 * **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
   lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
   gone at the next piece of the input, until `n`.
+* **Following goes on to the last of two quick writes.** When a file was written twice in quick succession,
+  `user.follow` could stay at the first change, or go on to line 1 a second later, and the list of changes said the
+  same. Both now have the line of the last text.
 * **A command typed at the `:` prompt says what it did, as its key does.** `:view.follow` on a link to the network or
   on an image, `:sel.yank target=line` and `:config.toggle` left an empty message line. What they say stays until the
   next key.
