@@ -7,6 +7,8 @@
 //! told apart by their marker alone, so that a line's text never makes
 //! it a header. Git's `\ No newline at end of file` belongs to no side.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::Range;
 
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind, INITIAL_REVISION, Span, SpanKind};
@@ -207,6 +209,108 @@ fn walk(text: &str) -> Walked {
         lines.push((range, role));
     }
     Walked { lines, sections }
+}
+
+/// `text`, git's diff output, without the sections of the files
+/// `others`: those whose new path, as git names it, is one of them. The
+/// asked file is `asked`; every section that is not another's stays.
+///
+/// The names are relative to the repository's top. A renamed file's new
+/// path is what `rename to` says. Else the `diff --git` line has the path
+/// twice, each with a prefix of the reader's choice before it, so the
+/// path is the longest of `asked` and `others` that both end with. A
+/// name between quotes is read as git writes it.
+pub fn leave_out(text: &str, asked: &str, others: &HashSet<&str>) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut section = String::new();
+    let mut left_out = false;
+    let mut in_header = false;
+    for raw in text.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\n', '\r']);
+        if starts_section(line) {
+            if !left_out {
+                kept.push_str(&section);
+            }
+            section.clear();
+            in_header = true;
+            left_out = named_by(line, asked, others).is_some_and(|name| others.contains(&*name));
+        } else if in_header {
+            if let Some(to) = ["rename to ", "copy to "]
+                .iter()
+                .find_map(|start| line.strip_prefix(start))
+            {
+                left_out = others.contains(&*unquote(to));
+            }
+            in_header = !line.starts_with("@@");
+        }
+        section.push_str(raw);
+    }
+    if !left_out {
+        kept.push_str(&section);
+    }
+    kept
+}
+
+/// The path that the first line of a section names, when it is `asked`
+/// or one of `others`.
+fn named_by(line: &str, asked: &str, others: &HashSet<&str>) -> Option<String> {
+    for start in ["diff --cc ", "diff --combined "] {
+        if let Some(name) = line.strip_prefix(start) {
+            return Some(unquote(name).into_owned());
+        }
+    }
+    let both = line.strip_prefix("diff --git ")?;
+    let mut found: Option<String> = None;
+    for (space, _) in both.match_indices(' ') {
+        let old = unquote(&both[..space]);
+        let new = unquote(&both[space + 1..]);
+        let longest = new
+            .char_indices()
+            .map(|(at, _)| &new[at..])
+            .find(|&name| (name == asked || others.contains(name)) && old.ends_with(name));
+        if let Some(name) = longest
+            && found.as_ref().is_none_or(|found| found.len() < name.len())
+        {
+            found = Some(name.to_owned());
+        }
+    }
+    found
+}
+
+/// `name` as git wrote it: between quotes with C's escapes, or plain.
+fn unquote(name: &str) -> Cow<'_, str> {
+    let Some(quoted) = name
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    else {
+        return Cow::Borrowed(name);
+    };
+    let mut bytes = quoted.bytes();
+    let mut plain = Vec::with_capacity(quoted.len());
+    while let Some(byte) = bytes.next() {
+        if byte != b'\\' {
+            plain.push(byte);
+            continue;
+        }
+        let Some(escaped) = bytes.next() else {
+            break;
+        };
+        plain.push(match escaped {
+            b'a' => 0x07,
+            b'b' => 0x08,
+            b'f' => 0x0c,
+            b'n' => b'\n',
+            b'r' => b'\r',
+            b't' => b'\t',
+            b'v' => 0x0b,
+            // Three octal digits are one byte.
+            b'0'..=b'3' => bytes.by_ref().take(2).fold(escaped - b'0', |byte, digit| {
+                byte.wrapping_mul(8).wrapping_add(digit.wrapping_sub(b'0'))
+            }),
+            other => other,
+        });
+    }
+    Cow::Owned(String::from_utf8_lossy(&plain).into_owned())
 }
 
 /// The hunks of `text`, git's unified diff output, in order.

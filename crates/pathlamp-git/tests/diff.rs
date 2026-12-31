@@ -17,9 +17,9 @@
 //! ... differ`, `\ No newline at end of file`) is one span classed
 //! `diff.meta`; an `@@` line one span classed `diff.hunk`.
 
-use pathlamp_git::call::diff_call;
+use pathlamp_git::call::{diff_call, parse_prefix};
 use pathlamp_git::diff::{
-    Hunk, HunkLine, LineKind, diff_document, diff_document_added, parse, sections,
+    Hunk, HunkLine, LineKind, diff_document, diff_document_added, leave_out, parse, sections,
 };
 use pathlamp_model::{BlockKind, Document, DocumentKind, SpanKind};
 use proptest::prelude::*;
@@ -859,4 +859,46 @@ proptest! {
             .collect();
         prop_assert_eq!(code, expected);
     }
+}
+
+/// A section of a change of the mode only, its two names as given.
+fn mode_only(old: &str, new: &str) -> String {
+    format!("diff --git {old} {new}\nold mode 100644\nnew mode 100755\n")
+}
+
+#[test]
+fn another_file_s_section_is_left_out_however_git_writes_its_name() {
+    let asked = mode_only("a/new", "b/new");
+    for (name, old, new) in [
+        ("new/x y", "a/new/x y", "b/new/x y"),
+        ("new/\u{1}", "\"a/new/\\001\"", "\"b/new/\\001\""),
+        ("new/\u{e4}", "\"a/new/\\303\\244\"", "\"b/new/\\303\\244\""),
+        (
+            "new/q\"\n\t\\",
+            r#""a/new/q\"\n\t\\""#,
+            r#""b/new/q\"\n\t\\""#,
+        ),
+        ("b/new", "a/b/new", "b/b/new"),
+    ] {
+        let both = format!("{}{asked}", mode_only(old, new));
+        let others = [name].into();
+        assert_eq!(leave_out(&both, "new", &others), asked, "{name:?}");
+        // The asked file's own section stays, whatever the others are.
+        assert_eq!(leave_out(&asked, "new", &others), asked, "{name:?}");
+    }
+}
+
+#[test]
+fn a_conflict_s_and_a_copy_s_section_are_told_apart_too() {
+    let copy = "diff --git a/f b/new/c\nsimilarity index 100%\ncopy from f\ncopy to new/c\n";
+    let combined = "diff --cc new/d\n--- a/new/d\n";
+    let others = ["new/c", "new/d"].into();
+    assert_eq!(leave_out(&format!("{copy}{combined}"), "new", &others), "");
+}
+
+#[test]
+fn the_prefix_is_read_only_of_a_directory_in_the_work_tree() {
+    assert_eq!(parse_prefix(b"true\n\n"), Some(&b""[..]));
+    assert_eq!(parse_prefix(b"true\na\nb/\n"), Some(&b"a\nb/"[..]));
+    assert_eq!(parse_prefix(b"false\n\n"), None);
 }

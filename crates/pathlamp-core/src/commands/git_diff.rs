@@ -8,12 +8,12 @@
 //! new, the diff of `HEAD` against the work tree. A file that is all
 //! new is shown from its own text, as one hunk of added lines.
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_fs::project_root_of;
 use pathlamp_git::call::{diff_call, status_call};
-use pathlamp_git::diff::{diff_document, diff_document_added, parse};
+use pathlamp_git::diff::{diff_document, diff_document_added, leave_out, parse};
 use pathlamp_git::status::{Change, parse_porcelain};
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::paths;
@@ -97,10 +97,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let file = PathBuf::from(&path);
             let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-            let root = project_root_of(&dir, &dir);
-            git::start_calls(context, "git.diff", dir, move |git| {
-                build(git, &path, &root)
-            })
+            git::start_calls(context, "git.diff", dir, move |git| build(git, &path))
         },
     )
 }
@@ -120,41 +117,80 @@ pub(super) enum FileChange {
     },
 }
 
-/// Runs the status call in the work tree at `root`, then, but for a
-/// file that is all new, the diff of the file `path` (absolute) against
-/// `HEAD`, a renamed file diffed against its old path so that git finds
-/// the rename. A path that does not exist and that git has no change
-/// for is the error a read gives.
-pub(super) fn file_change(git: &Runner<'_>, path: &str, root: &Path) -> Result<FileChange, Error> {
+/// Runs the status call, then, but for a file that is all new, the diff
+/// of the file `path` (absolute) against `HEAD`, a renamed file diffed
+/// against its old path so that git finds the rename. Of git's answer
+/// only the file's own part is kept. A path that does not exist and that
+/// git has no change for is the error a read gives.
+pub(super) fn file_change(git: &Runner<'_>, path: &str) -> Result<FileChange, Error> {
     let status = parse_porcelain(&git.run(&status_call())?.bytes);
-    let relative = relative(Path::new(path), root);
-    let entry = status
-        .entries
-        .iter()
-        .find(|entry| relative.as_deref() == Some(entry.path.as_str()));
+    let file = Path::new(path);
+    // The file as git names it: from the top of the work tree, which need
+    // not be where `.git` is.
+    let Some(prefix) = git.prefix()? else {
+        // The repository's work tree is elsewhere: nothing that git says
+        // is of this file.
+        read_file(path)?;
+        return Ok(FileChange::Diff {
+            stdout: Captured::default(),
+            old_path: None,
+        });
+    };
+    let own = file.file_name().unwrap_or_default().to_string_lossy();
+    let name = format!("{prefix}{own}");
+    let entry = status.entries.iter().find(|entry| entry.path == name);
     if status.unborn || entry.is_some_and(|e| e.change() == Change::Untracked) {
         return Ok(FileChange::New);
     }
-    if !Path::new(path).exists() && entry.is_none() {
+    if !file.exists() && entry.is_none() {
         // Nothing of the name, and nothing git knows changed: the error
         // a read gives.
         read_file(path)?;
     }
     let old = entry.and_then(|e| e.old_path.as_deref());
-    let named = |relative: &str| format!(":(top,literal){relative}");
-    let current = relative.as_deref().map_or_else(|| path.to_owned(), named);
-    let call = diff_call(&current, old.map(named).as_deref());
-    Ok(FileChange::Diff {
-        stdout: git.run(&call)?,
-        old_path: old.map(|old| paths::join(root, old)),
-    })
+    let named = |name: &str| format!(":(top,literal){name}");
+    let call = diff_call(&named(&name), old.map(named).as_deref());
+    let mut stdout = git.run(&call)?;
+    // git takes each path for everything below it too.
+    let covered = |other: &&str| {
+        let below = |of: &str| other.strip_prefix(of).is_some_and(|r| r.starts_with('/'));
+        *other != name && (below(&name) || old.is_some_and(|old| *other == old || below(old)))
+    };
+    let others: HashSet<&str> = status
+        .entries
+        .iter()
+        .flat_map(|e| [Some(e.path.as_str()), e.old_path.as_deref()])
+        .flatten()
+        .filter(covered)
+        .collect();
+    if !others.is_empty() {
+        let answer = String::from_utf8_lossy(&stdout.bytes);
+        stdout.bytes = leave_out(&answer, &name, &others).into_bytes();
+    }
+    let old_path = old.map(|old| paths::join(&top(file, &name), old));
+    Ok(FileChange::Diff { stdout, old_path })
 }
 
-/// The diff of the file `path` (absolute) in the work tree at `root`,
-/// from [`file_change`].
-fn build(git: &Runner<'_>, path: &str, root: &Path) -> Result<Built, Error> {
+/// The top of the work tree of `file`, which git names `name`: as `file`
+/// is written where its path ends in that name, else as its directory is
+/// after its links.
+fn top(file: &Path, name: &str) -> PathBuf {
+    let depth = name.split('/').count();
+    let written = file.ancestors().nth(depth);
+    let ends = |top: &&Path| relative(file, top).as_deref() == Some(name);
+    if let Some(top) = written.filter(ends) {
+        return top.to_path_buf();
+    }
+    let dir = file.parent().unwrap_or(file);
+    let real = paths::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let top = real.ancestors().nth(depth - 1).unwrap_or(&real);
+    top.to_path_buf()
+}
+
+/// The diff of the file `path` (absolute), from [`file_change`].
+fn build(git: &Runner<'_>, path: &str) -> Result<Built, Error> {
     let mut extra = Map::new();
-    let (document, text) = match file_change(git, path, root)? {
+    let (document, text) = match file_change(git, path)? {
         FileChange::New => {
             let text = read_file(path)?;
             (diff_document_added(path, text.text()), Some(text))

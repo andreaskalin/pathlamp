@@ -59,6 +59,10 @@ What a user notices in each version of pathlamp, newest first.
 * **Git is asked in your directory also when its name is not UTF-8.** `git.status` and the other git commands failed
   there, or answered for another directory: one with the replacement character U+FFFD where yours has the bytes that are
   no text.
+* **The diff and the change marks of a file are its own.** For a renamed file they could also show files of a new
+  directory with the old name, and mark the first line as added. `git.diff` now shows the asked file only, also with
+  `diff.relative` set and in a repository whose `core.worktree` names a directory above it. A file that is outside its
+  repository's work tree shows `no changes`.
 
 ## 0.2.2 (2026-12-28)
 
