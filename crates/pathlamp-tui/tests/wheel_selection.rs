@@ -82,8 +82,7 @@ fn the_wheel_scrolls_the_text_and_leaves_the_selection() {
         let (mut twin, _twin_dir) = viewer();
         select(&mut view);
         let marked = sel_get(&mut view);
-        let line = cursor(&mut view)["line"].clone();
-        ok(&mut twin, "view.cursor", json!({ "line": line }));
+        ok(&mut twin, "view.cursor", json!({ "line": 6 }));
 
         // Up as far as down, to the first line and no further: there the
         // cursor of a view without a selection takes ticks for itself.
@@ -426,8 +425,10 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(64) })]
 
     /// Whatever scrolls and resizes: what is selected stays, until a key
-    /// moves the cursor, which a key that scrolls does where the cursor is
-    /// on the screen. A reload ends a selection, wheel or not.
+    /// moves the cursor. In the cursor mode a key that scrolls does that
+    /// where the cursor is on the screen; after a drag it always does, and
+    /// moves the end no further than the screen is high, however far the
+    /// wheel went. A reload ends a selection, wheel or not.
     #[test]
     fn a_selection_stays_until_a_key_moves_the_cursor(
         way in 0..WAYS.len(),
@@ -443,8 +444,16 @@ proptest! {
                     ticks(&mut view, down, count);
                     false
                 }
-                // Without the mode such a key moves the free end.
-                Step::Scroll(_) if name == "drag" => false,
+                Step::Scroll(chord) if name == "drag" => {
+                    let before = end_line(&mut view);
+                    key(&mut view, chord);
+                    if let (Some(before), Some(after)) = (before, end_line(&mut view)) {
+                        // The lower of the two ends: it is the one a key
+                        // moves, or that one passed the other.
+                        prop_assert!(before.abs_diff(after) <= 24, "{before} {after} {chord}");
+                    }
+                    true
+                }
                 Step::Scroll(chord) => {
                     let moves = cursor_is_on_screen(&mut view);
                     key(&mut view, chord);
@@ -483,4 +492,128 @@ fn a_drag_past_the_edge_stretches_the_selection() {
     assert!(text.starts_with("043 alpha\n"), "{text:?}");
     let last = document_rows(&mut view)[9].clone();
     assert!(text.ends_with(last.trim_end()), "{text:?} {last:?}");
+}
+
+/// The last line of the selection, when there is one.
+fn end_line(view: &mut EventLoop) -> Option<u64> {
+    let got = dispatch(view, "sel.get", json!({})).ok()?;
+    got["range"]["end"]["line"].as_u64()
+}
+
+fn triple_click(view: &mut EventLoop) {
+    let at = cell_of(view, "006", 0);
+    for _ in 0..3 {
+        click(view, at.0, at.1);
+    }
+}
+
+fn by_sel_set(view: &mut EventLoop) {
+    let range = json!({"start": {"line": 5, "col": 1}, "end": {"line": 6, "col": 4}});
+    ok(view, "sel.set", json!({ "range": range }));
+}
+
+/// The ways to a selection outside the cursor mode, each ending on line 6.
+const POINTED: [Way; 3] = [
+    ("drag", by_drag),
+    ("triple click", triple_click),
+    ("sel.set", by_sel_set),
+];
+
+/// The first and the last line that the selection has anything of.
+fn lines_selected(view: &mut EventLoop) -> (u64, u64) {
+    let got = sel_get(view);
+    let line = |end: &str| got["range"][end]["line"].as_u64().unwrap();
+    let col = got["range"]["end"]["col"].as_u64().unwrap();
+    (line("start"), line("end") - u64::from(col == 1))
+}
+
+/// Line `line` of the file is on the screen.
+fn shows(view: &mut EventLoop, line: u64) -> bool {
+    let shown = format!("line {line:03}");
+    document_rows(view).iter().any(|row| row.contains(&shown))
+}
+
+#[test]
+fn after_the_wheel_a_key_moves_the_end_of_a_pointed_selection_from_where_it_was() {
+    // Ten rows: half a page is five.
+    let keys = [("j", 7), ("ctrl-d", 11), ("space", 16), ("k", 5)];
+    for (name, select) in POINTED {
+        for (chord, end) in keys {
+            // Far away, and a few rows: the end still on the screen.
+            for count in [40, 4] {
+                let (mut view, _dir) = viewer();
+                select(&mut view);
+                let first = lines_selected(&mut view).0;
+                ticks(&mut view, true, count);
+
+                key(&mut view, chord);
+
+                let case = format!("{name} {chord} {count}");
+                assert_eq!(
+                    lines_selected(&mut view),
+                    (first.min(end), first.max(end)),
+                    "{case}"
+                );
+                assert!(shows(&mut view, end), "{case}: {:#?}", screen(&mut view));
+                assert_eq!(cursor(&mut view)["line"], end, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_pointed_selection_that_the_wheel_left_below_goes_on_from_its_end_too() {
+    let (mut view, _dir) = viewer();
+    ok(&mut view, "view.cursor", json!({ "line": 100 }));
+    let from = cell_of(&mut view, "099", 0);
+    let to = cell_of(&mut view, "100", 2);
+    drag(&mut view, from, to);
+    ticks(&mut view, false, 60);
+
+    key(&mut view, "j");
+
+    assert_eq!(lines_selected(&mut view), (99, 101));
+    assert!(shows(&mut view, 101), "{:#?}", screen(&mut view));
+}
+
+#[test]
+fn what_changes_a_pointed_selection_brings_the_view_back_to_its_end() {
+    for (name, select) in POINTED {
+        for chord in ["esc", "v", "V", "y"] {
+            let (mut view, _dir) = viewer();
+            select(&mut view);
+            ticks(&mut view, true, 40);
+            assert!(!shows(&mut view, 6), "{name}");
+
+            key(&mut view, chord);
+
+            assert!(
+                shows(&mut view, 6),
+                "{name} {chord}: {:#?}",
+                screen(&mut view)
+            );
+        }
+    }
+}
+
+/// A second selection by the mouse, made far from the first: the wheel and
+/// the keys go by its end, and nothing moves while it is made.
+#[test]
+fn a_selection_dragged_after_the_wheel_is_the_one_that_keys_go_on_from() {
+    for copies in [false, true] {
+        let (mut view, _dir) = viewer();
+        copy_on_select(&mut view, copies);
+        by_drag(&mut view);
+        ticks(&mut view, true, 40);
+        let shown = document_rows(&mut view);
+        let from = cell_of(&mut view, "043", 0);
+        let to = cell_of(&mut view, "044", 2);
+
+        drag(&mut view, from, to);
+
+        assert_eq!(document_rows(&mut view), shown, "{copies}");
+        ticks(&mut view, true, 30);
+        key(&mut view, "j");
+        assert_eq!(lines_selected(&mut view), (43, 45), "{copies}");
+    }
 }

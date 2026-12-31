@@ -14,7 +14,7 @@
 //!   shows once it has focus (the document moved to another directory
 //!   since) only focuses the pane.
 //! * A wheel tick does nothing while the link hints are showing, and
-//!   while a selection is active it scrolls as `j` does and leaves it.
+//!   while a selection is active it scrolls a line and leaves it.
 //! * A click on a link that leads nowhere leaves the view exactly as
 //!   `enter` on that link does: the link focused, the cursor on its
 //!   line.
@@ -275,7 +275,7 @@ fn a_wheel_tick_does_nothing_while_the_hints_are_showing() {
 }
 
 #[test]
-fn a_wheel_tick_while_a_selection_is_active_scrolls_as_j_does_and_leaves_it() {
+fn a_wheel_tick_while_a_selection_is_active_scrolls_a_line_and_leaves_it() {
     let (_tmp, root) = tree();
     let path = root.join("long.txt");
     let mut view = viewing_path(&path, size(), true);
@@ -294,7 +294,9 @@ fn a_wheel_tick_while_a_selection_is_active_scrolls_as_j_does_and_leaves_it() {
     let selected = ok(&mut view, "sel.get", json!({}));
     assert_eq!(selected, started, "the selection stayed");
     assert_ne!(ok(&mut twin, "sel.get", json!({})), started);
-    assert_eq!(state(&mut view), state(&mut twin));
+    // The text scrolls at once: the cursor stays with what is selected, and
+    // has no margin to walk to first.
+    assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 1);
 }
 
 // ----- a click on a link that leads nowhere is enter on that link
