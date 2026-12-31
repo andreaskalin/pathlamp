@@ -73,6 +73,18 @@ fn delete(session: &mut Session, name: &str) {
     call(session, "bookmark.delete", json!({ "name": name }));
 }
 
+/// The bookmarks as listed: name to path.
+fn bookmarks(session: &mut Session) -> BTreeMap<String, String> {
+    let list = call(session, "bookmark.list", json!({}));
+    let list = list["bookmarks"].as_array().unwrap();
+    list.iter()
+        .map(|bookmark| {
+            let text = |key: &str| bookmark[key].as_str().unwrap().to_owned();
+            (text("name"), text("path"))
+        })
+        .collect()
+}
+
 fn names(session: &mut Session) -> Vec<String> {
     let list = call(session, "bookmark.list", json!({}));
     let list = list["bookmarks"].as_array().unwrap();
@@ -180,6 +192,96 @@ fn what_each_of_two_sessions_searches_is_listed_in_both() {
     assert_eq!(searches(&mut one), ["third", "second", "first"]);
 }
 
+/// Sets the bookmark `name` to `file` of the project.
+#[cfg(unix)]
+fn set_to(session: &mut Session, sandbox: &Sandbox, name: &str, file: &str) {
+    let params = json!({"name": name, "path": sandbox.path(file)});
+    call(session, "bookmark.set", params);
+}
+
+/// Names and the files they are bookmarks of.
+#[cfg(unix)]
+fn at(sandbox: &Sandbox, expected: &[(&str, &str)]) -> BTreeMap<String, String> {
+    expected
+        .iter()
+        .map(|(name, file)| ((*name).to_owned(), sandbox.path(file)))
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_set_that_could_not_be_written_is_dropped_when_another_sets_the_name_later() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    set_to(&mut two, &sandbox, "x", "a.md");
+    fail_writes(&sandbox);
+    set_to(&mut one, &sandbox, "x", "b.md");
+    assert_eq!(bookmarks(&mut one), at(&sandbox, &[("x", "b.md")]));
+    let_writes_succeed(&sandbox);
+    set_to(&mut two, &sandbox, "x", "c.md");
+    assert_eq!(bookmarks(&mut one), at(&sandbox, &[("x", "c.md")]));
+    set_to(&mut one, &sandbox, "y", "d.md");
+    let all = at(&sandbox, &[("x", "c.md"), ("y", "d.md")]);
+    assert_eq!(bookmarks(&mut sandbox.session()), all);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_deletion_that_could_not_be_written_is_dropped_when_another_sets_the_name_later() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    set_to(&mut two, &sandbox, "x", "a.md");
+    fail_writes(&sandbox);
+    delete(&mut one, "x");
+    assert_eq!(bookmarks(&mut one), at(&sandbox, &[]));
+    let_writes_succeed(&sandbox);
+    set_to(&mut two, &sandbox, "x", "c.md");
+    set_to(&mut one, &sandbox, "y", "d.md");
+    let all = at(&sandbox, &[("x", "c.md"), ("y", "d.md")]);
+    assert_eq!(bookmarks(&mut one), all);
+    assert_eq!(bookmarks(&mut sandbox.session()), all);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_nobody_else_has_touched_is_still_written_later() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    set_to(&mut two, &sandbox, "x", "a.md");
+    set_to(&mut two, &sandbox, "z", "a.md");
+    fail_writes(&sandbox);
+    set_to(&mut one, &sandbox, "x", "b.md");
+    delete(&mut one, "z");
+    let_writes_succeed(&sandbox);
+    set_to(&mut two, &sandbox, "other", "c.md");
+    set_to(&mut one, &sandbox, "y", "d.md");
+    let all = at(&sandbox, &[("other", "c.md"), ("x", "b.md"), ("y", "d.md")]);
+    assert_eq!(bookmarks(&mut one), all);
+    assert_eq!(bookmarks(&mut sandbox.session()), all);
+}
+
+#[cfg(unix)]
+#[test]
+fn of_two_failed_changes_of_one_name_the_first_tells_what_the_file_held() {
+    for another_sets_it in [false, true] {
+        let sandbox = Sandbox::new();
+        let (mut one, mut two) = (sandbox.session(), sandbox.session());
+        set_to(&mut two, &sandbox, "x", "a.md");
+        fail_writes(&sandbox);
+        set_to(&mut one, &sandbox, "x", "b.md");
+        set_to(&mut one, &sandbox, "x", "d.md");
+        let_writes_succeed(&sandbox);
+        if another_sets_it {
+            set_to(&mut two, &sandbox, "x", "c.md");
+        }
+        let file = if another_sets_it { "c.md" } else { "d.md" };
+        set_to(&mut one, &sandbox, "y", "a.md");
+        let all = at(&sandbox, &[("x", file), ("y", "a.md")]);
+        assert_eq!(bookmarks(&mut one), all, "{another_sets_it}");
+        assert_eq!(bookmarks(&mut sandbox.session()), all, "{another_sets_it}");
+    }
+}
+
 /// The longest history of the property test.
 const HISTORY: usize = 4;
 
@@ -193,6 +295,19 @@ enum Command {
     ListBookmarks,
     ListVisited,
     ListSearches,
+    /// From now on writes of bookmarks fail, or succeed again.
+    FailWrites(bool),
+}
+
+/// The bookmark changes of one session that no write has put in the
+/// file: to what, and what the file held then.
+type Unwritten = BTreeMap<String, (Option<String>, Option<String>)>;
+
+fn change(list: &mut BTreeMap<String, String>, name: &str, to: Option<&String>) {
+    match to {
+        Some(path) => list.insert(name.to_owned(), path.clone()),
+        None => list.remove(name),
+    };
 }
 
 /// One list for all the sessions.
@@ -204,6 +319,41 @@ struct Model {
 }
 
 impl Model {
+    /// The bookmarks a session with `unwritten` sees: it gives up what
+    /// another has changed since.
+    fn seen_by(&self, unwritten: &mut Unwritten) -> BTreeMap<String, String> {
+        unwritten.retain(|name, (_, was)| self.bookmarks.get(name) == was.as_ref());
+        let mut list = self.bookmarks.clone();
+        for (name, (to, _)) in unwritten {
+            change(&mut list, name, to.as_ref());
+        }
+        list
+    }
+
+    /// Sets or deletes `name` for a session; whether it was there.
+    fn bookmark(
+        &mut self,
+        unwritten: &mut Unwritten,
+        fails: bool,
+        name: String,
+        to: Option<String>,
+    ) -> bool {
+        let mut list = self.seen_by(unwritten);
+        let there = list.get(&name).cloned();
+        let was_there = there.is_some();
+        if to.is_none() && !was_there {
+            return false;
+        }
+        if fails {
+            unwritten.entry(name).or_insert((None, there)).0 = to;
+        } else {
+            change(&mut list, &name, to.as_ref());
+            self.bookmarks = list;
+            unwritten.clear();
+        }
+        was_there
+    }
+
     fn visit(&mut self, path: String) {
         self.visited.retain(|there| *there != path);
         self.visited.insert(0, path);
@@ -218,20 +368,23 @@ impl Model {
 }
 
 fn command() -> impl Strategy<Value = Command> {
+    // Weighted to the bookmarks, where a failed write and another
+    // session's change must meet.
     prop_oneof![
-        (0..3usize, 0..FILES.len()).prop_map(|(name, file)| Command::Set(name, file)),
-        (0..3usize).prop_map(Command::Delete),
-        (0..FILES.len()).prop_map(Command::Visit),
-        (0..6usize).prop_map(Command::Search),
-        Just(Command::ListBookmarks),
-        Just(Command::ListVisited),
-        Just(Command::ListSearches),
+        4 => (0..2usize, 0..FILES.len()).prop_map(|(name, file)| Command::Set(name, file)),
+        2 => (0..2usize).prop_map(Command::Delete),
+        1 => (0..FILES.len()).prop_map(Command::Visit),
+        1 => (0..6usize).prop_map(Command::Search),
+        4 => Just(Command::ListBookmarks),
+        1 => Just(Command::ListVisited),
+        1 => Just(Command::ListSearches),
+        4 => any::<bool>().prop_map(Command::FailWrites),
     ]
 }
 
 proptest! {
     #![proptest_config(ProptestConfig {
-        cases: 32,
+        cases: 192,
         failure_persistence: None,
         ..ProptestConfig::default()
     })]
@@ -239,7 +392,7 @@ proptest! {
     #[test]
     fn several_sessions_keep_what_one_list_would(
         sessions in 2..=3usize,
-        commands in prop::collection::vec((0..3usize, command()), 1..25),
+        commands in prop::collection::vec((0..3usize, command()), 1..60),
     ) {
         let sandbox = Sandbox::new();
         let mut model = Model::default();
@@ -251,21 +404,23 @@ proptest! {
                 "config.set",
                 json!({"name": "search.history_size", "value": HISTORY}),
             );
-            open_sessions.push((session, 0));
+            open_sessions.push((session, 0, Unwritten::new()));
             model.visit(sandbox.path(FILES[0]));
         }
+        let mut fails = false;
         for (who, command) in commands {
-            let (session, current) = &mut open_sessions[who % sessions];
+            let (session, current, unwritten) = &mut open_sessions[who % sessions];
             match command {
                 Command::Set(name, file) => {
                     let (name, path) = (format!("n{name}"), sandbox.path(FILES[file]));
                     call(session, "bookmark.set", json!({"name": name, "path": path}));
-                    model.bookmarks.insert(name, path);
+                    model.bookmark(unwritten, fails, name, Some(path));
                 }
                 Command::Delete(name) => {
                     let name = format!("n{name}");
                     let deleted = session.dispatch("bookmark.delete", json!({ "name": name }));
-                    prop_assert_eq!(deleted.is_ok(), model.bookmarks.remove(&name).is_some());
+                    let was_there = model.bookmark(unwritten, fails, name, None);
+                    prop_assert_eq!(deleted.is_ok(), was_there);
                 }
                 Command::Visit(file) => {
                     open(session, &sandbox, FILES[file]);
@@ -285,20 +440,24 @@ proptest! {
                     model.visit(sandbox.path(FILES[*current]));
                 }
                 Command::ListBookmarks => {
-                    let list = call(session, "bookmark.list", json!({}));
-                    let list: BTreeMap<String, String> = list["bookmarks"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|bookmark| {
-                            let text = |key: &str| bookmark[key].as_str().unwrap().to_owned();
-                            (text("name"), text("path"))
-                        })
-                        .collect();
-                    prop_assert_eq!(&list, &model.bookmarks);
+                    prop_assert_eq!(bookmarks(session), model.seen_by(unwritten));
                 }
                 Command::ListVisited => prop_assert_eq!(&visited(session), &model.visited),
                 Command::ListSearches => prop_assert_eq!(&searches(session), &model.searches),
+                Command::FailWrites(wanted) => {
+                    // Only Unix has the link that fails them.
+                    #[cfg(unix)]
+                    if wanted != fails {
+                        if wanted {
+                            fail_writes(&sandbox);
+                        } else {
+                            let_writes_succeed(&sandbox);
+                        }
+                        fails = wanted;
+                    }
+                    #[cfg(not(unix))]
+                    let _ = wanted;
+                }
             }
         }
     }
@@ -314,6 +473,26 @@ fn block(sandbox: &Sandbox, kind: &str) {
 
 fn unblock(sandbox: &Sandbox, kind: &str) {
     let dir = sandbox.state().join(kind);
+    fs::remove_file(&dir).unwrap();
+    fs::rename(sandbox.state().join("away"), &dir).unwrap();
+}
+
+/// Has every write of a bookmarks file fail, while it is still read: a
+/// link stands where its directory is, which is not written through.
+#[cfg(unix)]
+fn fail_writes(sandbox: &Sandbox) {
+    let (dir, away) = (
+        sandbox.state().join("bookmarks"),
+        sandbox.state().join("away"),
+    );
+    fs::create_dir_all(&dir).unwrap();
+    fs::rename(&dir, &away).unwrap();
+    std::os::unix::fs::symlink(&away, &dir).unwrap();
+}
+
+#[cfg(unix)]
+fn let_writes_succeed(sandbox: &Sandbox) {
+    let dir = sandbox.state().join("bookmarks");
     fs::remove_file(&dir).unwrap();
     fs::rename(sandbox.state().join("away"), &dir).unwrap();
 }
