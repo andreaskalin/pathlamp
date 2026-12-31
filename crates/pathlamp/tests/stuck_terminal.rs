@@ -226,8 +226,11 @@ fn sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing() {
     assert!(!sandbox.socket().exists(), "the socket file is left");
 }
 
-/// What the end waits for a terminal that takes nothing is not over yet when
-/// this one reads again: it gets everything.
+/// A terminal that reads again before the end has waited out one that takes
+/// nothing gets everything: the screen is left, not only raw mode. That the
+/// signal thread does not wait for the terminal is for the test above to say
+/// (`sigterm_ends_a_viewer_that_was_continued_while_its_terminal_takes_nothing`),
+/// which has it never read; here reading again would free that thread too.
 #[test]
 fn guard_a_continued_viewer_ended_by_sigterm_gives_back_a_terminal_that_reads_again() {
     let sandbox = Sandbox::new();
