@@ -6,9 +6,9 @@
 //! come in under what is typed. Each word typed has to match in one field
 //! of a pane, as `text.fuzzy` matches: all that the row shows, its id,
 //! `(paired)`, its command, its directory and its title. Any program in a
-//! pane can set the title, so the rows that match by their command come
-//! first, then those that match by the id, `(paired)` or the directory,
-//! and those that match by the title alone last.
+//! pane can set the title, so a row stands after every row with fewer
+//! words that only its title has. Then come the rows with a word in their
+//! command, then those with one in the id, `(paired)` or the directory.
 //!
 //! `prompt.accept` starts the job that sends to the pane of the row
 //! ([`PaneSend::send_to`]), and the prompt stays until it has ended
@@ -155,24 +155,42 @@ fn fields(pane: &PaneRow) -> [String; FIELDS] {
 fn rank(field: usize) -> u8 {
     match field {
         2 => 0,
-        4 => 2,
+        4 => TITLE,
         _ => 1,
     }
 }
 
-/// A pane that matched: its index, the best [`rank`] of the fields its
-/// words matched, and the characters that matched of each of its
+/// The [`rank`] of the title.
+const TITLE: u8 = 2;
+
+/// A pane that matched: its index, the best [`rank`] of the fields that
+/// each word matched, and the characters that matched of each of its
 /// [`fields`].
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Hit {
     pane: usize,
-    rank: u8,
+    ranks: Vec<u8>,
     score: i64,
     positions: [Vec<usize>; FIELDS],
 }
 
-/// The `panes` that every word of `line` matches in one field: by the best
-/// rank of what matched, then best first, ties in the order of `panes`.
+impl Hit {
+    /// Where the pane stands, the least first: the words that only its
+    /// title has, the best rank of any word, the ranks word by word, and
+    /// then the score.
+    fn order(&self) -> (usize, Option<&u8>, &[u8], std::cmp::Reverse<i64>) {
+        let titled = self.ranks.iter().filter(|&&rank| rank == TITLE).count();
+        (
+            titled,
+            self.ranks.iter().min(),
+            &self.ranks,
+            std::cmp::Reverse(self.score),
+        )
+    }
+}
+
+/// The `panes` that every word of `line` matches in one field, in the
+/// [order](Hit::order) of what matched, ties in the order of `panes`.
 /// `dispatch` runs a command.
 fn hits(
     panes: &[PaneRow],
@@ -183,7 +201,6 @@ fn hits(
     let mut hits: Vec<Hit> = (0..panes.len())
         .map(|pane| Hit {
             pane,
-            rank: u8::MAX,
             ..Hit::default()
         })
         .collect();
@@ -208,7 +225,7 @@ fn hits(
             let Some((field, m)) = best[hit.pane] else {
                 return false;
             };
-            hit.rank = hit.rank.min(rank(field));
+            hit.ranks.push(rank(field));
             hit.score += m["score"].as_i64().unwrap_or(0);
             let positions = m["positions"].as_array().into_iter().flatten();
             hit.positions[field]
@@ -216,7 +233,7 @@ fn hits(
             true
         });
     }
-    hits.sort_by_key(|hit| (hit.rank, std::cmp::Reverse(hit.score)));
+    hits.sort_by(|a, b| a.order().cmp(&b.order()));
     Ok(hits)
 }
 
