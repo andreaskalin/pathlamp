@@ -46,7 +46,7 @@ impl Scratch {
     /// `O` opens the document `doc.txt` with `user.open_with`; `rules` are
     /// further settings.
     fn new(rules: &str) -> Scratch {
-        let dir = common::scratch("cl-oo-", "/run/pathlamp/1234567.sock");
+        let dir = common::scratch("oo-", "/run/pathlamp/1234567.sock");
         let root = fs::canonicalize(dir.path()).unwrap();
         for name in ["run", "bin"] {
             fs::create_dir(root.join(name)).unwrap();
