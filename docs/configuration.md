@@ -376,7 +376,9 @@ The viewer turns on mouse reporting for clicks, drags and the wheel
 (modes 1000, 1002 and 1006; never 1003, which reports every movement
 and floods slow links such as et or mosh) when the terminal supports
 it, and turns it off again however it ends: quit, suspend, a signal
-or a crash. To leave the mouse to the terminal or multiplexer for the
+or a crash. With the mouse it asks the terminal to tell when the
+viewer's pane gets or loses the focus (mode 1004), and never without
+it. To leave the mouse to the terminal or multiplexer for the
 whole session:
 
 ```toml
@@ -445,8 +447,8 @@ do, through the same commands:
   copies nothing: what you mark, a secret on the screen perhaps, does
   not reach the clipboard (and, over a remote session, your local
   one) by itself. `y` copies it (`sel.yank target=selection`, to the
-  clipboard as `clipboard` says below) and ends it; so do `esc` and a
-  click, which copy nothing. While it stands the keys are those of
+  clipboard as `clipboard` says below) and ends it; `esc` and a click
+  (see below for tmux) end it and copy nothing. While it stands the keys are those of
   the selection.
 * **Copy on select.** To have letting go copy the selection, as many
   terminals do:
@@ -479,9 +481,9 @@ do, through the same commands:
   only.
 * **In the cursor mode** a click on the document puts the column
   cursor on the character clicked (`view.cursor` with `line` and
-  `col`), follows no link and leaves the mode on; with an anchor set
-  the selection reaches the cursor, as it does after any motion. A
-  cell that shows no text, a gutter or the blank space after a line,
+  `col`), follows no link and leaves the mode on. It ends a
+  selection, as said below; the keys that move the cursor extend it.
+  A cell that shows no text, a gutter or the blank space after a line,
   takes the nearest character of its row; a row that draws no text (an
   empty line, the top of a code block's frame) puts the cursor on its
   line. A double or a triple click selects as it does outside the
@@ -492,8 +494,21 @@ do, through the same commands:
   drag that copies (`tui.copy_on_select`) leaves the mode, at the start
   of the selection, as `y` does.
 * **A click while a selection is active** ends it, and does nothing
-  else: nothing is copied, no link is followed and the cursor stays.
-  So does letting go on the cell you pressed on.
+  else: nothing is copied, no link is followed and the cursor stays
+  (in the cursor mode it goes where you click). So does letting go on
+  the cell you pressed on.
+* **A click that only brings you back** to the viewer from another pane
+  or window does nothing else: the selection, the cursor and the view
+  are as you left them, and the next click is an ordinary one. If you
+  press and drag, you select as with any drag. The viewer knows such a
+  click by what the terminal tells of the focus: the button went down
+  within 100 ms after the focus came.
+* **Inside tmux a click leaves the selection as it is**, and does nothing
+  while there is one: the viewer cannot tell whether tmux says which
+  click changed the pane. End the selection with `esc`. It is the same
+  in a terminal that has not told of the focus since the viewer
+  started. A drag, a double click and a triple click make a new
+  selection there too.
 
 A click on the breadcrumbs, the status line, a pane's title or its
 divider, or below the end of the document does nothing; nor does the
