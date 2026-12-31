@@ -6,6 +6,7 @@ mod mouse_select_common;
 
 use mouse_select_common::*;
 use pathlamp_tui::EventLoop;
+use proptest::prelude::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -290,4 +291,176 @@ fn a_click_beside_the_text_while_the_cursor_is_off_the_screen_moves_no_text() {
 
     assert_eq!(selected(&mut view), None);
     assert_eq!(top(&mut view), before);
+}
+
+/// Whether the cursor line is among the ten or so rows the document has.
+fn cursor_is_on_screen(view: &mut EventLoop) -> bool {
+    let info = info(view);
+    let top = info["top"].as_u64().unwrap();
+    let rows = info["document"]["rows"].as_u64().unwrap();
+    (top..top + rows).contains(&cursor(view)["index"].as_u64().unwrap())
+}
+
+fn resize(view: &mut EventLoop, width: u16, height: u16) {
+    ok(
+        view,
+        "view.resize",
+        json!({ "width": width, "height": height }),
+    );
+}
+
+fn file_of(view: &mut EventLoop) -> String {
+    ok(view, "session.info", json!({}))["location"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The text of the cursor's line.
+fn cursor_text(view: &mut EventLoop) -> String {
+    let line = usize::try_from(cursor(view)["line"].as_u64().unwrap()).unwrap();
+    std::fs::read_to_string(file_of(view))
+        .unwrap()
+        .lines()
+        .nth(line - 1)
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_reload_while_the_cursor_is_off_the_screen_keeps_the_places() {
+    let changes: [(&str, fn(&str) -> String); 3] = [
+        ("unchanged", str::to_owned),
+        ("appended to", |text| format!("{text}one more\n")),
+        ("added to above", |text| format!("new\nnew\n{text}")),
+    ];
+    for (name, select) in &WAYS[..2] {
+        for (change, changed) in changes {
+            // Far above the screen, and far below it.
+            for below in [false, true] {
+                let (mut view, _dir) = viewer();
+                select(&mut view);
+                if below {
+                    key(&mut view, "esc");
+                    ok(&mut view, "view.cursor", json!({ "line": 100 }));
+                    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+                    ticks(&mut view, false, 60);
+                } else {
+                    ticks(&mut view, true, 40);
+                }
+                assert!(!cursor_is_on_screen(&mut view));
+                let (rows, at) = (document_rows(&mut view), cursor_text(&mut view));
+
+                std::fs::write(file_of(&mut view), changed(&text())).unwrap();
+                ok(&mut view, "doc.reload", json!({}));
+
+                let case = format!("{name}, {change}, below: {below}");
+                assert_eq!(document_rows(&mut view), rows, "{case}");
+                assert_eq!(cursor_text(&mut view), at, "{case}");
+                assert!(!cursor_is_on_screen(&mut view), "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_resize_while_the_cursor_is_off_the_screen_keeps_the_places() {
+    for (name, select) in WAYS {
+        for below in [false, true] {
+            let (mut view, _dir) = viewer();
+            if below {
+                ok(&mut view, "view.cursor", json!({ "line": 100 }));
+                if name != "drag" {
+                    ok(&mut view, "sel.start", json!({ "mode": "line" }));
+                } else {
+                    let from = cell_of(&mut view, "099", 0);
+                    let to = cell_of(&mut view, "100", 2);
+                    drag(&mut view, from, to);
+                }
+                ticks(&mut view, false, 60);
+            } else {
+                select(&mut view);
+                ticks(&mut view, true, 40);
+            }
+            let (marked, at) = (sel_get(&mut view), cursor(&mut view));
+            let first = document_rows(&mut view)[0].clone();
+
+            for (width, height) in [(30, 8), (50, 20), (WIDTH, HEIGHT)] {
+                resize(&mut view, width, height);
+
+                let case = format!("{name}, below: {below}, {width}x{height}");
+                assert_eq!(sel_get(&mut view), marked, "{case}");
+                // Without the mode the cursor came along with the screen, and
+                // the text follows it as on any resize.
+                if name != "drag" {
+                    assert_eq!(document_rows(&mut view)[0], first, "{case}");
+                    assert_eq!(cursor(&mut view), at, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Step {
+    Wheel(bool, usize),
+    Scroll(&'static str),
+    Reload,
+    Resize(u16, u16),
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        4 => (any::<bool>(), 1..50_usize).prop_map(|(down, ticks)| Step::Wheel(down, ticks)),
+        2 => prop::sample::select(vec!["ctrl-d", "ctrl-u", "ctrl-f", "ctrl-b", "pgdn", "pgup"])
+            .prop_map(Step::Scroll),
+        1 => Just(Step::Reload),
+        1 => (30..60_u16, 6..24_u16).prop_map(|(width, height)| Step::Resize(width, height)),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(64) })]
+
+    /// Whatever scrolls and resizes: what is selected stays, until a key
+    /// moves the cursor, which a key that scrolls does where the cursor is
+    /// on the screen. A reload ends a selection, wheel or not.
+    #[test]
+    fn a_selection_stays_until_a_key_moves_the_cursor(
+        way in 0..WAYS.len(),
+        steps in prop::collection::vec(step(), 1..25),
+    ) {
+        let (name, select) = WAYS[way];
+        let (mut view, _dir) = viewer();
+        select(&mut view);
+        let mut marked = selected(&mut view);
+        for step in &steps {
+            let moves = match *step {
+                Step::Wheel(down, count) => {
+                    ticks(&mut view, down, count);
+                    false
+                }
+                // Without the mode such a key moves the free end.
+                Step::Scroll(_) if name == "drag" => false,
+                Step::Scroll(chord) => {
+                    let moves = cursor_is_on_screen(&mut view);
+                    key(&mut view, chord);
+                    moves
+                }
+                Step::Reload => {
+                    ok(&mut view, "doc.reload", json!({}));
+                    marked = None;
+                    false
+                }
+                Step::Resize(width, height) => {
+                    resize(&mut view, width, height);
+                    false
+                }
+            };
+            if moves {
+                marked = selected(&mut view);
+            }
+            prop_assert_eq!(&selected(&mut view), &marked, "{} {:?}", name, step);
+        }
+    }
 }
