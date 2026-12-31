@@ -1347,7 +1347,10 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PromptKind, PromptState, candidate_rows};
+    use pathlamp_core::Session;
+
+    use super::{PromptKind, PromptState, candidate_rows, leave};
+    use crate::view::ViewState;
 
     /// `:keys.feed` can open a prompt and recall a line in it before the
     /// line that ran it is recorded.
@@ -1365,6 +1368,18 @@ mod tests {
         prompt.recall(true);
         assert_eq!(prompt.text(), "one", "the recall goes on");
         assert_eq!(prompt.commands, ["keys.feed"]);
+    }
+
+    /// The client closes a prompt that a finder was opened under without
+    /// `close`: see `leave`.
+    #[test]
+    fn leaving_a_prompt_takes_the_words_of_a_walk_back() {
+        let mut session = Session::with_extensions(&[crate::register]);
+        let view = session.state_mut::<ViewState>().unwrap();
+        view.set_message(Some("walking: 3 files".to_owned()));
+        leave(&mut session);
+        let view = session.state_mut::<ViewState>().unwrap();
+        assert_eq!(view.message, None);
     }
 
     fn names(count: usize) -> Vec<String> {
