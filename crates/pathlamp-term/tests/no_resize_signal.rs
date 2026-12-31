@@ -24,7 +24,7 @@ fn a_reader_that_cannot_listen_for_resizes_is_an_error() {
     let harness = Harness::spawn(shell, &arguments, size, options).unwrap();
     let screen = harness
         .wait_for(
-            |s| s.contains("pathlamp-term-fixture:") || s.contains("ready"),
+            |s| s.contains("Too many open files") || s.contains("ready"),
             TIMEOUT,
         )
         .unwrap();
