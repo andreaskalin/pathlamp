@@ -241,6 +241,18 @@ fn a_panic_beside_a_frame_that_never_ends_waits_and_gives_the_terminal_back() {
     assert!(waited >= 500, "only {waited} ms");
 }
 
+/// Longer than the usual second, so that the wait tells which limit it had.
+#[test]
+fn a_panic_waits_as_long_as_it_was_told_for_a_frame_that_never_ends() {
+    let steps = ["panic-limit=3000", "enter", "panic-beside-a-stuck-frame"];
+    let harness = panicked_with(&steps, BESIDE);
+    let output = output(&harness);
+    let (_, waited) = output.split_once("waited ").unwrap();
+    let (waited, _) = waited.split_once(" ms").unwrap();
+    let waited: u32 = waited.parse().unwrap();
+    assert!(waited >= 3000, "only {waited} ms");
+}
+
 #[test]
 fn a_panic_beside_a_resume_gives_the_terminal_back_after_it() {
     let harness = panicked_with(&[PATIENT, "enter", "panic-beside-a-resume"], BESIDE);
