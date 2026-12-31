@@ -23,3 +23,12 @@ so that a change to the terminal's handling cannot break it unseen.
 
 * **Crates:** pathlamp-term, tests only. A fault that is found is no part of this story.
 * **Points:** 8 (some 100 survivors, a guess). Larger than that: stop and split by file. **Model:** sonnet.
+
+## The survivors, one by one
+
+**`lifecycle.rs`** (8 of the first run, line at 0b495dd45; 2026-12-31, all in the code of today, all tested now; no fault of pathlamp):
+
+* 477 `&&` with `||` (`undo_to_take_again`): `a_continue_without_a_suspend_pops_no_title_where_none_was_pushed` (`tests/continued.rs`).
+* 613 `limit_panic` with nothing: `a_panic_waits_as_long_as_it_was_told_for_a_frame_that_never_ends` (`tests/panic_in_a_frame.rs`).
+* 840 and 845, five changes in `no_more_restoring`: `the_end_waits_a_while_and_not_for_ever_for_a_giving_back_under_way` (unit test).
+* 947 `&&` with `||` (`hold_keys`): `holding_ends_neither_at_another_key_nor_at_the_quit_key_with_ctrl` (`tests/continued.rs`).
