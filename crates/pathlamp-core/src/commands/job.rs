@@ -129,7 +129,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Err(Error::unavailable(
                     "job.no_connection",
                     format!(
-                        "job `{}` is running; job.wait needs a socket connection to wait on",
+                        "job `{}` is running; job.wait cannot wait for it here",
                         p.job
                     ),
                 ))
