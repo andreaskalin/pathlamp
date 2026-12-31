@@ -80,6 +80,9 @@ pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<StepFol
                 reloading: None,
                 result,
             };
+            if lines.left.as_slice().is_empty() {
+                return lines.end();
+            }
             lines.go_on(registry)
         }) as StepFollowUp
     });
@@ -97,7 +100,8 @@ pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<StepFol
 /// parsed by a job ([`crate::reading`]), and so may the current document when
 /// the program ends. The next line waits for that job, as the next request on
 /// a connection to the socket does, and so does the end after the last
-/// line; the loop does not ([`Step::Waits`]). How the job ended is no matter
+/// line; the loop does not ([`Step::Waits`]). A program that printed no line
+/// waits for nothing. How the job ended is no matter
 /// of the line: it ran.
 struct Lines {
     left: std::vec::IntoIter<Line>,
@@ -137,12 +141,14 @@ impl Lines {
                 on,
                 next: Box::new(|registry, ()| self.go_on(registry)),
             },
-            None => {
-                self.result["commands"] =
-                    serde_json::to_value(self.commands).expect("commands serialise");
-                Step::Ended(Ok(self.result))
-            }
+            None => self.end(),
         }
+    }
+
+    /// The job's result, with what the lines came to.
+    fn end(mut self) -> Step {
+        self.result["commands"] = serde_json::to_value(self.commands).expect("commands serialise");
+        Step::Ended(Ok(self.result))
     }
 
     fn run(&mut self, registry: &mut Registry, line: Line) {

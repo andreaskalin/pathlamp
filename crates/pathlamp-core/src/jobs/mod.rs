@@ -44,8 +44,10 @@
 //! loop: it returns [`Step::Waits`] with that job and what is left to do.
 //! Its own job stays `running`, and [`follow_up`] goes on with it once the
 //! job it waits for no longer runs, however that ended, in the turn that took
-//! it in; those that wait go on in the order they began to. When its own job
-//! is cancelled meanwhile, what is left is dropped.
+//! it in. Those that wait go on in their order among themselves, the one that
+//! began to first; a follow-up whose own job is collected in the same turn
+//! may run before them. When its own job is cancelled meanwhile, what is left
+//! is dropped.
 //!
 //! **Progress collected like completion.** A worker's progress is
 //! published from its own thread as it reports it, unless the job was
