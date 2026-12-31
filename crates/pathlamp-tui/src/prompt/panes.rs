@@ -28,7 +28,13 @@
 //! reason ([`give_up`]). A job under way is taken back then, unless the
 //! text is on its way; an answer is taken from the job last started only.
 
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+
+mod table;
+
+use table::Listed;
+pub(crate) use table::{Table, cells};
 
 use pathlamp_core::command::{Context, Error, Event as Published, RegisterError, Registry};
 use pathlamp_core::{PaneJob, PaneRow, PaneSend, Session, listed_panes};
@@ -38,21 +44,8 @@ use serde_json::{Value, json};
 use super::finder::Candidate;
 use super::{Accepted, PromptKind, PromptState, begin, leave, mirror, refused};
 use crate::repeats::{Repeats, drop_held};
-use crate::status::{clean, ellipsis, text_width, truncate_left, truncate_right};
+use crate::status::{clean, ellipsis};
 use crate::view::{ViewState, view_state};
-
-/// The most columns of a command and of a directory in a row, so that a
-/// long one does not push the rest out of sight: with both as long, the
-/// directory still ends on a screen of 80 columns.
-const COMMAND_LIMIT: usize = 24;
-const DIRECTORY_LIMIT: usize = 32;
-
-/// What the heading names the columns, in their order; the first is of the
-/// id and the mark of the paired pane.
-const HEADINGS: [&str; 4] = ["pane", "command", "directory", "title"];
-
-/// What parts two columns.
-const GAP: usize = 2;
 
 /// What `prompt.accept` says while the list is read.
 const NOT_YET: &str = "no pane to pick yet";
@@ -72,8 +65,10 @@ pub(crate) struct Picker {
     /// Whether a pick was refused and nothing was chosen since: no row is
     /// selected.
     refused: bool,
-    /// What stands over the columns of the rows.
-    heading: String,
+    /// `panes` as the list shows them.
+    listed: Arc<Listed>,
+    /// What the list is drawn from, to the width there is.
+    table: Arc<Table>,
 }
 
 enum Step {
@@ -107,9 +102,9 @@ impl Picker {
         }
     }
 
-    /// What stands over the columns of the list's rows.
-    pub(crate) fn heading(&self) -> &str {
-        &self.heading
+    /// What the list is drawn from.
+    pub(crate) fn table(&self) -> Arc<Table> {
+        Arc::clone(&self.table)
     }
 
     /// Whether a row is selected.
@@ -237,117 +232,6 @@ fn hits(
     Ok(hits)
 }
 
-/// The command and the directory of `fields` as a row shows them, a long
-/// command cut at its end and a long directory at its beginning.
-fn cut(fields: &[String; FIELDS], glyphs: Glyphs) -> [String; 2] {
-    let dots = ellipsis(glyphs);
-    [
-        truncate_right(&fields[2], COMMAND_LIMIT, dots),
-        truncate_left(&fields[3], DIRECTORY_LIMIT, dots),
-    ]
-}
-
-/// What the column of the id takes: the id, and `(paired)` after it.
-fn id_cells(fields: &[String; FIELDS]) -> usize {
-    let mark = &fields[1];
-    cells(&fields[0]) + if mark.is_empty() { 0 } else { 1 + cells(mark) }
-}
-
-/// The columns `text` takes in the list, which draws one character after
-/// the other.
-fn cells(text: &str) -> usize {
-    text.chars()
-        .map(|c| text_width(c.encode_utf8(&mut [0; 4])))
-        .sum()
-}
-
-/// How wide the columns before the title are.
-#[derive(Clone, Copy)]
-struct Widths([usize; 3]);
-
-impl Widths {
-    /// Those that the heading and every one of `panes` fit in, so that the
-    /// columns stay where they are while the list is narrowed.
-    fn of(panes: &[PaneRow], glyphs: Glyphs) -> Widths {
-        let mut widths = [0, 1, 2].map(|column| cells(HEADINGS[column]));
-        for pane in panes {
-            let fields = fields(pane);
-            let [command, directory] = cut(&fields, glyphs);
-            let taken = [id_cells(&fields), cells(&command), cells(&directory)];
-            for (width, taken) in widths.iter_mut().zip(taken) {
-                *width = (*width).max(taken);
-            }
-        }
-        Widths(widths)
-    }
-
-    /// The blanks after a field of `column` that takes `taken` columns.
-    fn after(self, column: usize, taken: usize) -> String {
-        " ".repeat(self.0[column].saturating_sub(taken) + GAP)
-    }
-
-    fn heading(self) -> String {
-        let mut heading = String::new();
-        for (column, name) in HEADINGS[..3].iter().enumerate() {
-            heading.push_str(name);
-            heading.push_str(&self.after(column, cells(name)));
-        }
-        heading.push_str(HEADINGS[3]);
-        heading
-    }
-}
-
-/// The row of `pane` in columns as wide as `widths`: the id, `(paired)`,
-/// the command, the directory and the title.
-fn row(
-    pane: &PaneRow,
-    positions: &[Vec<usize>; FIELDS],
-    widths: Widths,
-    glyphs: Glyphs,
-) -> Candidate {
-    let dots = ellipsis(glyphs);
-    let mut row = Candidate::default();
-    let mut add = |whole: &str, cut: &str, from_start: bool, positions: &[usize]| {
-        let before = row.text.chars().count();
-        row.text.push_str(cut);
-        let (whole_len, cut_len) = (whole.chars().count(), cut.chars().count());
-        let dots = if whole == cut {
-            0
-        } else {
-            dots.chars().count()
-        };
-        let kept = cut_len - dots;
-        row.positions.extend(positions.iter().filter_map(|&at| {
-            if from_start {
-                let gone = whole_len - kept;
-                (at >= gone).then(|| before + dots + at - gone)
-            } else {
-                (at < kept).then_some(before + at)
-            }
-        }));
-    };
-    let fields = fields(pane);
-    let [command, directory] = cut(&fields, glyphs);
-    let [id, mark, whole_command, whole_directory, title] = &fields;
-    add(id, id, false, &positions[0]);
-    if !mark.is_empty() {
-        add(" ", " ", false, &[]);
-        add(mark, mark, false, &positions[1]);
-    }
-    let gap = widths.after(0, id_cells(&fields));
-    add(&gap, &gap, false, &[]);
-    add(whole_command, &command, false, &positions[2]);
-    let gap = widths.after(1, cells(&command));
-    add(&gap, &gap, false, &[]);
-    add(whole_directory, &directory, true, &positions[3]);
-    let gap = widths.after(2, cells(&directory));
-    add(&gap, &gap, false, &[]);
-    add(title, title, false, &positions[4]);
-    // Blanks at the end would have a row cut that shows all it has.
-    row.text.truncate(row.text.trim_end().len());
-    row
-}
-
 /// Opens the finder with the selection put in `template`, or for the send
 /// whose pane was refused ([`super::pick_again`]); a refusal opens nothing.
 /// The caller has recorded the origin.
@@ -368,7 +252,8 @@ pub(super) fn open(
         step: Step::Listing(job),
         drawn: false,
         refused: again,
-        heading: String::new(),
+        listed: Arc::default(),
+        table: Arc::default(),
     });
     mirror(ctx);
     Ok(())
@@ -377,7 +262,6 @@ pub(super) fn open(
 /// Narrows the list to what the line, which has changed, matches; the
 /// first row is selected.
 pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
-    let glyphs = glyphs(ctx.other_state::<ViewState>());
     let prompt = ctx.state_mut();
     let panes = match &prompt.finder.panes {
         Some(picker) => picker.panes.clone(),
@@ -387,7 +271,7 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     match hits(&panes, &line, |method, params| ctx.dispatch(method, params)) {
         Ok(hits) => {
             let prompt = ctx.state_mut();
-            fill(prompt, &hits, glyphs);
+            fill(prompt, &hits);
             if let Some(picker) = &mut prompt.finder.panes {
                 picker.choose();
             }
@@ -398,23 +282,21 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     }
 }
 
-fn glyphs(view: Option<&mut ViewState>) -> Glyphs {
-    view.map_or(Glyphs::Unicode, |view| view.glyphs)
-}
-
 /// Lists the panes of `hits`, from the first row on.
-fn fill(prompt: &mut PromptState, hits: &[Hit], glyphs: Glyphs) {
+fn fill(prompt: &mut PromptState, hits: &[Hit]) {
     let finder = &mut prompt.finder;
     let Some(picker) = &mut finder.panes else {
         return;
     };
     picker.rows = hits.iter().map(|hit| hit.pane).collect();
-    let widths = Widths::of(&picker.panes, glyphs);
-    picker.heading = widths.heading();
-    finder.list = hits
-        .iter()
-        .map(|hit| row(&picker.panes[hit.pane], &hit.positions, widths, glyphs))
-        .collect();
+    picker.table = Arc::new(Table::new(
+        Arc::clone(&picker.listed),
+        hits.iter()
+            .map(|hit| (hit.pane, hit.positions.clone()))
+            .collect(),
+    ));
+    // As many as there are rows: the table draws them.
+    finder.list = vec![Candidate::default(); hits.len()];
     finder.selected = 0;
 }
 
@@ -519,6 +401,7 @@ fn job_finished(session: &mut Session, status: &Value) {
                 .flatten();
             match listed {
                 Some(panes) => {
+                    picker.listed = Arc::new(Listed::new(panes.iter().map(fields).collect()));
                     picker.panes = panes;
                     picker.drawn = false;
                     picker.step = Step::Choosing;
@@ -556,6 +439,7 @@ fn list_again(session: &mut Session) {
         Ok(job) => {
             if let Some(picker) = picker(session) {
                 picker.panes.clear();
+                picker.listed = Arc::default();
                 picker.step = Step::Listing(job);
             }
             show(session);
@@ -570,7 +454,6 @@ fn list_again(session: &mut Session) {
 /// Lists the panes there are now that match the line.
 fn show(session: &mut Session) {
     let view = view_state(session);
-    let glyphs = view.glyphs;
     if view.message.as_deref() == Some(NOT_YET) {
         view.set_message(None);
     }
@@ -589,7 +472,7 @@ fn show(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
-    fill(prompt, &hits, glyphs);
+    fill(prompt, &hits);
     let line = prompt.line_view();
     view_state(session).prompt = line;
 }
@@ -642,51 +525,6 @@ mod tests {
         assert_eq!(found(&panes, "two claude"), [1]);
         assert_eq!(found(&panes, " "), [0, 1, 2]);
         assert_eq!(found(&panes, "claude"), [0, 1], "ties keep the order");
-    }
-
-    #[test]
-    fn a_row_marks_what_matched_where_it_is_shown() {
-        let panes = [PaneRow {
-            paired: true,
-            ..pane("terminal_2", "claude", "/srv/a")
-        }];
-        let hit = &matched(&panes, "cl _2 pair titl")[0];
-        let widths = Widths::of(&panes, Glyphs::Unicode);
-        let row = row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
-        assert_eq!(row.text, "terminal_2 (paired)  claude   /srv/a     title");
-        assert_eq!(
-            row.positions,
-            // The id, `(paired)`, the command and the title.
-            [8, 9, 12, 13, 14, 15, 21, 22, 41, 42, 43, 44]
-        );
-    }
-
-    #[test]
-    fn a_long_command_loses_its_end_and_a_long_directory_its_beginning() {
-        let command = format!("claude {}", "x".repeat(60));
-        let directory = format!("/{}/end", "日".repeat(40));
-        let panes = [pane("%2", &command, &directory)];
-        let hit = &matched(&panes, "claude end")[0];
-        let widths = Widths::of(&panes, Glyphs::Unicode);
-        let row = row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
-        let fields: Vec<&str> = row
-            .text
-            .split("  ")
-            .map(str::trim)
-            .filter(|field| !field.is_empty())
-            .collect();
-        assert_eq!(fields[1], format!("claude {}…", "x".repeat(16)));
-        assert_eq!(fields[2], format!("…{}/end", "日".repeat(13)));
-        let marked: String = row
-            .positions
-            .iter()
-            .map(|&at| row.text.chars().nth(at).unwrap())
-            .collect();
-        assert_eq!(marked, "claudeend");
-        // A match that was cut away marks nothing.
-        let hit = &matched(&panes, &"x".repeat(60))[0];
-        let row = super::row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
-        assert_eq!(row.positions.len(), 16);
     }
 
     /// Whether the characters of `word` are all in `text`, in their order:

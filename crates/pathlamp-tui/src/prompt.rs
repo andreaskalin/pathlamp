@@ -28,6 +28,8 @@
 //! above it. A terminal paste into an open prompt is an insert too
 //! ([`paste`]).
 
+use std::sync::Arc;
+
 use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
@@ -188,8 +190,9 @@ pub(crate) struct PromptLine {
     /// The finder's list, and the row selected in it, if one is.
     list: Vec<finder::Candidate>,
     selected: Option<usize>,
-    /// What stands over the list's columns, when it has rows to name.
-    heading: Option<String>,
+    /// What the list of panes is drawn from, in place of `list`, whose
+    /// length it has.
+    panes: Option<Arc<panes::Table>>,
     /// What is said in place of the list.
     note: Option<panes::Note>,
 }
@@ -261,12 +264,7 @@ impl PromptState {
                 .as_ref()
                 .is_none_or(panes::Picker::selects)
                 .then_some(self.finder.selected),
-            heading: self
-                .finder
-                .panes
-                .as_ref()
-                .filter(|_| !self.finder.list.is_empty())
-                .map(|picker| picker.heading().to_owned()),
+            panes: self.finder.panes.as_ref().map(panes::Picker::table),
             note: self.finder.panes.as_ref().and_then(panes::Picker::note),
         })
     }
@@ -517,9 +515,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of the multiplexer the viewer runs in as `user.send_panes` \
              does, in a job, without a document. What is typed is matched \
              against all that a row shows, its id, `(paired)`, command, \
-             directory and title, each word within one of them; the rows \
-             that match by the command come first, those that match by \
-             the title alone last. `prompt.accept` \
+             directory and title, each word within one of them; a row \
+             comes after every row with fewer words that only its title \
+             has, then the rows with a word in the command come first. \
+             `prompt.accept` \
              pairs with the selected pane as `user.send_pane` does and \
              pastes the text there. Refused, with nothing opened: 1002 \
              `sel.none`, `sel.no_document` and `send.empty`; 1003 \
@@ -1293,12 +1292,15 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
     // buffer is one row shorter.
     let height = view.size().map_or(buffer.area.height, |size| size.height);
     let rows = finder::rows(height);
+    let list = &prompt.list;
+    let width = usize::from(buffer.area.width);
+    // There is a heading only with rows to name.
     let heading = prompt
-        .heading
-        .as_deref()
-        .filter(|_| rows >= 2 && below >= 3);
-    let shown = prompt
-        .list
+        .panes
+        .as_ref()
+        .filter(|_| !list.is_empty() && rows >= 2 && below >= 3)
+        .map(|panes| panes.heading(width, view.glyphs));
+    let shown = list
         .len()
         .min(rows)
         .min(usize::from(below) - usize::from(heading.is_some()));
@@ -1308,21 +1310,23 @@ fn draw_list(view: &ViewState, buffer: &mut Buffer, below: u16) {
         .selected
         .unwrap_or(0)
         .saturating_sub(shown / 2)
-        .min(prompt.list.len() - shown);
+        .min(list.len() - shown);
     let selected = cell_style(&view.theme.resolve("status"));
     let plain = ratatui::style::Style::default();
     let top = below.saturating_sub(u16::try_from(shown).unwrap_or(u16::MAX));
     if let (Some(heading), Some(above)) = (heading, top.checked_sub(1)) {
         let dim = cell_style(&view.theme.resolve("dir.hidden"));
-        draw_row(view, buffer, above, heading, &[], dim);
+        draw_row(view, buffer, above, &heading, &[], dim);
     }
-    let listed = prompt.list.iter().enumerate().skip(first).take(shown);
+    let listed = list.iter().enumerate().skip(first).take(shown);
     for (y, (n, candidate)) in (top..).zip(listed) {
         let row = if Some(n) == prompt.selected {
             selected
         } else {
             plain
         };
+        let laid = prompt.panes.as_ref().map(|p| p.row(n, width, view.glyphs));
+        let candidate = laid.as_ref().unwrap_or(candidate);
         draw_row(view, buffer, y, &candidate.text, &candidate.positions, row);
     }
 }
@@ -1349,7 +1353,8 @@ fn draw_row(
     };
     let text = clean(text);
     let mut room = width.saturating_sub(2);
-    let cut = text_width(&text) > room;
+    // As wide as it is drawn, one character after the other.
+    let cut = panes::cells(&text) > room;
     if cut {
         room = room.saturating_sub(text_width(ellipsis(view.glyphs)));
     }
