@@ -649,9 +649,11 @@ impl DocView {
     }
 
     /// The record view, when it is on and the cursor is in a table: its
-    /// layout is what is drawn in place of the document.
+    /// layout is what is drawn in place of the document. None while the wheel
+    /// has the screen: it scrolls no record, so the place it left is in none.
     pub(crate) fn record_view(&self) -> Option<std::sync::Arc<RecordRow>> {
-        self.record.then(|| self.record_row()).flatten()
+        let shows = self.record && !self.free_is_remembered();
+        shows.then(|| self.record_row()).flatten()
     }
 
     /// Turns the record view on or off, or flips it without `enabled`;

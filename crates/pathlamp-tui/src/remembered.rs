@@ -235,7 +235,9 @@ impl ViewState {
     pub(crate) fn show_screen(&mut self, screen: Screen) {
         let same = self.area().id() == screen.id.as_deref();
         let Ok(rows) = self.doc_rows() else { return };
-        if self.dir_shown() || !same || self.area().column.is_none() || self.area().record {
+        let area = self.area();
+        let in_record = area.record_view().is_some();
+        if self.dir_shown() || !same || area.column.is_none() || in_record {
             return;
         }
         self.remember_place();
