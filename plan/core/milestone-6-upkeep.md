@@ -18,8 +18,9 @@ Demo: a 2 MiB markdown file opens with no wait to notice.
 ## Stories
 
 * [ ] [One language and extension table](milestone-6-upkeep/one-language-table.md) — 3 pts
-* [ ] [The view is split into parts](milestone-6-upkeep/split-the-view.md) — 5 pts
-* [ ] [The symbol commands' candidate lookup is on its own](milestone-6-upkeep/candidate-lookup.md) — 3 pts
-* [ ] [A large file opens faster](milestone-6-upkeep/open-large-files.md) — 5 pts
+* [ ] [The view is split into parts](milestone-6-upkeep/split-the-view.md) — 3 pts
+* [ ] [Following the session is apart from the view](milestone-6-upkeep/following-the-session-apart.md) — 3 pts
+* [ ] [The symbol commands' candidate lookup is on its own](milestone-6-upkeep/candidate-lookup.md) — 2 pts
+* [ ] [A large file opens faster](milestone-6-upkeep/open-large-files.md) — 1 pts
 
-Total: 16 pts
+Total: 12 pts
