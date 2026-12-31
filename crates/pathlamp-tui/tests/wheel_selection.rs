@@ -184,3 +184,110 @@ fn a_selection_in_the_record_view_is_left_too() {
     assert_eq!(sel_get(&mut view), marked);
     assert_eq!(screen(&mut view), shown);
 }
+
+/// The cursor line is one of the lines shown.
+fn cursor_is_shown(view: &mut EventLoop) -> bool {
+    let shown = format!("line {:03}", cursor(view)["line"].as_u64().unwrap());
+    document_rows(view).iter().any(|row| row.contains(&shown))
+}
+
+#[test]
+fn keys_that_scroll_go_on_from_the_screen_and_leave_the_cursor_behind() {
+    for (name, select) in &WAYS[..2] {
+        for chord in ["ctrl-d", "ctrl-u", "ctrl-f", "ctrl-b", "pgdn"] {
+            let (mut view, _dir) = viewer();
+            select(&mut view);
+            let (marked, at) = (sel_get(&mut view), cursor(&mut view));
+            ticks(&mut view, true, 60);
+            let before = top(&mut view);
+
+            key(&mut view, chord);
+
+            assert_ne!(top(&mut view), before, "{name} {chord}");
+            assert!(top(&mut view).abs_diff(before) <= 10, "{name} {chord}");
+            assert_eq!(sel_get(&mut view), marked, "{name} {chord}");
+            assert_eq!(cursor(&mut view), at, "{name} {chord}");
+        }
+    }
+}
+
+#[test]
+fn a_key_that_changes_the_selection_brings_the_view_back_to_the_cursor() {
+    for (name, select) in &WAYS[..2] {
+        for chord in ["esc", "v", "V"] {
+            let (mut view, _dir) = viewer();
+            select(&mut view);
+            ticks(&mut view, true, 40);
+            assert!(!cursor_is_shown(&mut view), "{name}");
+
+            key(&mut view, chord);
+
+            assert!(
+                cursor_is_shown(&mut view),
+                "{name} {chord}: {:#?}",
+                screen(&mut view)
+            );
+        }
+    }
+}
+
+#[test]
+fn leaving_the_mode_brings_the_view_back_to_the_cursor() {
+    for (method, params) in [
+        ("view.column", json!({ "enabled": false })),
+        ("pane.focus", json!({ "name": "toc" })),
+    ] {
+        let (mut view, _dir) = viewer();
+        by_lines(&mut view);
+        ticks(&mut view, true, 40);
+        if method == "pane.focus" {
+            ok(&mut view, "pane.open", json!({ "name": "toc" }));
+        }
+
+        ok(&mut view, method, params);
+
+        assert!(
+            cursor_is_shown(&mut view),
+            "{method}: {:#?}",
+            screen(&mut view)
+        );
+    }
+}
+
+/// A click ends the selection and puts the cursor where it was made, so the
+/// view has nowhere to go back to.
+#[test]
+fn a_click_while_the_cursor_is_off_the_screen_moves_no_text() {
+    for (name, select) in WAYS {
+        // On a line, and past the last column of one.
+        for col in [8, 39] {
+            let (mut view, _dir) = viewer();
+            focus_lost(&mut view);
+            select(&mut view);
+            ticks(&mut view, true, 40);
+            let (before, rows) = (top(&mut view), document_rows(&mut view));
+
+            click(&mut view, col, 5);
+
+            assert_eq!(selected(&mut view), None, "{name} {col}");
+            assert_eq!(top(&mut view), before, "{name} {col}");
+            assert_eq!(document_rows(&mut view), rows, "{name} {col}");
+            assert!(cursor_is_shown(&mut view), "{name} {col}");
+        }
+    }
+}
+
+/// So does one on the row of the status line, where nothing is.
+#[test]
+fn a_click_beside_the_text_while_the_cursor_is_off_the_screen_moves_no_text() {
+    let (mut view, _dir) = viewer();
+    focus_lost(&mut view);
+    by_lines(&mut view);
+    ticks(&mut view, true, 40);
+    let before = top(&mut view);
+
+    click(&mut view, 8, HEIGHT);
+
+    assert_eq!(selected(&mut view), None);
+    assert_eq!(top(&mut view), before);
+}
