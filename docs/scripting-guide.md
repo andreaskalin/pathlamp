@@ -459,6 +459,28 @@ name of the one you mean, for instance "my viewer is `review`; run
 An agent that is not told can run `pathlamp ctl session.list` and
 pick the session by its `root` and `current`.
 
+### Instructions for Codex and Claude Code
+
+You can give both agents the same instructions for reading a selection
+and showing a line in a running viewer. The examples use `pathlamp ctl`
+and need no hook. Choose one of the following setups. If the files
+already exist, append to them.
+
+* **One project.** Put [AGENTS.md](../examples/agents/AGENTS.md) in
+  the project root for Codex. In the same directory, put `@AGENTS.md`
+  on a line of its own in [CLAUDE.md](../examples/agents/CLAUDE.md) so
+  Claude Code imports it.
+* **All projects.** Put the instructions in `~/.codex/AGENTS.md` and
+  the line `@../.codex/AGENTS.md` in `~/.claude/CLAUDE.md`.
+
+Both imports read the whole file. If it also contains rules meant only
+for Codex, copy just the pathlamp section into Claude Code's file instead.
+
+Try it in a project with a README. Run `pathlamp --session review README.md`
+in another terminal, select a few lines and ask the agent, "What have
+I selected in the review session?" Then ask it to show line 1 of the
+README in the same viewer.
+
 ## User commands and hooks
 
 A user command is an external program you declare in your
