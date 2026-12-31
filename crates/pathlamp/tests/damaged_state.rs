@@ -588,6 +588,17 @@ mod unix {
     }
 
     #[test]
+    fn a_deletion_that_could_not_be_written_stays_in_the_sessions_list() {
+        let sandbox = Sandbox::new();
+        sandbox.file(&BOOKMARKS);
+        let mut session = Session::start(full(&sandbox, &["--batch"]));
+        session.ask("bookmark.delete", json!({"name": "here"}));
+        let list = session.ask("bookmark.list", json!({}));
+        assert_eq!(list["bookmarks"].as_array().unwrap().len(), 0);
+        session.end();
+    }
+
+    #[test]
     fn another_reason_for_one_file_is_told_too() {
         let sandbox = Sandbox::new();
         let file = sandbox.file(&HISTORY);

@@ -3,11 +3,12 @@
 //! 0600; on Windows they inherit the user profile's access list, which
 //! is private already.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Creates `dir` and any missing parents, each one made private (0700 on
 /// Unix). A directory that exists already and is `dir` itself or lies
@@ -60,6 +61,42 @@ pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     create_new_private(path, bytes)
 }
 
+/// A lock of [`lock`], held until this is dropped, and no longer than
+/// the process lives.
+#[derive(Debug)]
+pub struct Lock(fs::File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// Takes the operating system's lock on the file at `path`, which is
+/// made when it is missing, private (0600 on Unix), and never removed.
+/// Waits `patience` at most for one who holds it. `None` when it is held
+/// still, when `path` is a symlink or no regular file, and where locks
+/// are refused (some network homes): the caller goes on without.
+pub fn lock(path: &Path, patience: Duration) -> Option<Lock> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    imp::lock_file(&mut options);
+    let file = options.open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let since = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Some(Lock(file)),
+            Err(TryLockError::WouldBlock) if since.elapsed() < patience => {
+                thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
 /// Whether `path` is private to the user: on Unix, no permission bit is set
 /// for the group or others; on Windows always true.
 pub fn is_private(path: &Path) -> io::Result<bool> {
@@ -90,6 +127,13 @@ mod imp {
 
     pub fn private_file(options: &mut OpenOptions) {
         options.mode(0o600);
+    }
+
+    /// Private, and an open that follows no symlink and waits for no
+    /// other end of a pipe.
+    pub fn lock_file(options: &mut OpenOptions) {
+        private_file(options);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
     }
 
     pub fn is_private(path: &Path) -> io::Result<bool> {
@@ -139,6 +183,8 @@ mod imp {
     use std::path::Path;
 
     pub fn private_file(_options: &mut OpenOptions) {}
+
+    pub fn lock_file(_options: &mut OpenOptions) {}
 
     pub fn is_private(_path: &Path) -> io::Result<bool> {
         Ok(true)
@@ -232,5 +278,50 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), b"new");
         let names = fs::read_dir(&root).unwrap().count();
         assert_eq!(names, 2);
+    }
+
+    #[test]
+    fn a_lock_is_one_holders_until_it_is_let_go() {
+        umask_022();
+        let (_root_tmp, root) = scratch("lock");
+        let path = root.join("x.lock");
+        let held = lock(&path, Duration::from_secs(10)).expect("nobody holds it");
+        assert_eq!(mode(&path), 0o600);
+        let limit = Duration::from_millis(30);
+        let before = std::time::Instant::now();
+        assert!(lock(&path, limit).is_none());
+        assert!(before.elapsed() >= limit);
+        drop(held);
+        assert!(lock(&path, limit).is_some());
+        assert!(path.exists(), "the file stays, held or not");
+    }
+
+    #[test]
+    fn a_lock_that_is_let_go_while_it_is_waited_for_is_taken() {
+        let (_root_tmp, root) = scratch("lock-wait");
+        let path = root.join("x.lock");
+        let held = lock(&path, Duration::ZERO).expect("nobody holds it");
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                drop(held);
+            });
+            assert!(lock(&path, Duration::from_secs(60)).is_some());
+        });
+    }
+
+    #[test]
+    fn no_lock_is_taken_through_a_symlink_or_on_a_pipe() {
+        let (_root_tmp, root) = scratch("lock-link");
+        let target = root.join("target");
+        std::os::unix::fs::symlink(&target, root.join("link.lock")).unwrap();
+        assert!(lock(&root.join("link.lock"), Duration::ZERO).is_none());
+        assert!(!target.exists());
+        let made = std::process::Command::new("mkfifo")
+            .arg(root.join("pipe.lock"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(lock(&root.join("pipe.lock"), Duration::ZERO).is_none());
     }
 }

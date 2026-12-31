@@ -3,8 +3,8 @@
 //! state directory (`<state>/bookmarks/<project key>.json`, one name
 //! to path map per project, see [`crate::state`]) when the session has
 //! one; without one they live for the session. The project is that of
-//! the current document, else of the working directory, and a list is
-//! read from the state directory the first time its project is used.
+//! the current document, else of the working directory, and every
+//! command reads the list anew.
 //! `bookmark.jump` opens the target as `dir.enter` would, so it is a
 //! jump onto the shared history.
 
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use pathlamp_fs::{Kept, NotWritten};
+use pathlamp_fs::{Kept, Lock, NotWritten};
 use pathlamp_model::Location;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Blocked;
@@ -37,7 +37,35 @@ type Named = BTreeMap<String, String>;
 /// The bookmarks of the projects used in this session, by project key.
 #[derive(Default)]
 struct Bookmarks {
-    lists: HashMap<String, Named>,
+    lists: HashMap<String, Held>,
+}
+
+/// The bookmarks of one project, as the session holds them.
+#[derive(Default)]
+struct Held {
+    named: Named,
+    /// The names set or deleted by this session that no write has put
+    /// in the file yet.
+    unwritten: BTreeMap<String, Unwritten>,
+}
+
+/// A change of one name that could not be written. It is given up when
+/// the file shows that the name has changed since; where another session
+/// set it and deleted it again, or set it to the path it had, that cannot
+/// be seen, and the change is still made.
+struct Unwritten {
+    /// The path it is set to, or nothing for a deletion.
+    path: Option<String>,
+    /// What the file held for the name when the first write failed.
+    was: Option<String>,
+}
+
+/// Sets `name` to `path` in `named`, or deletes it.
+fn change(named: &mut Named, name: String, path: Option<String>) {
+    match path {
+        Some(path) => named.insert(name, path),
+        None => named.remove(&name),
+    };
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -75,10 +103,16 @@ fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
         .and_then(|state| state.0.clone())
 }
 
-/// The bookmarks of the current project, read from the state directory
-/// the first time, and the key of the project. What could not be read or
-/// parsed is not held on to: the reader may mend the file while the
-/// session runs. A file that cannot be read is an error.
+/// The lock to hold from [`current`] to [`save`], so that no other
+/// session writes between.
+fn lock(context: &mut Context<'_, Open>) -> Option<Lock> {
+    state_dir(context).and_then(|dir| pathlamp_fs::lock_kept(&dir, KIND))
+}
+
+/// The bookmarks of the current project, as the state directory has them
+/// now, so that what another session has written is in them, and the key
+/// of the project. Over a file that cannot be parsed the session keeps
+/// what it has. A file that cannot be read is an error.
 fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
     let root = default_root(context.state_mut());
     let key = pathlamp_fs::project_key(&root);
@@ -87,41 +121,67 @@ fn current(context: &mut Context<'_, Open>) -> Result<(Named, String), Error> {
         .other_state::<Bookmarks>()
         .expect("the bookmarks slot is inserted at registration")
         .lists;
-    if let Some(named) = lists.get(&key) {
-        return Ok((named.clone(), key));
+    let held = lists.entry(key.clone()).or_default();
+    if let Some(dir) = dir {
+        let kept = match state::read::<Named>(&dir, KIND, &key) {
+            Kept::Missing => Some(Named::new()),
+            Kept::Read(named) => Some(named),
+            Kept::Damaged(_) => None,
+            Kept::Unreadable(why) => {
+                return Err(unreadable(&state::file(&dir, KIND, &key), why));
+            }
+        };
+        if let Some(mut named) = kept {
+            held.unwritten
+                .retain(|name, unwritten| named.get(name) == unwritten.was.as_ref());
+            for (name, unwritten) in &held.unwritten {
+                change(&mut named, name.clone(), unwritten.path.clone());
+            }
+            held.named = named;
+        }
     }
-    let Some(dir) = dir else {
-        return Ok((Named::new(), key));
-    };
-    let named = match state::read::<Named>(&dir, KIND, &key) {
-        Kept::Missing | Kept::Damaged(_) => Named::new(),
-        Kept::Read(named) => {
-            lists.insert(key.clone(), named.clone());
-            named
-        }
-        Kept::Unreadable(why) => {
-            return Err(unreadable(&state::file(&dir, KIND, &key), why));
-        }
-    };
-    Ok((named, key))
+    Ok((held.named.clone(), key))
 }
 
-/// Holds `named` as the bookmarks of the project `key` and writes them if
-/// there is a state directory. Over a file that cannot be read nothing is
-/// written or held, and that is the command's failure; a write that fails
-/// otherwise is told of, and the list stays in memory.
-fn save(context: &mut Context<'_, Open>, key: String, named: Named) -> Result<(), Error> {
-    if let Some(dir) = state_dir(context)
-        && let Err(not_written) = state::write(&dir, KIND, &key, &named)
-    {
-        if let NotWritten::Unreadable { file, why } = &not_written {
-            return Err(unreadable(file, *why));
+/// Sets the bookmark `name` of the project `key` to `path`, or deletes
+/// it, after [`current`] has read the list, and writes the list if there
+/// is a state directory. Over a file that cannot be read nothing is
+/// written or held, and that is the command's failure; a write that
+/// fails otherwise is told of, the list stays in memory, and the change
+/// is made again in what the next command reads, unless the name has
+/// changed there since ([`Unwritten`]).
+fn save(
+    context: &mut Context<'_, Open>,
+    key: String,
+    name: String,
+    path: Option<String>,
+) -> Result<(), Error> {
+    let dir = state_dir(context);
+    let held = context
+        .other_state::<Bookmarks>()
+        .expect("the bookmarks slot is inserted at registration")
+        .lists
+        .entry(key.clone())
+        .or_default();
+    let mut named = held.named.clone();
+    change(&mut named, name.clone(), path.clone());
+    if let Some(dir) = dir {
+        match state::write(&dir, KIND, &key, &named) {
+            Ok(()) => held.unwritten.clear(),
+            Err(NotWritten::Unreadable { file, why }) => return Err(unreadable(&file, why)),
+            Err(not_written) => {
+                not_written.tell();
+                // For a name with no change waiting, the list has what
+                // the file held.
+                let was = held.named.get(&name).cloned();
+                held.unwritten
+                    .entry(name)
+                    .or_insert(Unwritten { path: None, was })
+                    .path = path;
+            }
         }
-        not_written.tell();
     }
-    if let Some(bookmarks) = context.other_state::<Bookmarks>() {
-        bookmarks.lists.insert(key, named);
-    }
+    held.named = named;
     Ok(())
 }
 
@@ -174,9 +234,9 @@ fn set(context: &mut Context<'_, Open>, p: SetParams) -> Result<Empty, Error> {
         return Err(invalid_name(&p.name));
     }
     let path = target(context.state_mut(), p.path.as_deref())?;
-    let (mut named, key) = current(context)?;
-    named.insert(p.name, path);
-    save(context, key, named)?;
+    let _lock = lock(context);
+    let (_, key) = current(context)?;
+    save(context, key, p.name, Some(path))?;
     Ok(Empty {})
 }
 
@@ -194,11 +254,12 @@ fn listing(context: &mut Context<'_, Open>, _: NoParams) -> Result<List, Error> 
 }
 
 fn delete(context: &mut Context<'_, Open>, p: NameParams) -> Result<Empty, Error> {
-    let (mut named, key) = current(context)?;
-    if named.remove(&p.name).is_none() {
+    let _lock = lock(context);
+    let (named, key) = current(context)?;
+    if !named.contains_key(&p.name) {
         return Err(not_set(&p.name));
     }
-    save(context, key, named)?;
+    save(context, key, p.name, None)?;
     Ok(Empty {})
 }
 
