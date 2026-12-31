@@ -59,7 +59,9 @@ use pathlamp_git::call::{GitCall, parse_repository, repository_call, settings_ca
 use pathlamp_git::settings::{overrides, parse_settings};
 use pathlamp_model::{Document, DocumentKind};
 use pathlamp_platform::links::Why;
+use pathlamp_platform::os::Os;
 use pathlamp_platform::paths;
+use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
 use pathlamp_platform::sight::Sight;
 use pathlamp_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
 use pathlamp_text::sanitise;
@@ -318,8 +320,8 @@ impl<'a> Runner<'a> {
     /// The repository that the reader's environment names, else that of
     /// the nearest `.git` at or above the directory that git takes for
     /// one and does not refuse. None, and git is not started, where the
-    /// directory or a `.git` at or above it leads away: git looks at each of
-    /// them until it finds a repository.
+    /// directory or a `.git` at or above it leads away ([`git_leads_away`]):
+    /// git looks at each of them until it finds a repository.
     fn find_repository(&self) -> Result<Repository, Error> {
         let named = std::env::var_os("GIT_WORK_TREE").map(|named| self.dir.join(named));
         if std::env::var_os("GIT_DIR").is_some() {
@@ -329,7 +331,7 @@ impl<'a> Runner<'a> {
             });
         }
         let refused = |path: &Path, why: Why| {
-            let message = format!("git is not started here: `{}` {why}", path.display());
+            let message = format!("`{}` {why}, so git is not started", path.display());
             not_a_repository(sanitise(&message), self.dir)
         };
         if let Some(why) = self.sight.leads_by_now(self.dir).away() {
@@ -487,10 +489,37 @@ fn is_plain(sight: &Sight, value: &[u8], work_tree: Option<&Path>) -> bool {
         && std::fs::metadata(file).map_or(true, |found| found.is_file())
 }
 
+/// The largest file that git reads as a `.git`, in bytes.
+const LARGEST_GIT_FILE: u64 = 1 << 20;
+
 /// Why the `.git` in the canonical directory `dir`, if there is one, leads
-/// away; nothing behind it is looked at.
+/// away, or a file there names a directory that does; nothing behind it is
+/// looked at.
 fn git_leads_away(sight: &Sight, dir: &Path) -> Option<Why> {
-    sight.leads(&dir.join(".git"), dir).away()
+    let git = dir.join(".git");
+    if let Some(why) = sight.leads(&git, dir).away() {
+        return Some(why);
+    }
+    if sight.os() != Os::Windows || !git.is_file() {
+        return None;
+    }
+    let text = match regular::read_within(&git, LARGEST_GIT_FILE, &Patience::default()) {
+        Ok(text) => text,
+        // Git does not read it either.
+        Err(Unread::Refused(Refusal::LargerThan(_))) => return None,
+        Err(_) => return Some(Why::Untold),
+    };
+    // As git reads it: up to a NUL, without the ends of lines after it.
+    let named = text.strip_prefix(b"gitdir: ")?;
+    let named = named.split(|byte| *byte == 0).next().unwrap_or_default();
+    let Ok(named) = std::str::from_utf8(named) else {
+        return Some(Why::Untold);
+    };
+    let named = Path::new(named.trim_end_matches(['\n', '\r']));
+    if paths::other_server_on(sight.os(), named, dir) {
+        return Some(Why::Elsewhere);
+    }
+    sight.leads(&dir.join(named), dir).away()
 }
 
 /// Starts a job of `command` whose `work` runs on the worker and makes
