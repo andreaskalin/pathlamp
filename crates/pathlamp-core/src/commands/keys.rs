@@ -839,7 +839,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              sole binding, `ctrl-h` and `backspace` agree, no duplicate keys, \
              every key of a `give_way` list bound where it is listed, \
              and every bound command string has a label in the label table \
-             (no unused label, no unknown group). Returns a list for \
+             (no unused label but those the table keeps for a reader's own keys, no unknown group). Returns a list for \
              information: the chords zellij and tmux take, and each shipped \
              key that gives way to a sequence of the `user` layer that begins \
              with it, among others; \
