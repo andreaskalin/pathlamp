@@ -23,6 +23,9 @@ What a user notices in each version of pathlamp, newest first.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
   links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
   `"enter" = "view.scroll unit=line"` under `[keys.link]`.
+* **A list of hits narrowed with `&` keeps its links.** Its entries open their hits, `&` with an empty line shows the
+  whole list again at that entry, and the next and previous result (`g n` and `g p`; `esc n` and `esc p` in less) step
+  through what the narrowed list shows. In 0.2.2 the entries of such a list opened nothing.
 * **A list of search results is wrapped also with `view.wrap = false`** (`-S`). `W` cuts it to one row for each result.
 * **A send template gets `{selection}` without its last line end where the template goes on with one**, so that whole
   lines are followed by one blank line and not two. A template of your own that relied on the second blank line needs
