@@ -345,3 +345,37 @@ fn a_narrowed_list_with_no_match_says_so_and_goes_nowhere() {
     assert_eq!(error["message"], "no match in the narrowed list", "{fed}");
     assert!(at(&mut view).0.starts_with("results:filter_lines:"));
 }
+
+/// The list was made anew since it was narrowed, and another file has
+/// gained a line that reads as the entry does: the hit is told from it by
+/// where it leads.
+#[test]
+fn an_empty_filter_line_on_a_list_made_anew_goes_to_the_entry_of_the_same_hit() {
+    let (mut view, _tmp, root) = searched();
+    let shown = narrow(&mut view, "1:.pear");
+    assert_eq!(shown.len(), 1, "{shown:#?}");
+    std::fs::write(
+        root.join("a.txt"),
+        "pear needle\napple needle\ntwo\npear needle\n",
+    )
+    .unwrap();
+    job(
+        &mut view,
+        "search.tree",
+        json!({"pattern": "needle", "path": root}),
+    );
+    ok(&mut view, "nav.back", json!({}));
+    assert!(at(&mut view).0.starts_with("results:filter_lines:"));
+    cursor_on(&mut view, "pear needle", 0);
+    key(&mut view, "& enter");
+    let (list, line) = at(&mut view);
+    assert_eq!(list, "results:search.tree");
+    let listed = lines(&mut view);
+    let second = listed
+        .iter()
+        .enumerate()
+        .filter(|(_, text)| **text == shown[0])
+        .nth(1)
+        .unwrap_or_else(|| panic!("no two alike in {listed:#?}"));
+    assert_eq!(line, second.0 as u64 + 1, "{listed:#?}");
+}
