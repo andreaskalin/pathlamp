@@ -73,7 +73,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let file = PathBuf::from(&path);
             let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
             let root = project_root_of(&file, &dir);
-            let ignore_revs = root.join(".git-blame-ignore-revs").is_file();
+            let list = root.join(".git-blame-ignore-revs");
+            let leads = context.state_mut().sight().leads(&list, &root);
+            let ignore_revs = leads.away().is_none() && list.is_file();
             let call = blame_call(&file, &root, ignore_revs);
             let id = format!("git:blame:{path}");
             let before_path = path.clone();
