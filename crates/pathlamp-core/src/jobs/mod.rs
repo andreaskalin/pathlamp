@@ -675,6 +675,32 @@ mod tests {
         );
     }
 
+    /// Progress comes faster than it is applied: the limit holds, and the
+    /// job goes on. Every report is applied for at least a millisecond, so
+    /// that applying all of them takes far longer than the limit.
+    #[test]
+    fn waiting_keeps_its_limit_while_progress_comes_faster_than_it_is_applied() {
+        let (mut jobs, _wakes, _events) = jobs();
+        let handle = jobs.spawn_collecting(
+            "test.collected",
+            Box::new(|worker: &Worker| {
+                for n in 0..2000 {
+                    worker.progress(json!({"n": n}));
+                }
+                Ok(json!({"done": true}))
+            }),
+        );
+        let number = number(&handle.job).unwrap();
+        jobs.on_progress(
+            number,
+            Box::new(|_| thread::sleep(Duration::from_millis(1))),
+        );
+        let deadline = Instant::now() + Duration::from_millis(100);
+        let waited = jobs.wait(&handle.job, Some(deadline));
+        assert_eq!(waited, Some(Err(timed_out(&handle.job))));
+        assert_eq!(jobs.table.state(number), Some(State::Running));
+    }
+
     #[test]
     fn progress_collected_after_a_cancel_is_dropped_unhooked_and_unpublished() {
         let (mut jobs, wakes, events) = jobs();
