@@ -77,6 +77,7 @@ fn a_name_that_reads_as_an_option_stops_the_program() {
         "-N",
         "-FX",
         "--no-such-option",
+        "--debug-panic",
         "-z",
     ] {
         let dir = folder(&[name, "a.md", "evil.toml"]);
@@ -125,6 +126,104 @@ fn a_name_with_a_directory_in_it_is_one_too() {
     let name = "--config=sub/evil.toml";
     let dir = folder(&[name, "sub/evil.toml"]);
     assert_refused(dir.path(), &[name, "sub/evil.toml"], name);
+}
+
+/// Sets the permissions of `dir`; false when this user may enter it all
+/// the same, as root may.
+#[cfg(unix)]
+fn shut(dir: &Path, name_in_it: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o444)).unwrap();
+    let shut = dir.join(name_in_it).symlink_metadata().is_err();
+    if !shut {
+        eprintln!("skipped: this user may enter a directory of mode 0444");
+    }
+    shut
+}
+
+#[cfg(unix)]
+fn open_again(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The shell lists the names in a directory that nobody may enter.
+#[cfg(unix)]
+#[test]
+fn a_name_in_a_directory_that_may_not_be_entered_is_one_too() {
+    let name = "--config=sub/evil.toml";
+    let dir = folder(&[name, "sub/evil.toml"]);
+    let listed = dir.path().join("--config=sub");
+    if shut(&listed, "evil.toml") {
+        assert_refused(dir.path(), &[name, "sub/evil.toml"], name);
+        assert_refused(dir.path(), &["render", name, "sub/evil.toml"], name);
+    }
+    open_again(&listed);
+}
+
+/// The same for the working directory: what is there cannot be told.
+#[cfg(unix)]
+#[test]
+fn where_nobody_can_tell_what_is_here_no_option_is_taken() {
+    let dir = folder(&["-N", "ctl", "session.info"]);
+    let elsewhere = folder(&["a.md"]);
+    let file = elsewhere.path().join("a.md");
+    let in_the_shut_folder = |args: &[&OsStr]| {
+        common::command("/bin/sh")
+            .args(["-c", "chmod 444 . && exec \"$@\"", "sh"])
+            .arg(env!("CARGO_BIN_EXE_pathlamp"))
+            .args(args)
+            .current_dir(dir.path())
+            .env("XDG_RUNTIME_DIR", elsewhere.path())
+            .env_remove("PATHLAMP_SOCKET")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    if shut(dir.path(), "-N") {
+        for (args, name) in [
+            (vec![OsStr::new("-N"), file.as_os_str()], "`-N`"),
+            (
+                vec![OsStr::new("ctl"), OsStr::new("session.info")],
+                "`session.info`",
+            ),
+        ] {
+            open_again(dir.path());
+            let output = in_the_shut_folder(&args);
+            let said = String::from_utf8(output.stderr).unwrap();
+            assert_eq!(output.status.code(), Some(2), "{args:?}: {said}");
+            assert!(output.stdout.is_empty(), "{args:?}: {:?}", output.stdout);
+            assert!(said.starts_with("pathlamp: cannot tell whether "), "{said}");
+            assert!(said.contains(name), "{said}");
+        }
+        open_again(dir.path());
+        let output = in_the_shut_folder(&[file.as_os_str()]);
+        assert_eq!(output.stdout, b"tabs.width = 7\n", "{output:?}");
+    }
+    open_again(dir.path());
+}
+
+/// A value may read as a path that cannot be, for one reason or another.
+#[test]
+fn an_option_whose_value_can_be_no_file_name_is_an_option() {
+    let dir = folder(&["a.md"]);
+    let long = format!("--set=editor.command={}", "x".repeat(5000));
+    let paths = format!("--set=editor.command={}", "x/".repeat(5000));
+    for option in [
+        long.as_str(),
+        &paths,
+        "--set=editor.command=\"a|b\" <c> *?",
+        "--config=/root/x/y",
+        "--config=/etc/hostname/x",
+        "--config=a.md/x",
+        "--config=C:\\x\\y.toml",
+        "--config=\\\\server\\share\\y.toml",
+    ] {
+        let output = pathlamp(dir.path(), &[option, "a.md"]);
+        let start: String = option.chars().take(40).collect();
+        assert_eq!(output.status.code(), Some(0), "{start}: {output:?}");
+        assert_eq!(output.stdout, b"tabs.width = 7\n", "{start}");
+    }
 }
 
 #[cfg(unix)]
