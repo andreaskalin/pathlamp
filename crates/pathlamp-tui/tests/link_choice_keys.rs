@@ -95,3 +95,57 @@ fn in_vi_and_emacs_esc_clears_the_highlight_and_the_choice() {
         dispatch(&mut view, "view.follow", json!({})).expect_err(profile);
     }
 }
+
+/// A viewer in `profile` with `esc b` bound by the reader in `context`, and
+/// with something selected in the context `select`.
+fn with_own_sequence(profile: &str, context: &str) -> (pathlamp_tui::EventLoop, tempfile::TempDir) {
+    let config = format!("[keys.{context}]\n\"esc b\" = \"view.redraw\"\n");
+    let (mut view, tmp) = configured(THREE, profile, &config);
+    if context == "select" {
+        select_text(&mut view, 7);
+    }
+    (view, tmp)
+}
+
+/// Where no built-in binding begins a sequence with `esc`, a reader's own
+/// does as before: it waits the key timeout, and `esc` does not run first
+/// and change what the next key finds.
+#[test]
+fn a_readers_own_esc_sequence_works_where_esc_changes_the_context() {
+    for (profile, context, before) in [
+        ("vi", "prompt", ": a b"),
+        ("vi", "select", ""),
+        ("less", "select", ""),
+        ("vi", "hints", "f"),
+        ("vi", "cursor", "v"),
+        ("vi", "toc", "t w"),
+    ] {
+        let (mut view, _tmp) = with_own_sequence(profile, context);
+        let ran = key(&mut view, &format!("{before} esc b"));
+        assert_eq!(
+            ran.last().map(String::as_str),
+            Some("view.redraw"),
+            "{profile}, {context}: {ran:?}"
+        );
+    }
+}
+
+/// Alone there it still runs, when the timeout is over.
+#[test]
+fn beside_a_readers_own_sequence_a_lone_esc_waits_for_the_timeout() {
+    let (mut view, _tmp) = with_own_sequence("vi", "select");
+    let fed = ok(&mut view, "keys.feed", json!({"keys": "esc"}));
+    assert_eq!(fed["dispatched"], json!([]));
+    let (mut view, _tmp) = with_own_sequence("vi", "select");
+    assert_eq!(key(&mut view, "esc"), ["sel.clear"]);
+}
+
+/// In less's document built-in bindings begin sequences with it.
+#[test]
+fn in_less_a_readers_own_sequence_leaves_esc_running_at_once() {
+    let config = "[keys.document]\n\"esc x\" = \"view.redraw\"\n";
+    let (mut view, _tmp) = configured(THREE, "less", config);
+    let fed = ok(&mut view, "keys.feed", json!({"keys": "esc"}));
+    assert_eq!(fed["dispatched"][0]["command"], CLEAR);
+    assert_eq!(key(&mut view, "x"), ["view.redraw"]);
+}
