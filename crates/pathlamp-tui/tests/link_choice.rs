@@ -149,3 +149,26 @@ fn search_clear_ends_the_choice() {
     ok(&mut view, "search.clear", json!({}));
     none_chosen(&mut view);
 }
+
+// ----- lists: after moving on, the entry the reader is on opens
+
+/// `target=link`, then the cursor on layout row `row`, then `view.follow`.
+fn choose_move_follow(view: &mut pathlamp_tui::EventLoop, row: u64) {
+    select_link(view);
+    ok(view, "view.cursor", json!({ "index": row }));
+    ok(view, "view.follow", json!({}));
+}
+
+#[test]
+fn in_a_list_the_entry_at_the_cursor_opens_after_moving_on() {
+    let (mut view, _tmp) = filtered("less");
+    choose_move_follow(&mut view, 1);
+    assert_eq!(at(&mut view), ("lines.txt".to_owned(), 3));
+}
+
+#[test]
+fn in_a_directory_the_entry_at_the_cursor_opens_after_moving_on() {
+    let (mut view, _tmp) = listing("less");
+    choose_move_follow(&mut view, 1);
+    assert_eq!(current(&mut view), "n.md");
+}
