@@ -500,6 +500,12 @@ fn end_line(view: &mut EventLoop) -> Option<u64> {
     got["range"]["end"]["line"].as_u64()
 }
 
+fn drag_to_line_6(view: &mut EventLoop) {
+    let from = cell_of(view, "005", 0);
+    let to = cell_of(view, "006", 2);
+    drag(view, from, to);
+}
+
 fn triple_click(view: &mut EventLoop) {
     let at = cell_of(view, "006", 0);
     for _ in 0..3 {
@@ -514,7 +520,7 @@ fn by_sel_set(view: &mut EventLoop) {
 
 /// The ways to a selection outside the cursor mode, each ending on line 6.
 const POINTED: [Way; 3] = [
-    ("drag", by_drag),
+    ("drag", drag_to_line_6),
     ("triple click", triple_click),
     ("sel.set", by_sel_set),
 ];
