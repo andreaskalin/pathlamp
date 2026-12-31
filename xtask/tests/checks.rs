@@ -380,6 +380,78 @@ fn scripts_pass_when_output_matches_and_no_script_is_pending() {
     assert!(!text.contains("pending"), "{text}");
 }
 
+/// Writes a file into each of the reader's directories, says where they
+/// are, and says what it was told of the toolchain and of pathlamp.
+const WRITES_EVERYWHERE: &str = r#"
+for name in HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_RUNTIME_DIR; do
+    mkdir -p "${!name}"
+    echo x >"${!name}/written-by-a-script"
+    printf '%s\n' "${!name}" >>"$SEEN"
+done
+echo "${CARGO_HOME#"$READER/"} ${RUSTUP_HOME#"$READER/"}"
+echo "${PATHLAMP-unset} ${PATHLAMP_CONFIG-unset}"
+"#;
+
+/// The files and directories under `dir`.
+fn under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(under(&path));
+        }
+        found.push(path);
+    }
+    found
+}
+
+#[test]
+fn scripts_get_directories_of_their_own_which_are_removed_after() {
+    let scratch = Scratch::new(CLEAN);
+    let bin = add_script(
+        &scratch,
+        "writes",
+        WRITES_EVERYWHERE,
+        ".cargo .rustup\nunset unset\n",
+    );
+    // A stand-in for the reader's: never the real one.
+    let reader = scratch.0.path().join("reader");
+    let seen = scratch.0.path().join("seen");
+    let dirs = [
+        ("HOME", reader.clone()),
+        ("XDG_STATE_HOME", reader.join("state")),
+        ("XDG_CACHE_HOME", reader.join("cache")),
+        ("XDG_CONFIG_HOME", reader.join("config")),
+        ("XDG_DATA_HOME", reader.join("data")),
+        ("XDG_RUNTIME_DIR", reader.join("runtime")),
+    ];
+    for (_, dir) in &dirs {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let before = under(&reader);
+
+    let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["scripts", "--bin", bin.to_str().unwrap(), "--root"])
+        .arg(scratch.0.path())
+        .envs(dirs.iter().map(|(name, dir)| (name, dir)))
+        .env_remove("CARGO_HOME")
+        .env_remove("RUSTUP_HOME")
+        .env("PATHLAMP", "--no-query")
+        .env("PATHLAMP_CONFIG", reader.join("config.toml"))
+        .env("READER", &reader)
+        .env("SEEN", &seen)
+        .output()
+        .unwrap();
+
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(under(&reader), before);
+    let seen = fs::read_to_string(seen).unwrap();
+    assert_eq!(seen.lines().count(), dirs.len(), "{seen}");
+    for dir in seen.lines() {
+        assert!(!Path::new(dir).exists(), "left behind: {dir}");
+    }
+}
+
 #[test]
 fn scripts_run_with_the_given_binary_first_on_the_path() {
     let scratch = Scratch::new(CLEAN);
