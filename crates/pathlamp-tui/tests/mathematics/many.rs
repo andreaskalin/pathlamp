@@ -77,11 +77,20 @@ fn command(method: &str, params: Value) -> Event {
 #[track_caller]
 fn assert_few(viewer: &mut Viewer, first: Option<Event>, what: &str) {
     let mut events: Vec<Event> = first.into_iter().chain(ends()).collect();
-    let mut quiet = 0;
+    let (mut quiet, mut before) = (0, Vec::new());
     for n in 0.. {
         let made = turn(viewer, events);
         assert!(made <= MOST, "{what}, turn {n}: made {made} times");
-        quiet = if viewer.is_busy() { 0 } else { quiet + 1 };
+        // A job may begin and end within one turn, and what it draws is taken
+        // later: a turn that brings a new job is not quiet.
+        let jobs = viewer.view.session_mut().jobs_as_known().into_iter();
+        let ids: Vec<String> = jobs.map(|(id, ..)| id).collect();
+        let is_new = std::mem::replace(&mut before, ids) != before;
+        quiet = if is_new || viewer.is_busy() {
+            0
+        } else {
+            quiet + 1
+        };
         if quiet == 3 {
             return;
         }
