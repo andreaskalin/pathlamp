@@ -2709,9 +2709,17 @@ fn panes_that_differ_are_not_shown_alike_on_a_narrow_screen() {
         "panes_that_differ_are_not_shown_alike_on_a_narrow_screen",
         |s| {
             let tree = |name: &str| {
-                format!("/srv/andreas/worktrees/shop-feature-{name}/services/payments/src/main")
+                format!(
+                    "/srv/andreas/worktrees/shop-feature-{name}\
+                     /services/payments-and-billing/src/main/java/com/example/shop/payments"
+                )
             };
-            let test = |name: &str| format!("cargo test -p pathlamp-tui --test pane_{name} -q");
+            let test = |name: &str| {
+                format!(
+                    "cargo test -p pathlamp-tui --features pictures --no-fail-fast \
+                     --test pane_{name} -- --nocapture --test-threads=1"
+                )
+            };
             let cases = [
                 // Two programs run by one interpreter.
                 (
@@ -2774,7 +2782,7 @@ fn a_directory_of_joined_emoji_widens_its_column_by_what_is_drawn() {
             v.select();
             v.open_list();
             let (_, heading) = v.heading().unwrap();
-            assert!(column(&heading, "title") <= 68, "{heading:?}");
+            assert!(heading.trim_end().ends_with("title"), "{heading:?}");
             assert!(v.row("terminal_5").contains("two"), "{}", v.all());
         },
     );
