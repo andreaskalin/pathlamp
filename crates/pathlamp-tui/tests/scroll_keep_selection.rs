@@ -79,7 +79,8 @@ fn without_a_selection_keep_selection_makes_no_difference() {
             scroll(&mut twin, "line", count, false)
         );
 
-        assert_eq!(screen(&mut view), screen(&mut twin), "{count}");
+        // Not the status line: it names each viewer's own temporary folder.
+        assert_eq!(screen(&mut view)[..11], screen(&mut twin)[..11], "{count}");
         assert_eq!(cursor(&mut view), cursor(&mut twin), "{count}");
     }
 }
