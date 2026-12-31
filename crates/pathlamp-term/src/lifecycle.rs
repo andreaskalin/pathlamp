@@ -431,6 +431,31 @@ pub fn entered() -> bool {
     lock().entered
 }
 
+/// What [`fail_once`] makes fail.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fails {
+    /// A take-over, once it has raw mode and has written everything.
+    TakeOver,
+}
+
+static FAILS: Mutex<Option<Fails>> = Mutex::new(None);
+
+/// Makes the next `what` fail: for the tests of what is left then.
+#[doc(hidden)]
+pub fn fail_once(what: Fails) {
+    *FAILS.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
+}
+
+/// The error [`fail_once`] asked for, if it is for `what`.
+fn injected(what: Fails) -> io::Result<()> {
+    let mut fails = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    match fails.take_if(|fails| *fails == what) {
+        Some(_) => Err(io::Error::other(format!("injected failure: {what:?}"))),
+        None => Ok(()),
+    }
+}
+
 /// Takes over the terminal on standard output: raw mode, the alternate
 /// screen, a hidden cursor, bracketed paste, and mouse reporting when
 /// [`crate::mouse::allow`] said so. The first call also
@@ -540,7 +565,7 @@ fn take_modes(state: &mut State) -> io::Result<()> {
         out.write_all(state.title.as_deref().unwrap_or_default().as_bytes())?;
         out.flush()?;
     }
-    Ok(())
+    injected(Fails::TakeOver)
 }
 
 /// Undoes what the last take-over wrote, for the next one: the process was

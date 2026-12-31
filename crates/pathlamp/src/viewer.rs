@@ -200,6 +200,8 @@ pub fn run(
     }
     #[cfg(debug_assertions)]
     debug_picture(&mut event_loop);
+    #[cfg(debug_assertions)]
+    debug_failing_enter();
     lifecycle::enter()?;
     let shown = show(event_loop, size);
     suspend::set_redraw(None);
@@ -219,6 +221,15 @@ pub fn run(
         );
     }
     shown.and(left).and(discarded).map(|()| 0)
+}
+
+/// Test builds: with `PATHLAMP_DEBUG_FAIL_ENTER` set, entering the terminal
+/// fails once it has raw mode and has written what it writes.
+#[cfg(debug_assertions)]
+fn debug_failing_enter() {
+    if std::env::var_os("PATHLAMP_DEBUG_FAIL_ENTER").is_some() {
+        lifecycle::fail_once(lifecycle::Fails::TakeOver);
+    }
 }
 
 /// Test builds: puts the picture that `PATHLAMP_DEBUG_PICTURE` names in the
