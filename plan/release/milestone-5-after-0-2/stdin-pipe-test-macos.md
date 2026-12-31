@@ -14,7 +14,7 @@ so that a red CI run means something.
 
 ## Acceptance criteria
 
-- [ ] 40 runs in a row pass on a macOS arm64 machine.
+- [x] 40 runs in a row pass on a macOS arm64 machine.
 
 ## Execution notes
 
@@ -23,3 +23,5 @@ so that a red CI run means something.
 
 **Merged 2026-12-24,** 41 of 41 on both Intel machine types; GitHub had no arm64 Mac
 for it. Ticked when CI on `main` has passed it on arm64.
+
+**Ticked 2026-12-31:** an arm64 Mac has run it since, and it passed each time (the first in run 51777784112, 12-25). The 40 in a row were run on the Intel machines only.

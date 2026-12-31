@@ -22,7 +22,7 @@ so that a red job means a fault and not a full disk.
 
 ## Acceptance criteria
 
-- [ ] The three Linux jobs of a full run on `main` pass without filling the disk.
+- [x] The three Linux jobs of a full run on `main` pass without filling the disk.
 - [x] The free disk after the tests is written in the log of each Linux job, so that the next shortage is seen before it comes.
 
 ## Execution notes
@@ -31,3 +31,5 @@ so that a red job means a fault and not a full disk.
 * Waits for pushing to be allowed. **Points:** 1. **Model:** sonnet.
 
 **As built 2026-12-27:** merged on `main`, not pushed. To be ticked when the three jobs have passed there.
+
+**Ticked 2026-12-31:** the three Linux jobs passed in run 52557251391 (12-29, 5e62344a) with 44 to 60 GB free after the tests; no run since 12-27 has run out of disk.
