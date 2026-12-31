@@ -168,11 +168,12 @@ fn the_exchange_runs_no_hook_on_reloads_and_a_reload_does() {
     assert_eq!(reader.states(RELOADED).len(), 1, "of the reload");
 }
 
-/// The exchange and the reload that was waiting for it are one turn.
+/// The exchange and the reload that was waiting for it are one turn. A new
+/// text that is small takes the place of the old one without an exchange.
 #[test]
 fn a_reload_asked_for_while_the_file_is_read_runs_the_hook_once() {
-    // The new text is large too, or parsed at once.
-    for text in [format!("# New\n\n{}", markdown()), "# New\n".to_owned()] {
+    let large = format!("# New\n\n{}", markdown());
+    for (text, revision) in [(large, 3), ("# New\n".to_owned(), 2)] {
         let (_programs, mut reader) = told_of("doc.reloaded");
         let project = Project::new();
         let path = project.file("big.md", &markdown());
@@ -181,7 +182,7 @@ fn a_reload_asked_for_while_the_file_is_read_runs_the_hook_once() {
         reader.call("doc.reload", json!({}));
         reader.release();
         reader.turn_often();
-        assert_whole(&reader.info(&path), "markdown", 3);
+        assert_whole(&reader.info(&path), "markdown", revision);
         assert_eq!(reader.states(RELOADED).len(), 1);
     }
 }
