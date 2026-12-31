@@ -120,3 +120,27 @@ fn a_list_of_commits_that_leads_away_is_not_given_to_git() {
         assert!(answer.is_ok(), "{file}: {answer:?}");
     }
 }
+
+#[test]
+fn guard_git_starts_where_the_git_directory_is_a_link_that_stays() {
+    let repo = repository("near");
+    let git_dir = repo.root().join(".git");
+    fs::rename(&git_dir, repo.base().join("real")).unwrap();
+    link_to(&git_dir, "../real");
+    for method in COMMANDS {
+        let mut session = session(&repo, Watched::default());
+        let answer = git(&mut session, method);
+        assert!(answer.is_ok(), "{method}: {answer:?}");
+    }
+}
+
+#[test]
+fn guard_a_list_of_commits_that_is_a_link_that_stays_is_given_to_git() {
+    let repo = repository("revs-near");
+    let list = repo.base().join("list");
+    fs::write(&list, "no commit\n").unwrap();
+    link_to(&repo.root().join(".git-blame-ignore-revs"), list);
+    let mut session = session(&repo, Watched::default());
+    let error = git(&mut session, "git.blame").unwrap_err();
+    assert_eq!(error.kind(), "git.failed", "{error:?}");
+}
