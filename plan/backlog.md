@@ -11,6 +11,11 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **Following a file of very long lines that is written often still fills the memory.** 200 lines of `.rs` of 19.9 kB each
+  (3.9 MB), 60 appends 200 ms apart, end the viewer under a limit of 4 GB; as `.txt` it stays at 53 MB. A cancelled
+  highlighting job looks at its flag every 500 lines, however long they are; pieces with a limit in bytes would mend it.
+  Lines over 20,000 bytes are not highlighted. Found 2026-12-31 by the review of highlighting-stops-when-cancelled;
+  older.
 * **The cursor is not marked after a search that is given up, on a diagram shown as written.** A mermaid diagram and a
   paragraph, height 10: cursor mode on, search for `a` and accept, `=`, then type `ash` in a search and press esc. The
   first cell was marked before the search and is not after it; the reported place is the same. Seen by a random test,
