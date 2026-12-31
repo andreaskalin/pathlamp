@@ -150,13 +150,22 @@ fn cell_number(number: u16) -> Option<u16> {
 /// Holds the button pressed and the cell it was pressed at, from the
 /// press to the release. A second press before a release (its release
 /// was lost) starts over; motion or a release of another button than
-/// the one held, or with none held, is nothing.
+/// the one held, or with none held, is nothing. So is the release after
+/// a [`focus`](Self::focus) report.
 #[derive(Debug, Default)]
 pub struct MouseAggregator {
     held: Option<(Button, Cell)>,
 }
 
 impl MouseAggregator {
+    /// The terminal reports that the focus came (`gained`) or went. A
+    /// press that is held is forgotten: its release may have gone to
+    /// another pane, and zellij never tells of it, so that the next one is
+    /// that of another click.
+    pub fn focus(&mut self, _gained: bool) {
+        self.held = None;
+    }
+
     /// The gesture `report` completes or carries on, if it does.
     pub fn feed(&mut self, report: MouseReport) -> Option<MouseEvent> {
         match report {

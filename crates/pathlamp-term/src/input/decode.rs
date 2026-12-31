@@ -7,9 +7,10 @@
 //! key as that key with Alt, the xterm CSI and SS3 keys with their
 //! modifier parameter, and the Linux console's `ESC [ [ A` to `E` as
 //! F1 to F5. A reply to a query is a [`Token::Reply`]; anything else
-//! that is a complete escape sequence (mouse and focus reports, kitty
-//! keys, XTGETTCAP, an APC that names no graphics id, unknown OSC) is
-//! [`Token::Ignored`] whole. An SGR mouse report is parsed
+//! that is a complete escape sequence (kitty keys, XTGETTCAP, an APC
+//! that names no graphics id, unknown OSC) is [`Token::Ignored`] whole.
+//! A focus report is [`Token::FocusIn`] or [`Token::FocusOut`], and the
+//! aggregator hears of it. An SGR mouse report is parsed
 //! ([`parse_sgr_mouse`]) and folded into a gesture by the decoder's
 //! [`MouseAggregator`]: a click, a drag or a wheel turn is a
 //! [`Token::Mouse`], the reports that only start or continue a gesture
@@ -434,6 +435,11 @@ impl Iterator for Decoder {
         match step(self.held()) {
             Step::Done(token, used) => {
                 self.consume(used);
+                match token {
+                    Token::FocusIn => self.mouse.focus(true),
+                    Token::FocusOut => self.mouse.focus(false),
+                    _ => {}
+                }
                 Some(token)
             }
             Step::Mouse(report, used) => {
@@ -780,6 +786,8 @@ fn finish(buffer: &[u8], end: usize) -> Step {
             )),
             _ => Token::Ignored,
         },
+        (None, b"", b'I') if params.is_empty() => Token::FocusIn,
+        (None, b"", b'O') if params.is_empty() => Token::FocusOut,
         (None, b"", last) => csi_key(last, &numbers).map_or(Token::Ignored, Token::Key),
         _ => Token::Ignored,
     };

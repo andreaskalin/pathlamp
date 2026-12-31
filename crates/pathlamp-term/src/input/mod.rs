@@ -1,5 +1,5 @@
 //! Terminal input: the bytes from the controlling terminal, decoded
-//! into keys, pastes, mouse gestures and resizes, with the replies to
+//! into keys, pastes, mouse gestures, focus reports and resizes, with the replies to
 //! queries taken out and handed to [`crate::query`] on the way.
 //!
 //! Every byte the terminal sends goes through one [`Decoder`], from
@@ -320,7 +320,9 @@ fn take(token: Token, dropped: bool) -> Option<Input> {
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::PasteCut(text) => Some(Input::PasteCut(text)),
         Token::Mouse(event) => Some(Input::Mouse(event)),
-        Token::FocusIn | Token::FocusOut | Token::Ignored => None,
+        Token::FocusIn => Some(Input::FocusIn),
+        Token::FocusOut => Some(Input::FocusOut),
+        Token::Ignored => None,
     }
 }
 
