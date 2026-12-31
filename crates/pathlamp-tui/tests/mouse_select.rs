@@ -143,6 +143,7 @@ fn a_drag_that_starts_in_the_number_gutter_starts_at_the_start_of_its_row() {
 #[test]
 fn a_press_and_release_on_one_cell_clears_a_selection_and_copies_nothing() {
     let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
+    focus_lost(&mut view);
     set(&mut view, 0, 5);
     let cursor_before = cursor(&mut view);
     let at = cell_of(&mut view, "line", 1);
@@ -158,6 +159,7 @@ fn a_press_and_release_on_one_cell_clears_a_selection_and_copies_nothing() {
 #[test]
 fn a_press_and_release_on_a_link_with_a_selection_clears_it_and_follows_nothing() {
     let (mut view, _tmp) = selecting("[go](other.md) and words\n", "start.md", 40, 12);
+    focus_lost(&mut view);
     set(&mut view, 15, 20);
     let at = cell_of(&mut view, "go", 0);
 
@@ -171,6 +173,7 @@ fn a_press_and_release_on_a_link_with_a_selection_clears_it_and_follows_nothing(
 #[test]
 fn a_drag_that_comes_back_to_its_press_cell_selects_one_character_until_the_release_clears_it() {
     let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
+    focus_lost(&mut view);
     let from = cell_of(&mut view, "beta", 0);
     let away = cell_of(&mut view, "gamma", 0);
 
@@ -213,6 +216,7 @@ fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copi
 #[test]
 fn a_press_and_release_on_one_cell_of_a_wide_character_is_a_click_and_copies_nothing() {
     let (mut view, _tmp) = selecting("日本語 text\n", "doc.txt", 40, 12);
+    focus_lost(&mut view);
     set(&mut view, 0, 3);
     let at = cell_of(&mut view, "日", 0);
     release(&mut view, at, at);
