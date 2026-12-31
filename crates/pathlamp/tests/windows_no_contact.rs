@@ -21,7 +21,9 @@
 //! **Links in the project** are symbolic links, which Windows lets anyone
 //! make in developer mode and an administrator otherwise. For each place
 //! that has one, a line on standard error that begins with `PLACE` says
-//! whether the trap was contacted, or `NOT SHOWN` and why.
+//! whether the trap was contacted, or `NOT SHOWN` and why. The last such
+//! test ends with a line that counts both. Where the environment variable
+//! `CI` is set, a symbolic link that cannot be made is a failure.
 #![cfg(windows)]
 
 mod pseudo_console;
@@ -691,10 +693,69 @@ fn junction(link: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// The tests that say `PLACE`: the last of them to end says the counts.
+const TESTS_OF_PLACES: usize = 9;
+
+static SHOWN: AtomicUsize = AtomicUsize::new(0);
+static NOT_SHOWN: AtomicUsize = AtomicUsize::new(0);
+
+/// The places of one test.
+#[derive(Default)]
+struct Places {
+    /// Those whose symbolic link could not be made.
+    unmade: Vec<String>,
+}
+
+impl Places {
+    fn shown(&self, place: &str, what: &str) {
+        SHOWN.fetch_add(1, Ordering::SeqCst);
+        say(&format!("PLACE {place}: {what}"));
+    }
+
+    fn not_shown(&self, place: &str, why: &str) {
+        NOT_SHOWN.fetch_add(1, Ordering::SeqCst);
+        say(&format!("PLACE {place}: NOT SHOWN: {why}"));
+    }
+
+    /// The link of `place` could not be made.
+    fn not_made(&mut self, place: &str, way: Way, why: &str) {
+        self.not_shown(place, why);
+        if way == Way::Symbolic {
+            self.unmade.push(place.to_owned());
+        }
+    }
+
+    /// A run that shows nothing passes on a machine of one's own only.
+    #[track_caller]
+    fn assert_made(&self) {
+        assert!(
+            self.unmade.is_empty() || std::env::var_os("CI").is_none(),
+            "symbolic links could not be made: {:#?}",
+            self.unmade
+        );
+    }
+}
+
+impl Drop for Places {
+    fn drop(&mut self) {
+        static ENDED: AtomicUsize = AtomicUsize::new(0);
+        if ENDED.fetch_add(1, Ordering::SeqCst) + 1 == TESTS_OF_PLACES {
+            say(&format!(
+                "Links in the project: {} places were shown and {} were not. Windows makes \
+                 symbolic links in developer mode only, or for an administrator: turn it on \
+                 to show them all.",
+                SHOWN.load(Ordering::SeqCst),
+                NOT_SHOWN.load(Ordering::SeqCst)
+            ));
+        }
+    }
+}
+
 /// Does `act` in a project with each of `links`, made in each way, and says
 /// for each whether the trap was contacted. None may be.
 #[track_caller]
 fn assert_none_followed(what: &str, links: &[&str], act: impl Fn(&mut Linked)) {
+    let mut places = Places::default();
     let mut contacted = Vec::new();
     for link in links {
         for (way, to, by_network) in WAYS {
@@ -707,28 +768,33 @@ fn assert_none_followed(what: &str, links: &[&str], act: impl Fn(&mut Linked)) {
             };
             let shown = link.trim_end_matches("/NAME");
             let place = format!("{what}: {shown}, a {kind} to {to}");
-            let found = Linked::new(link, way, to, by_network).and_then(|mut linked| {
-                // The program may fail, or wait for ever: the trap has its
-                // count all the same.
-                let acted = catch_unwind(AssertUnwindSafe(|| act(&mut linked)));
-                if acted.is_err() {
-                    say(&format!(
-                        "PLACE {place}: the program did not answer as it does"
-                    ));
+            let mut linked = match Linked::new(link, way, to, by_network) {
+                Ok(linked) => linked,
+                Err(why) => {
+                    places.not_made(&place, way, &why);
+                    continue;
                 }
-                linked.contacted()
-            });
-            match found {
+            };
+            // The program may fail, or wait for ever: the trap has its
+            // count all the same.
+            let acted = catch_unwind(AssertUnwindSafe(|| act(&mut linked)));
+            if acted.is_err() {
+                say(&format!(
+                    "PLACE {place}: the program did not answer as it does"
+                ));
+            }
+            match linked.contacted() {
                 Ok(true) => {
-                    say(&format!("PLACE {place}: CONTACTED"));
+                    places.shown(&place, "CONTACTED");
                     contacted.push(place);
                 }
-                Ok(false) => say(&format!("PLACE {place}: not contacted")),
-                Err(why) => say(&format!("PLACE {place}: NOT SHOWN: {why}")),
+                Ok(false) => places.shown(&place, "not contacted"),
+                Err(why) => places.not_shown(&place, &why),
             }
         }
     }
     assert!(contacted.is_empty(), "contacted: {contacted:#?}");
+    places.assert_made();
 }
 
 /// The links of a project that a document in it is a reason to look at.
@@ -780,12 +846,14 @@ fn print(document: &str) -> Output {
 #[test]
 fn what_is_not_followed_is_told() {
     let (way, to, by_network) = WAYS[0];
+    let mut places = Places::default();
     for link in ["l.md", "docs/.editorconfig"] {
+        let place = format!("what is told of {link}");
         let linked = match Linked::new(link, way, to, by_network) {
             Ok(linked) => linked,
             Err(why) => {
-                say(&format!("PLACE what is told of {link}: NOT SHOWN: {why}"));
-                return;
+                places.not_made(&place, way, &why);
+                continue;
             }
         };
         if link == "l.md" {
@@ -807,7 +875,9 @@ fn what_is_not_followed_is_told() {
             assert_eq!(told.len(), 1, "{output:?}");
             assert!(told[0].contains("another server"), "{told:?}");
         }
+        places.shown(&place, "told");
     }
+    places.assert_made();
 }
 
 #[test]
@@ -886,7 +956,8 @@ fn the_preview_follows_no_link_that_leads_away() {
 /// How long the viewer has to see that a file has changed.
 const NOTICE: Duration = Duration::from_secs(3);
 
-/// The link comes in the place of the document that is open.
+/// The link comes in the place of the document that is open. What comes
+/// after the reload asks for the project of the document.
 #[test]
 fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
     assert_none_followed("an open file replaced", &["docs/made"], |linked| {
@@ -900,6 +971,13 @@ fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
         linked.behind = PathBuf::from(&linked.document);
         thread::sleep(NOTICE);
         ctl(&session, &["doc.reload"]);
+        ctl(&session, &["nav.breadcrumbs"]);
+        ctl(&session, &["fs.root"]);
+        let there = linked.dir.join(r"docs\there.md");
+        ctl(
+            &session,
+            &["nav.goto", &format!("path={}", there.display())],
+        );
         type_keys(&terminal, "q");
     });
 }
