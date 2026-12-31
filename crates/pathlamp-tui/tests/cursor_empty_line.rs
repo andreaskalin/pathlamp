@@ -262,3 +262,15 @@ fn guard_the_text_of_the_screen_and_of_a_copy_is_the_same() {
     assert!(copy.is_ok(), "{copy:?}");
     assert_eq!(copied(), [""]);
 }
+
+#[test]
+fn a_row_that_draws_only_a_list_marker_gets_no_cell() {
+    for (marker, text) in [("•", "- a\n-\n- b\n"), ("2.", "1. a\n2.\n3. b\n")] {
+        let (mut view, _dir) = plain("a.md", text);
+        jump(&mut view, 2);
+        let row = cursor_row(&mut view);
+        let drawn = screen(&mut view)[usize::from(row) - 1].trim().to_owned();
+        assert_eq!(drawn, marker, "the premise");
+        assert_eq!(all_marked(&mut view), [], "{marker}");
+    }
+}
