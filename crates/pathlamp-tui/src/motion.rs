@@ -82,7 +82,8 @@ struct ScrollParams {
     /// How many, negative for up. Default 1.
     count: Option<i64>,
     /// With something selected the text only scrolls: the selection stays
-    /// as it is, and the next motion goes on from its end. Default false.
+    /// as it is, and the next motion goes on from its end. The choice of a
+    /// link stays too. Default false.
     #[serde(default)]
     keep_selection: bool,
 }
@@ -252,9 +253,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of the selection shows it first and goes on from there. \
              Meanwhile `view.cursor`, `view.info`, the status line and the \
              session tell of the column cursor at that place, and with it \
-             off of the line that is current on the screen. Without a \
-             selection it makes no difference. In the record view nothing \
-             scrolls then. \
+             off of the line that is current on the screen. In the record \
+             view nothing scrolls then. A scroll ends the choice of a link \
+             (`view.goto target=link`) unless `keep_selection` is given, \
+             with a selection or without; to the rest it makes no \
+             difference without one. \
              Returns the new top layout line (from 0) and its source line. \
              Error 1006 (view.no_client) when no client is attached.",
         ),
