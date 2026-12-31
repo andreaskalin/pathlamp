@@ -159,3 +159,20 @@ fn in_less_a_readers_own_sequence_leaves_esc_running_at_once() {
     assert_eq!(fed["dispatched"][0]["command"], CLEAR);
     assert_eq!(key(&mut view, "x"), ["view.redraw"]);
 }
+
+/// Off the screen the link chosen is none to follow, as in a list; the
+/// choice stays, and is followed when the wheel has brought it back.
+#[test]
+fn a_chosen_link_off_the_screen_is_not_followed_in_any_profile() {
+    for profile in ["vi", "emacs", "less"] {
+        let (mut view, _tmp) = opened("start.md", AT_THE_TOP, profile);
+        key(&mut view, "tab");
+        wheel_to_top(&mut view, 6);
+        assert!(!body(&mut view).contains('a'), "premise: off the screen");
+        let error = dispatch(&mut view, "view.follow", json!({})).expect_err(profile);
+        assert_eq!(error["data"]["kind"], "view.no_link", "{profile}: {error}");
+        assert_eq!(current(&mut view), "start.md", "{profile}");
+        wheel_to_top(&mut view, 0);
+        follows(&mut view, "enter", "a.md");
+    }
+}
