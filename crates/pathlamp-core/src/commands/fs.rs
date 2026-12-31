@@ -381,6 +381,11 @@ fn io_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
+/// See [`crate::Session::hold_list`].
+pub(crate) fn hold_list(registry: &mut Registry, hook: impl Fn() + Send + Sync + 'static) {
+    let _ = (registry, hook);
+}
+
 fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(

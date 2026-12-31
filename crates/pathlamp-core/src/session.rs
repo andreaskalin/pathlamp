@@ -1189,6 +1189,14 @@ impl Session {
         commands::hold_tree_search(&mut self.registry, hook);
     }
 
+    /// Sets a hook that every `fs.list` job's worker calls, on its own
+    /// thread, at each entry it comes to, before it looks whether it was
+    /// cancelled. A test holds a job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_list(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_list(&mut self.registry, hook);
+    }
+
     /// Sets how long a turn waits for the search worker; `None`, which a
     /// new session has, for no limit. Not part of the command API.
     #[doc(hidden)]

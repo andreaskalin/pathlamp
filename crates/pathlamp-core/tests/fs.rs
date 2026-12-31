@@ -150,8 +150,11 @@ fn list_hides_dotfiles_and_applies_gitignore_on_request() {
     assert_eq!(names(&default), ["a.log", "b.txt"]);
     let hidden = dispatch("fs.list", json!({"path": s(&d), "hidden": true})).unwrap();
     assert_eq!(names(&hidden), [".gitignore", "a.log", "b.txt"]);
-    let ignored = dispatch("fs.list", json!({"path": s(&d), "ignore": true})).unwrap();
-    assert_eq!(names(&ignored), ["b.txt"]);
+    let mut session = Session::new();
+    let params = json!({"path": s(&d), "ignore": true});
+    let handle = session.dispatch("fs.list", params).unwrap();
+    let ignored = session.wait_job(handle["job"].as_str().unwrap(), None);
+    assert_eq!(names(&ignored.unwrap()), ["b.txt"]);
 }
 
 #[cfg(unix)]
