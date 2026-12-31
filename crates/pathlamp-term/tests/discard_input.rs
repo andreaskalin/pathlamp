@@ -45,7 +45,11 @@ fn what_was_typed_and_not_read_is_thrown_away() {
     harness.wait_for(|s| s.contains("ready"), TIMEOUT).unwrap();
     harness.send_raw(b"typed ahead\r").unwrap();
     let screen = harness
-        .wait_for(|s| s.contains("left to read:"), TIMEOUT)
+        .wait_for(
+            // The whole answer: the line may be seen half written.
+            |s| s.contains("left to read: true") || s.contains("left to read: false"),
+            TIMEOUT,
+        )
         .unwrap();
     assert!(screen.contains("left to read: false"), "{screen}");
 }

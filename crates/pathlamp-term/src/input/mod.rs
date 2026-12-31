@@ -450,8 +450,9 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyModifiers};
 
-    /// The pause state is the process's: the tests that pause take turns.
-    #[cfg(unix)]
+    /// The pause state and when the last input came are the process's: the
+    /// tests that start a device thread, which changes them, or that set
+    /// them, take turns.
     static PAUSING: Mutex<()> = Mutex::new(());
 
     #[test]
@@ -761,6 +762,7 @@ mod tests {
 
     #[test]
     fn quiesce_waits_until_the_terminal_has_been_quiet_for_a_moment() {
+        let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
         let last = Instant::now();
         *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(last);
         quiesce();
