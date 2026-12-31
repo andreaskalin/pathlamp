@@ -12,7 +12,7 @@ use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
 use crate::rules::Filter;
-use crate::walk::unfiltered;
+use crate::walk::Entries;
 
 /// What a directory entry is. A symbolic link is a `Symlink` whatever it
 /// points at.
@@ -104,14 +104,13 @@ fn ignored_filtered(dir: &Path) -> io::Result<Vec<PathBuf>> {
     // Fail like the plain listing does when the directory is unreadable.
     std::fs::read_dir(dir)?;
     let filter = Filter::new(dir, true, false, None, &Patience::default());
-    let walk = unfiltered(dir)
-        .max_depth(Some(1))
-        .filter_entry(move |entry| filter.keeps(entry))
-        .build();
-    Ok(walk
+    let entries = Entries::new(dir.to_path_buf(), filter, || true)
+        .of_the_root()
+        .with_git();
+    Ok(entries
         .filter_map(Result::ok)
-        .filter(|e| e.depth() == 1)
-        .map(ignore::DirEntry::into_path)
+        .filter(|entry| entry.depth == 1)
+        .map(|entry| entry.path)
         .collect())
 }
 

@@ -1,6 +1,8 @@
 //! Walking a tree: [`walk`] lists the text files under a directory, the
 //! ones a project-wide pass (the symbol index, a project search) reads.
 
+use std::fs::{self, DirEntry, FileType};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use pathlamp_platform::paths;
@@ -73,7 +75,7 @@ impl FileTypes {
 
 /// The files [`walk`] lists, one at a time as the tree is read, for a
 /// caller that may stop: `keep_going` is asked at every entry of the
-/// tree, file or not, and the walk ends when it says no. Each
+/// tree, file or not, left out or not, and the walk ends when it says no. Each
 /// directory's entries come in name order, a directory's files before
 /// those of the next entry beside it.
 pub fn walk_while(
@@ -101,54 +103,167 @@ pub fn walk_within(
     options: WalkOptions,
     types: Option<&FileTypes>,
     patience: Patience,
-    mut keep_going: impl FnMut() -> bool,
+    keep_going: impl FnMut() -> bool,
 ) -> impl Iterator<Item = PathBuf> {
-    typed_builder(root, options, types, &patience)
-        .build()
-        .take_while(move |_| keep_going())
+    entries(root, options, types, &patience, keep_going)
         .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .map(ignore::DirEntry::into_path)
+        .filter(|entry| entry.file_type.is_file())
+        .map(|entry| entry.path)
         .filter(move |path| is_listed_file(path, &patience))
         .map(paths::plain)
 }
 
-/// A walk of `root` with the filters of `options`, in name order, that
-/// never enters `.git`: what [`walk`] reads, files and directories. Its
-/// paths are to be read as they are, and given through [`paths::plain`].
-/// It is to be built once, and opens files within `patience`.
-pub(crate) fn builder(
-    root: &Path,
-    options: WalkOptions,
-    patience: &Patience,
-) -> ignore::WalkBuilder {
-    typed_builder(root, options, None, patience)
-}
-
-/// [`builder`] with only the files of `types` when given.
-fn typed_builder(
+/// What [`walk`] reads under `root`, files and directories, in its order,
+/// but never `.git`. The paths are to be read as they are, and given
+/// through [`paths::plain`]. Files are opened within `patience`.
+pub(crate) fn entries<K: FnMut() -> bool>(
     root: &Path,
     options: WalkOptions,
     types: Option<&FileTypes>,
     patience: &Patience,
-) -> ignore::WalkBuilder {
+    keep_going: K,
+) -> Entries<K> {
     let root = paths::literal(root);
     let types = types.map(|FileTypes(types)| types.clone());
     let filter = Filter::new(&root, options.ignore, !options.hidden, types, patience);
-    let mut walker = unfiltered(&root);
-    walker
-        .sort_by_file_name(Ord::cmp)
-        .filter_entry(move |entry| entry.file_name() != ".git" && filter.keeps(entry));
-    walker
+    Entries::new(root, filter, keep_going)
 }
 
-/// A walk of `root` that leaves nothing out: the `ignore` crate opens
-/// every ignore file by itself, whatever is behind its name, so all of
-/// its filters are off and [`Filter`] has their part.
-pub(crate) fn unfiltered(root: &Path) -> ignore::WalkBuilder {
-    let mut walker = ignore::WalkBuilder::new(root);
-    walker.standard_filters(false);
-    walker
+/// What a walk comes to and does not leave out.
+pub(crate) struct Found {
+    pub(crate) path: PathBuf,
+    /// Its own: that of a link is a link.
+    pub(crate) file_type: FileType,
+    /// How many levels it is below the root, which is at 0.
+    pub(crate) depth: usize,
+}
+
+/// The entries of a tree, one at a time as it is read, each directory's in
+/// name order; or a directory that cannot be read, with the reason. The
+/// `ignore` crate has such a walk, but opens every ignore file by itself,
+/// whatever is behind its name, and what it leaves out by a filter of ours
+/// nobody hears of: a walk could not be stopped there.
+pub(crate) struct Entries<K> {
+    filter: Filter,
+    /// Asked at each entry, before it is matched with the filter.
+    keep_going: K,
+    /// The most levels below the root that are read.
+    deepest: usize,
+    /// Whether a `.git` is an entry.
+    git: bool,
+    /// The root, before it has been given.
+    root: Option<PathBuf>,
+    /// The directory given last, which is read when the next entry is
+    /// asked for.
+    next: Option<PathBuf>,
+    /// What is left of each directory from the root down to the one that
+    /// the walk is in.
+    left: Vec<std::vec::IntoIter<DirEntry>>,
+}
+
+impl<K: FnMut() -> bool> Entries<K> {
+    pub(crate) fn new(root: PathBuf, filter: Filter, keep_going: K) -> Entries<K> {
+        Entries {
+            filter,
+            keep_going,
+            deepest: usize::MAX,
+            git: false,
+            root: Some(root),
+            next: None,
+            left: Vec::new(),
+        }
+    }
+
+    /// Only what is in the root, and not below that.
+    pub(crate) fn of_the_root(mut self) -> Entries<K> {
+        self.deepest = 1;
+        self
+    }
+
+    /// With each `.git`.
+    pub(crate) fn with_git(mut self) -> Entries<K> {
+        self.git = true;
+        self
+    }
+
+    /// The root as an entry, when it is there. Through a link it is walked
+    /// too.
+    fn start(&mut self, root: PathBuf) -> Option<Found> {
+        let file_type = fs::symlink_metadata(&root).ok()?.file_type();
+        if root.is_dir() {
+            self.next = Some(root.clone());
+        }
+        Some(Found {
+            path: root,
+            file_type,
+            depth: 0,
+        })
+    }
+
+    /// The next entry of the directories that are read.
+    fn next_left(&mut self) -> Option<DirEntry> {
+        loop {
+            match self.left.last_mut()?.next() {
+                Some(entry) => return Some(entry),
+                None => self.left.pop(),
+            };
+        }
+    }
+}
+
+impl<K: FnMut() -> bool> Iterator for Entries<K> {
+    type Item = Result<Found, (PathBuf, io::Error)>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(root) = self.root.take() {
+            return match (self.keep_going)() {
+                true => self.start(root).map(Ok),
+                false => None,
+            };
+        }
+        if let Some(dir) = self.next.take() {
+            match in_name_order(&dir) {
+                Ok(entries) => self.left.push(entries),
+                Err(error) => return Some(Err((dir, error))),
+            }
+        }
+        while let Some(entry) = self.next_left() {
+            if !(self.keep_going)() {
+                self.left.clear();
+                return None;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !self.git && entry.file_name() == ".git" {
+                continue;
+            }
+            let (path, depth) = (entry.path(), self.left.len());
+            let metadata = || entry.metadata().ok();
+            if !self
+                .filter
+                .keeps(&path, depth, file_type.is_dir(), metadata)
+            {
+                continue;
+            }
+            if file_type.is_dir() && depth < self.deepest {
+                self.next = Some(path.clone());
+            }
+            return Some(Ok(Found {
+                path,
+                file_type,
+                depth,
+            }));
+        }
+        None
+    }
+}
+
+/// What is in `dir`; an entry that cannot be read is left out.
+fn in_name_order(dir: &Path) -> io::Result<std::vec::IntoIter<DirEntry>> {
+    let mut entries: Vec<DirEntry> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+    entries.sort_by_cached_key(DirEntry::file_name);
+    Ok(entries.into_iter())
 }
 
 /// Whether [`walk`] lists the regular file at `path`, which the walk's

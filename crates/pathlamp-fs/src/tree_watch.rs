@@ -37,7 +37,7 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
-use crate::walk::{WalkOptions, builder, is_listed_file};
+use crate::walk::{WalkOptions, entries, is_listed_file};
 use crate::watch::{DEBOUNCE, into_io, locked};
 
 /// What happened to a file, as the watcher saw it at the end of a window.
@@ -298,26 +298,21 @@ impl Tree {
     ) -> Vec<PathBuf> {
         let mut found = Vec::new();
         let patience = Patience::default();
-        for entry in builder(dir, WalkOptions::default(), &patience).build() {
-            if !keep_going() {
-                break;
-            }
+        for entry in entries(dir, WalkOptions::default(), None, &patience, keep_going) {
             let entry = match entry {
                 Ok(entry) => entry,
-                Err(error) => {
-                    if let Some((path, error)) = unreadable_directory(&error) {
+                Err((path, error)) => {
+                    // One that has vanished is not about watching.
+                    if error.kind() == io::ErrorKind::PermissionDenied {
                         self.cannot_watch(&path, &error);
                     }
                     continue;
                 }
             };
-            let Some(file_type) = entry.file_type() else {
-                continue;
-            };
-            if entry.depth() == 0 {
+            if entry.depth == 0 {
                 continue;
             }
-            let path = entry.path().to_path_buf();
+            let (path, file_type) = (entry.path, entry.file_type);
             if file_type.is_dir() {
                 if self.dirs.contains(&path) {
                     continue;
@@ -328,7 +323,7 @@ impl Tree {
                 }
                 self.dirs.insert(path);
             } else if file_type.is_file() && is_listed_file(&path, &patience) {
-                let stamp = Stamp::of(entry.metadata().ok());
+                let stamp = Stamp::of(fs::symlink_metadata(&path).ok());
                 if self.known.insert(path.clone(), stamp).is_none() {
                     found.push(path);
                 }
@@ -523,23 +518,6 @@ impl Stamp {
     }
 }
 
-/// The directory a walk error says it was not allowed to read, with the
-/// reason. Other errors (a file that vanished, a broken link, a loop)
-/// are not about watching and name nothing.
-fn unreadable_directory(error: &ignore::Error) -> Option<(PathBuf, io::Error)> {
-    match error {
-        ignore::Error::WithDepth { err, .. } => unreadable_directory(err),
-        ignore::Error::Partial(errors) => errors.iter().find_map(unreadable_directory),
-        ignore::Error::WithPath { path, err } => {
-            let io_error = err.io_error()?;
-            let is_dir = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
-            (is_dir && io_error.kind() == io::ErrorKind::PermissionDenied)
-                .then(|| (path.clone(), io::Error::from(io_error.kind())))
-        }
-        _ => None,
-    }
-}
-
 /// A watched directory's entries as the walk lets them through, its
 /// files with their stamps.
 struct Listing {
@@ -557,20 +535,17 @@ impl Listing {
             dirs: HashSet::new(),
         };
         let patience = Patience::default();
-        let entries = builder(dir, WalkOptions::default(), &patience)
-            .max_depth(Some(1))
-            .build()
+        let entries = entries(dir, WalkOptions::default(), None, &patience, || true)
+            .of_the_root()
             .filter_map(Result::ok)
-            .filter(|entry| entry.depth() == 1);
+            .filter(|entry| entry.depth == 1);
         for entry in entries {
-            let Some(file_type) = entry.file_type() else {
-                continue;
-            };
-            let path = entry.path().to_path_buf();
+            let (path, file_type) = (entry.path, entry.file_type);
             if file_type.is_dir() {
                 listing.dirs.insert(path);
             } else if file_type.is_file() && is_listed_file(&path, &patience) {
-                listing.files.insert(path, Stamp::of(entry.metadata().ok()));
+                let stamp = Stamp::of(fs::symlink_metadata(&path).ok());
+                listing.files.insert(path, stamp);
             }
         }
         listing

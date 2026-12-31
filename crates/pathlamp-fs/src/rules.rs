@@ -17,11 +17,11 @@
 
 mod patterns;
 
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 
+use ignore::Match;
 use ignore::types::Types;
-use ignore::{DirEntry, Match};
 use pathlamp_platform::hidden::is_hidden;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{Patience, Refusal};
@@ -35,9 +35,8 @@ const FILES: [&[&str]; 3] = [&[".ignore"], &[".gitignore"], &[".git", "info", "e
 
 /// What a walk leaves out.
 pub(crate) struct Filter {
-    /// The ignore files, when they are honoured. A walk asks from one
-    /// thread, entry after entry.
-    rules: Option<Mutex<Rules>>,
+    /// The ignore files, when they are honoured.
+    rules: Option<Rules>,
     /// Whether hidden files are left out.
     hidden: bool,
     types: Option<Types>,
@@ -54,12 +53,7 @@ impl Filter {
         types: Option<Types>,
         patience: &Patience,
     ) -> Filter {
-        let rules = || {
-            Mutex::new(Rules::of(
-                root,
-                SettingsFiles::ignore_files(patience.clone()),
-            ))
-        };
+        let rules = || Rules::of(root, SettingsFiles::ignore_files(patience.clone()));
         Filter {
             rules: ignore.then(rules),
             hidden,
@@ -67,17 +61,21 @@ impl Filter {
         }
     }
 
-    /// Whether the walk goes on with `entry`. To be asked about every
-    /// entry the walk comes to but the root, a directory before what is
-    /// in it, and about nothing in a directory that it said no to.
-    pub(crate) fn keeps(&self, entry: &DirEntry) -> bool {
-        let path = entry.path();
-        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+    /// Whether the walk goes on with the entry at `path`, `depth` levels
+    /// below the root. To be asked about every entry the walk comes to but
+    /// the root, a directory before what is in it, and about nothing in a
+    /// directory that it said no to.
+    pub(crate) fn keeps(
+        &mut self,
+        path: &Path,
+        depth: usize,
+        is_dir: bool,
+        metadata: impl FnOnce() -> Option<Metadata>,
+    ) -> bool {
         // What a rule or a type asks for is not left out as hidden.
         let mut wanted = false;
-        if let Some(rules) = &self.rules {
-            let mut rules = rules.lock().unwrap_or_else(PoisonError::into_inner);
-            match rules.decide(path, entry.depth(), is_dir) {
+        if let Some(rules) = &mut self.rules {
+            match rules.decide(path, depth, is_dir) {
                 Some(Decision::LeaveOut) => return false,
                 Some(Decision::Keep) => wanted = true,
                 None => {}
@@ -90,7 +88,7 @@ impl Filter {
                 Match::None => {}
             }
         }
-        wanted || !self.hidden || !is_hidden(path, || entry.metadata().ok())
+        wanted || !self.hidden || !is_hidden(path, metadata)
     }
 }
 
