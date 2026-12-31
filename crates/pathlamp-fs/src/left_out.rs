@@ -13,6 +13,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
 use pathlamp_platform::sight::Sight;
@@ -156,8 +157,11 @@ impl SettingsFiles {
     /// after it may still be read.
     pub(crate) fn read(&mut self, dir: &Path, path: &Path) -> Option<Vec<u8>> {
         if let Some(why) = self.sight.leads(path, dir).away() {
-            // The real path of its directory may be behind the link.
-            note(paths::plain(path.to_path_buf()), Refusal::LeadsAway(why));
+            // Whether there is one that may not be looked at, nobody knows.
+            if why != Why::Unseen {
+                // The real path of its directory may be behind the link.
+                note(paths::plain(path.to_path_buf()), Refusal::LeadsAway(why));
+            }
             return None;
         }
         let read = regular::read_within(path, LARGEST, &self.patience);
