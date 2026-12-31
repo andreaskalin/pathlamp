@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pathlamp_fs::leave_out;
 use pathlamp_index::{Answer, Provider, Query, Stamp, TaggedFiles, TagsFile, Tier};
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
 use pathlamp_platform::sight::Sight;
@@ -81,7 +82,10 @@ impl Tags {
     fn stamp(root: &Path, sight: &Sight) -> Option<Stamp> {
         let tags = root.join("tags");
         if let Some(why) = sight.leads(&tags, root).away() {
-            leave_out(&tags, Refusal::LeadsAway(why));
+            // Whether there is one that may not be looked at, nobody knows.
+            if why != Why::Unseen {
+                leave_out(&tags, Refusal::LeadsAway(why));
+            }
             return None;
         }
         if let Err(Unread::Refused(why)) = regular::look(&tags) {
