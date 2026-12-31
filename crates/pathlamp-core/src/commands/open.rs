@@ -860,6 +860,23 @@ impl Open {
         (searched.highlighted == Some(document.revision)).then_some(&searched.query)
     }
 
+    /// Whether the matches of the last search accepted in the document at
+    /// `path` are highlighted in the text it has now.
+    pub(crate) fn keeps_highlights(&self, path: &str) -> bool {
+        let revision = self.get(path).map(|document| document.revision);
+        let searched = self.searched.get(path);
+        searched.is_some_and(|searched| searched.highlighted == revision)
+    }
+
+    /// Has them highlighted in the text the document at `path` has now:
+    /// for one that has only grown, or is the same text parsed.
+    pub(crate) fn highlight_in_new_revision(&mut self, path: &str) {
+        let revision = self.get(path).map(|document| document.revision);
+        if let Some(searched) = self.searched.get_mut(path) {
+            searched.highlighted = revision;
+        }
+    }
+
     /// Whether there is anything to look for in
     /// [`highlights`](Open::highlights), or a search in progress that a
     /// command would wait for.

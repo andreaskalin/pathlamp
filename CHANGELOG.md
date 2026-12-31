@@ -126,6 +126,12 @@ What a user notices in each version of pathlamp, newest first.
   or opened another file for names such as `c#/a.txt` or `My%20notes.md`. In a markdown link, `%23` and `%3A` are now
   a `#` and a `:` of the file's name, no longer the start of a heading or a line. An entry whose line is empty, and one
   of a list that was filtered twice, can be opened too.
+* **A list of hits narrowed with `&` keeps its links.** Its entries open their hits, `&` with an empty line shows the
+  whole list again at that entry, and the next and previous result (`g n` and `g p`; `esc n` and `esc p` in less) step
+  through what the narrowed list shows. In 0.2.2 the entries of such a list opened nothing.
+* **The hits of a search stay highlighted while more input arrives**, from standard input or a pipe, those in the new
+  lines too, and when a large file that was searched while it was read has been parsed. In 0.2.2 the highlights were
+  gone at the next piece of the input, until `n`.
 * **A search shows a hit that is off the screen to the side**, in a wide table or in lines that are not wrapped, as
   `less` does. `tab` scrolls sideways to the link it selects in the same way.
 * **A click no longer scrolls the text away.** In a line taller than the screen it jumped to the start of the line, and
