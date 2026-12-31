@@ -1403,7 +1403,8 @@ mod tests {
                     title,
                 ];
                 for text in texts.into_iter().flatten() {
-                    let is_image = |c: char| c.is_control() && !c.is_whitespace();
+                    // A NUL is a character of the text, which is kept.
+                    let is_image = |c: char| c.is_control() && !c.is_whitespace() && c != '\0';
                     assert!(!text.contains(is_image), "{span:?}");
                 }
             }

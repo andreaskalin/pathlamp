@@ -13,7 +13,7 @@ mod formulas;
 #[path = "../../../test-support/formulas.rs"]
 mod written;
 
-use common::{decode, read_nul, reduce_pipes};
+use common::{decode, reduce_pipes};
 use formulas::{doc, found, without_formulas};
 use pathlamp_markdown::{MAX_SPAN_DEPTH, outline, parse};
 use pathlamp_model::{Block, BlockKind, Document, Span, SpanKind};
@@ -175,7 +175,7 @@ impl Check<'_> {
         let Some(gap) = self.text.get(from..to) else {
             return;
         };
-        let markup = |c: char| c.is_whitespace() || ">\0".contains(c);
+        let markup = |c: char| c.is_whitespace() || c == '>';
         if !gap.chars().all(markup) {
             self.fault("a gap", (from, to), gap);
         }
@@ -204,7 +204,7 @@ impl Check<'_> {
         let Some(raw) = self.text.get(at.0..at.1) else {
             return;
         };
-        let own = read_nul(raw);
+        let own = raw.to_string();
         let shown = leaf.text.as_str();
         let holds = match leaf.kind {
             // A tag has none of the marks before its later lines.
@@ -221,7 +221,6 @@ impl Check<'_> {
             }
             SpanKind::Text => {
                 let read = self.read(&own);
-                // A fence has a NUL as it is, other text a blank for it.
                 shown == raw
                     || [&own, &read, &decode(&own), &decode(&read)].contains(&&leaf.text)
                     || (in_alt || too_deep) && shows(&own, shown, self.bars, in_alt)
@@ -319,8 +318,6 @@ fn shows(own: &str, shown: &str, bars: bool, in_alt: bool) -> bool {
         /// The backticks of the code this is in, or 0.
         ticks: usize,
     }
-    let own = read_nul(own);
-    let own = own.as_str();
     let start = State {
         own: 0,
         shown: 0,
@@ -554,7 +551,7 @@ fn target_end(rest: &str) -> Option<usize> {
 /// `text` without the characters that a line can begin or end with, which a
 /// span over many lines lacks: blanks and the mark of a quote.
 fn within_line(text: &str) -> String {
-    let own = |c: &char| !" \t\n\r>\0".contains(*c);
+    let own = |c: &char| !" \t\n\r>".contains(*c);
     text.chars().filter(own).collect()
 }
 
