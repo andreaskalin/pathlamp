@@ -62,6 +62,14 @@
 //! (the main thread panics when a line is typed, and catches it) and
 //! `stalled-enter` (the main thread enters; a signal then ends the process).
 //! Raw mode is on again once it has come that far.
+//! `fail-writing` and `fail-raw-mode` make the next giving back fail, in
+//! what it writes or in switching raw mode off, and `fail-mouse-off` in
+//! switching mouse reporting off alone; `failing-leave` leaves and expects
+//! the failure.
+//! `suspend-panic` suspends as Ctrl-Z does and panics at once when that
+//! returns, and `slow-clean-up` has each panic take a while after the
+//! terminal is given back. `stalled-tstp` holds standard output, sends this
+//! process `SIGTSTP`, and `SIGTERM` once that one waits for the output.
 //! `failed-resume` gives the terminal back as a suspend does and resumes
 //! twice: first without a file descriptor to be had, which raw mode needs
 //! when standard input is not the terminal, and then with one.
@@ -681,6 +689,42 @@ fn stop_for_two_signals() -> io::Result<()> {
     Ok(())
 }
 
+/// Panics at once when a suspend returns, whose resume is still to come on
+/// its own thread.
+fn panic_after_a_suspend() -> io::Result<()> {
+    suspend::suspend().map_err(io::Error::other)?;
+    panic!("the main thread panics after a suspend")
+}
+
+/// Has a `SIGTSTP` wait for standard output, with the lock of the terminal,
+/// and then sends this process `SIGTERM`.
+fn stop_stalled() -> io::Result<()> {
+    let (holds, held) = mpsc::channel();
+    thread::spawn(move || {
+        let _output = io::stdout().lock();
+        let _ = holds.send(());
+        loop {
+            thread::park();
+        }
+    });
+    held.recv().expect("the other thread holds it");
+    signals::send(std::process::id(), Signal::Tstp)?;
+    // Time to handle it: nothing says that it waits.
+    thread::sleep(Duration::from_millis(200));
+    signals::send(std::process::id(), Signal::Term)?;
+    loop {
+        thread::park();
+    }
+}
+
+/// A `leave` that is to fail.
+fn failing_leave() -> io::Result<()> {
+    match lifecycle::leave() {
+        Ok(()) => Err(io::Error::other("leaving did not fail")),
+        Err(_) => say("leaving failed"),
+    }
+}
+
 /// Resumes when the terminal cannot be opened, and again when it can.
 fn resume_after_a_failure() -> io::Result<()> {
     suspend::give_back_only()?;
@@ -884,6 +928,25 @@ fn main() -> ExitCode {
             "panic-beside-a-stalled-resume" => panic_beside_a_stalled_resume(),
             "stalled-enter" => enter_stalled(),
             "failed-resume" => resume_after_a_failure(),
+            "fail-writing" => {
+                lifecycle::fail_once(lifecycle::Fails::GivingBack);
+                Ok(())
+            }
+            "fail-raw-mode" => {
+                lifecycle::fail_once(lifecycle::Fails::RawModeOff);
+                Ok(())
+            }
+            "fail-mouse-off" => {
+                lifecycle::fail_once(lifecycle::Fails::MouseOff);
+                Ok(())
+            }
+            "failing-leave" => failing_leave(),
+            "suspend-panic" => panic_after_a_suspend(),
+            "slow-clean-up" => {
+                lifecycle::on_panic(|| thread::sleep(Duration::from_millis(100)));
+                Ok(())
+            }
+            "stalled-tstp" => stop_stalled(),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())

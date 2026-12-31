@@ -110,7 +110,8 @@ What a user notices in each version of pathlamp, newest first.
   ends a git that gets no further for 30 seconds (on Linux and macOS), with error 1005 `git.timeout`, and leaves no git
   behind when it ends itself. A program that git started and left behind does not hold the answer either.
 * **Your terminal is given back in more cases:** when another program interrupts the viewer (`SIGINT`, `SIGQUIT`), when
-  pathlamp crashes while it draws, and when it is ended while the terminal takes no output.
+  pathlamp crashes while it draws, when it is ended while the terminal takes no output, and when taking the terminal at
+  start fails part way. After the last of these you had to type `reset`.
 * **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`
