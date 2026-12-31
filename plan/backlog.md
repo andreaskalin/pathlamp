@@ -16,6 +16,14 @@ Those found before 2026-12-31 are stories in release 6 and term 7.
   jump there on line 1. Only a script sees it. Found by a random test on GitHub,
   `a_blank_line_has_one_row_however_it_is_gone_to` in `crates/pathlamp-tui/tests/blank_line_typed.rs`; the test leaves
   such files out until then (`draws`).
+* **Each highlighting job fills caches that are not freed.** The regular expressions of the highlighter keep a set of
+  caches for each thread, up to some nine, and each job is a thread of its own. A 4 kB `.rs` file that is written 50
+  times takes the viewer from 41 to 103 MB, where it stays. One long-lived thread for these jobs kept it at 43 MB in a
+  trial; the price is that one document's colours wait for another's. Found 2026-12-31 by the search for the memory of
+  a followed file; the same in 0.2.2.
+* **The event `sym.upgraded` copies the whole outline.** With 30,000 functions in a file that is some 630 MB for a
+  moment, and keys wait 0.4 to 0.7 s; nothing to notice in ordinary files. The viewer gets the event and does not use it.
+  Found as the one above; the same in 0.2.2.
 * **A file written again with the same text moves the reader to line 1.** With `user.follow` on, `touch` a file that is
   open, or write the same bytes again: the reader is moved to line 1 though no line differs. `docs/command-signatures.md`
   does not say what a reload without a changed line gives, and a test pins line 1. Recommended: the reader stays.
