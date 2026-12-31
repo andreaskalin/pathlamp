@@ -20,8 +20,8 @@ size, and the reader's line stays.
 * **The first three find faults** and may be built beside 0.3 when no 0.3
   story waits for the builder or the turn. They change no behaviour, and 0.3
   does not wait for them. What they find follows P138.
-* **The other six change the design.** They begin when 0.3 is tagged, and
-  come before the viewer stories of 0.4: tui 10, tui 13 and split-the-view
+* **The other six change the design.** They begin when the branch
+  `release-0.3` exists (P140), and come before the viewer stories of 0.4: tui 10, tui 13 and split-the-view
   of core 6 wait for them, unless one-place-decided says otherwise. The
   pictures of markdown 6 that are under way go on.
 
