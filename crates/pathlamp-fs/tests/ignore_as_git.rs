@@ -158,13 +158,21 @@ fn character() -> impl Strategy<Value = &'static [u8]> {
         b" ",
         b"\t",
         b"\r",
+        b"_",
+        b"~",
+        b"\x0b",
+        b"\x7f",
     ])
 }
 
+/// Some longer than the 64 bytes that are matched at a time.
 fn name() -> impl Strategy<Value = Vec<u8>> {
-    prop::collection::vec(character(), 1..5)
-        .prop_map(|characters| characters.concat())
-        .prop_filter("a name", |name| name != b"." && name != b"..")
+    prop_oneof![
+        12 => prop::collection::vec(character(), 1..5),
+        1 => prop::collection::vec(character(), 50..100),
+    ]
+    .prop_map(|characters| characters.concat())
+    .prop_filter("a name", |name| name != b"." && name != b"..")
 }
 
 fn path() -> impl Strategy<Value = Vec<u8>> {
@@ -321,22 +329,29 @@ enum Line {
     Like(Like),
 }
 
-type File = (Vec<(&'static str, Line, &'static str)>, &'static str, bool);
+type File = (
+    Vec<(&'static str, Line, &'static str)>,
+    &'static str,
+    bool,
+    bool,
+);
 
 /// The lines of an ignore file, each with what is before and after it, the
-/// start of the file, and whether its lines end as on Windows.
+/// start of the file, whether its lines end as on Windows, and whether the
+/// last one does.
 fn ignore_file() -> impl Strategy<Value = File> {
     let start = prop::sample::select(vec![
         "", "", "", "", "!", "!", "/", "!/", "**/", "\\!", "\\#", "#", " ",
     ]);
     let line = prop_oneof![any_line().prop_map(Line::Any), like().prop_map(Line::Like)];
     let end = prop::sample::select(vec![
-        "", "", "", "", "", "/", "/", "/**", "/*", "*", " ", "  ", "\\ ", "\\  ", "\t", "\\",
+        "", "", "", "", "", "/", "/", "/**", "/*", "*", " ", "  ", "\\ ", "\\  ", "\t", "\\", "\r",
     ]);
     (
         prop::collection::vec((start, line, end), 1..6),
         prop::sample::select(vec!["", "", "", "", "\u{feff}", "\u{feff}\u{feff}"]),
         prop::bool::weighted(0.2),
+        prop::bool::weighted(0.8),
     )
 }
 
@@ -352,7 +367,7 @@ fn case() -> impl Strategy<Value = Case> {
         .prop_map(|(files, ignore_files)| {
             let ignore_files = ignore_files
                 .into_iter()
-                .map(|((path, depth), (lines, start, crlf))| {
+                .map(|((path, depth), (lines, start, crlf, ended))| {
                     let path = path.get(&files);
                     let ends = (0..path.len()).filter(|at| path[*at] == b'/');
                     // In the root, in its `.git/info/exclude` or below.
@@ -369,6 +384,9 @@ fn case() -> impl Strategy<Value = Case> {
                         };
                         text.extend([before.as_bytes(), &line, after.as_bytes()].concat());
                         text.extend(if crlf { &b"\r\n"[..] } else { b"\n" });
+                    }
+                    if !ended {
+                        text.pop();
                     }
                     (place, text)
                 })
@@ -412,28 +430,23 @@ fn a_walk_finds_what_git_does_not_ignore() {
 
 // Each form by itself, where there is no git too.
 
-/// The one rule `rule` of a `.gitignore` leaves out the file `path`, or
-/// does not, for a walk and for git.
+/// The one rule `rule` of an ignore file leaves out the file `path`, or
+/// does not, for git too. An `.ignore`, which git does not read, has the
+/// same syntax.
 #[track_caller]
 fn assert_leaves_out(rule: &[u8], path: &[u8], left_out: bool) {
-    let tree = Tree::new(
-        &[path.to_vec()],
-        &[(b".gitignore".to_vec(), [rule, b"\n"].concat())],
-    );
-    let path = PathBuf::from(OsStr::from_bytes(path));
-    let all = tree.walked(false);
-    assert!(all.contains(&path), "{} was not made", path.display());
-    let found = tree.walked(true);
-    assert_eq!(
-        !found.contains(&path),
-        left_out,
-        "{} for {}",
-        shown(rule),
-        path.display()
-    );
-    if there_is_git() {
-        let ignored = ignored_by_git(&tree.root, &all);
-        assert_eq!(ignored.contains(&path), left_out, "git, {}", shown(rule));
+    let relative = PathBuf::from(OsStr::from_bytes(path));
+    for file in [".gitignore", ".ignore", ".git/info/exclude"] {
+        let text = [rule, b"\n"].concat();
+        let tree = Tree::new(&[path.to_vec()], &[(file.into(), text)]);
+        let all = tree.walked(false);
+        assert!(all.contains(&relative), "{} was not made", shown(path));
+        let what = format!("{} for {} in {file}", shown(rule), shown(path));
+        assert_eq!(!tree.walked(true).contains(&relative), left_out, "{what}");
+        if file != ".ignore" && there_is_git() {
+            let ignored = ignored_by_git(&tree.root, &all);
+            assert_eq!(ignored.contains(&relative), left_out, "git: {what}");
+        }
     }
 }
 
@@ -486,7 +499,9 @@ fn stars_and_slashes_are_read_as_git_reads_them() {
     assert_leaves_out(b"**//", b"a/b", false);
     assert_leaves_out(b"a//b", b"a/b", false);
     assert_leaves_out(b"a/**", b"a/b/c", true);
-    assert_leaves_out(b"x**/b", b"y/x/b", false);
+    assert_leaves_out(b"x**/b", b"xa/b", true);
+    assert_leaves_out(b"x**/b", b"xb", false);
+    assert_leaves_out(b"x**/b", b"xa/c/b", false);
 }
 
 #[test]
@@ -498,4 +513,13 @@ fn the_end_of_a_line_is_read_as_git_reads_it() {
     assert_leaves_out(b"a \r", b"a", true);
     assert_leaves_out(b"a\\", b"a", false);
     assert_leaves_out(b"a\0b", b"a", true);
+}
+
+/// The crate took a line of these alone for a rule for every name.
+#[test]
+fn a_rule_of_nothing_is_for_nothing() {
+    for nothing in [&b"!"[..], b"/", b"!/", b"//", b"\\"] {
+        assert_leaves_out(nothing, b"a", false);
+        assert_leaves_out(&[b"a\n", nothing].concat(), b"a", true);
+    }
 }
