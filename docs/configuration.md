@@ -1917,6 +1917,7 @@ What the standard output does, once the program has ended:
   with a non-zero code. A line that runs a user command starts it again
   as a new job, so a program whose output names itself runs again and
   again, as a shell script that calls itself does.
+  The lines wait for a [large file](#a-large-file-and-your-programs).
 * `stdout = "status"`: the whole output, trimmed, is a message, never
   run: the result gains `status`, its first 4 KiB.
 * `stdout = "ignore"`: nothing is done with it.
@@ -1978,6 +1979,33 @@ named `open_editor` or `open_with` replaces the command pathlamp ships
 under that name: it is then your program, with no parameters and its
 own mode, as any user command. Once the declaration is gone from the
 file, `config.reload` brings the shipped command back.
+
+### A large file and your programs
+
+The viewer shows a file of more than 256 KiB as plain text at once and
+parses it beside the keys; the status line says `reading…` meanwhile. The
+lines that a program prints (`stdout = "commands"`) wait for that, in a
+user command and in a hook:
+
+* While the current document is still being parsed, the next line waits, the
+  first one too. So after `nav.goto path=big.md` a line
+  `view.goto target=heading direction=next` finds the headings. After
+  `doc.reload` the next line waits until the new text is there.
+* After the last line the job waits in the same way before it finishes, so
+  whoever waited for it (`--wait`, `user.finished`) finds the document
+  parsed.
+* The viewer answers keys and other requests meanwhile, and the lines go on
+  from where the reader is then. The lines of another program wait only
+  if the current document is still being parsed when their turn comes.
+* The wait ends too when the parsing fails or is cancelled, and when the
+  document is closed; the next line then runs on what there is. When the
+  job of the program itself is cancelled, the lines that are left do not run.
+
+The program itself does not wait. One that you start while the status line
+says `reading…` has no `PATHLAMP_LANG`, and when it asks back with
+`pathlamp ctl doc.outline` it is answered about the plain text, with
+`complete` false. `doc.info` then names the `job` to wait for with
+`job.wait`. A hook on `doc.opened` [starts later](#hooks) and need not.
 
 ### Programs on Windows
 
@@ -2057,6 +2085,19 @@ open, however the document got there: `doc.open`, the directory pane,
 a link, the file finder, a results list, `nav.goto`, and going back to
 a document that was closed. Moving to a document that is open already
 is no open and publishes nothing.
+
+**A large file**, of more than 256 KiB, is shown as plain text before it
+is parsed. The hook on `doc.opened` starts when it is parsed, or when the
+parsing has failed or was cancelled, and not at all when the document was
+closed before. So a program that asks back with `pathlamp ctl` finds the
+headings and the blocks. If you have gone on to another document by then,
+`PATHLAMP_FILE` and the other variables, and the `document` on the standard
+input, are still those of the file that was opened; the lines it prints
+run where you are. The hook on `doc.reloaded` does not run when the
+parsed document takes the place of the text, for the file has not changed;
+the event itself is published on the socket. The lines that a hook prints
+wait for a large file as [those of a user
+command](#a-large-file-and-your-programs) do.
 
 The events published today are `doc.opened`, `doc.closed`,
 `doc.reloaded`, `doc.progressed` and `doc.finished` (highlighting and

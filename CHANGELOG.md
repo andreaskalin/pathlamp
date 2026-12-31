@@ -45,7 +45,10 @@ What a user notices in each version of pathlamp, newest first.
   text stays until the new one is ready.
 * **Scripts and large files:** `doc.open`, `nav.goto` and `doc.reload` over the socket still answer when the file has
   been read. Only in an array of requests do they answer at once, with `complete: false` and a `job` to wait for.
-  Send one request on each line instead (`docs/scripting-guide.md`).
+  Send one request on each line instead (`docs/scripting-guide.md`). A hook on `doc.opened` starts when the file has been
+  read, and the lines that a hook or a command of your own prints wait for it. Only a program that you start while the
+  status line says `reading…`, and that asks back with `pathlamp ctl`, is answered about the plain text
+  (`docs/configuration.md`, "A large file and your programs").
 * **Scripts that read the links of a list of results** (`doc.links`) get `%` as `%25` and `#` as `%23` in every target,
   and mostly `:LINE:COL` at its end. Give a target to `fs.resolve` and do not cut it yourself.
 * **The choice you make with `=` is kept for the file** while pathlamp runs, for JSON and XML too: after the help, after
