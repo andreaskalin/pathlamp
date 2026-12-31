@@ -1257,6 +1257,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Char => Mode::Char,
                 ModeParam::Line => Mode::Line,
             };
+            view.return_to_cursor();
             let rows = view.doc_rows().unwrap_or(0);
             let area = shown(view)?;
             let made_in = area.selection.as_ref().map_or_else(
@@ -1444,6 +1445,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Ends the selection. Clearing none is not an error.",
         ),
         |view: &mut ViewState, _: NoParams| {
+            view.return_to_cursor();
             view.area_mut().selection = None;
             Ok::<_, Error>(Empty {})
         },

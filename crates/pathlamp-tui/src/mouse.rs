@@ -709,6 +709,11 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         Mouse::Click { col, row, .. } if count > 1 => multi_click(&mut run, (col, row), count),
         Mouse::Click { col, row, .. } => {
             if clicked == Effect::Ends {
+                // Where the cursor goes is the click's to say.
+                let view = run.view();
+                if let Ok(rows) = view.doc_rows() {
+                    view.area_mut().take_cursor_along(rows);
+                }
                 run.run("sel.clear", json!({}));
             }
             let goes_on = match clicked {

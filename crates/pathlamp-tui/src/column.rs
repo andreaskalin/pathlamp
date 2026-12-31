@@ -642,6 +642,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if enabled {
                 view.column_on(mark)?;
             } else {
+                view.return_to_cursor();
                 view.active_mut().end_column();
                 view.area_mut().selection = None;
             }
@@ -662,6 +663,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
     let view = view_of(session);
     if view.cursor_applied && view.panes.focused_context().is_some() {
+        view.return_to_cursor();
         view.area_mut().leave_cursor_mode();
     }
 }

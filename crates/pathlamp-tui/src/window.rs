@@ -1121,6 +1121,22 @@ impl DocView {
         self.away && self.column.is_some()
     }
 
+    /// Brings the view back to a cursor that the wheel left off the screen
+    /// ([`DocView::cursor_left`]), as far as a motion of it would scroll.
+    pub(crate) fn return_to_cursor(&mut self, rows: usize, margin: usize) {
+        if std::mem::take(&mut self.away) && self.column.is_some() {
+            self.reveal_cursor(rows, margin);
+        }
+    }
+
+    /// Puts a cursor that the wheel left off the screen on it, and leaves the
+    /// view where it is: for a click, which says where the cursor goes.
+    pub(crate) fn take_cursor_along(&mut self, rows: usize) {
+        if std::mem::take(&mut self.away) {
+            self.settle(rows);
+        }
+    }
+
     /// Slides the window to hold the screen from global line `top` and the
     /// cursor at `cursor`; see [`DocView::hold`].
     pub(crate) fn slide(&mut self, top: usize, cursor: usize, force: bool) {

@@ -1986,6 +1986,15 @@ impl ViewState {
         })
     }
 
+    /// [`DocView::return_to_cursor`] of the document area: before a command
+    /// changes the selection or ends the cursor mode.
+    pub(crate) fn return_to_cursor(&mut self) {
+        if let Ok(rows) = self.doc_rows() {
+            let margin = self.effective_margin(rows);
+            self.area.return_to_cursor(rows, margin);
+        }
+    }
+
     /// The margin in effect on `rows` rows of document.
     pub(crate) fn effective_margin(&self, rows: usize) -> usize {
         self.margin.min(rows.saturating_sub(1) / 2)
