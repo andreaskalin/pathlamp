@@ -473,7 +473,7 @@ fn a_line_broken_at_the_cursor_ends_the_selection_where_it_does_without_the_whee
 fn a_double_or_triple_click_after_the_wheel_moves_no_text_where_no_focus_is_told() {
     let mut moved = Vec::new();
     for pointed in [false, true] {
-        for (count, marked) in [(2, "alpha"), (3, "line 045 alpha\n")] {
+        for (count, marked) in [(2, "alpha"), (3, "line 045 alpha")] {
             let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
             if pointed {
                 let from = cell_of(&mut view, "003", 0);
