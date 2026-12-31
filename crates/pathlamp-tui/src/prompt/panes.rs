@@ -579,6 +579,8 @@ fn show(session: &mut Session) {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn pane(id: &str, command: &str, directory: &str) -> PaneRow {
@@ -668,5 +670,44 @@ mod tests {
         let hit = &matched(&panes, &"x".repeat(60))[0];
         let row = super::row(&panes[0], &hit.positions, widths, Glyphs::Unicode);
         assert_eq!(row.positions.len(), 16);
+    }
+
+    /// Whether the characters of `word` are all in `text`, in their order:
+    /// what `text.fuzzy` asks of a word in lower case.
+    fn has(text: &str, word: &str) -> bool {
+        let mut chars = text.chars();
+        word.chars().all(|w| chars.any(|c| c == w))
+    }
+
+    fn any_pane() -> impl Strategy<Value = PaneRow> {
+        let field = "[abc ]{0,6}";
+        (field, field, field, any::<bool>()).prop_map(|(command, directory, title, paired)| {
+            PaneRow {
+                title,
+                paired,
+                ..pane("%1", &command, &directory)
+            }
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn a_word_that_only_the_title_has_never_takes_a_row_past_one_that_needs_no_title(
+            panes in prop::collection::vec(any_pane(), 2..6),
+            words in prop::collection::vec("[abc]{1,3}", 1..4),
+        ) {
+            let needs_title = |at: usize| {
+                let pane = &panes[at];
+                let paired = if pane.paired { "(paired)" } else { "" };
+                words.iter().any(|word| {
+                    ![&pane.id, paired, &pane.command, &pane.directory]
+                        .iter()
+                        .any(|field| has(field, word))
+                })
+            };
+            let order = found(&panes, &words.join(" "));
+            let needed: Vec<bool> = order.iter().map(|&at| needs_title(at)).collect();
+            prop_assert!(needed.is_sorted(), "{order:?} {needed:?}");
+        }
     }
 }

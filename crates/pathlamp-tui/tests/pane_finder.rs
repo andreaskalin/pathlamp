@@ -968,6 +968,29 @@ fn a_title_never_takes_the_first_place_from_the_command_or_the_directory() {
 }
 
 #[test]
+fn a_title_does_not_take_the_first_place_with_a_second_word() {
+    isolated(
+        "a_title_does_not_take_the_first_place_with_a_second_word",
+        |s| {
+            s.zellij(&[
+                pane(0, "sh", "/srv/a", "claude"),
+                pane(4, "claude", "/home/andreas/devel/shop", "Review"),
+            ]);
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            v.insert("claude sh");
+            assert_eq!(v.ids(), ["terminal_4", "terminal_0"]);
+            assert_eq!(v.selected().as_deref(), Some("terminal_4"));
+            v.key("enter");
+            v.sent_to("terminal_4 (claude)");
+            assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+        },
+    );
+}
+
+#[test]
 fn a_title_with_control_and_bidi_characters_is_matched_as_it_is_shown() {
     isolated(
         "a_title_with_control_and_bidi_characters_is_matched_as_it_is_shown",
