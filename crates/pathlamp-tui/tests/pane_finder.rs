@@ -318,6 +318,15 @@ impl Scratch {
     }
 
     fn viewer_with(&self, config: &str) -> Viewer {
+        self.viewer_made(config, &|_| None)
+    }
+
+    /// A viewer whose terminal `NO_COLOR` is set for.
+    fn viewer_without_colour(&self) -> Viewer {
+        self.viewer_made("", &|name| (name == "NO_COLOR").then(|| "1".to_owned()))
+    }
+
+    fn viewer_made(&self, config: &str, env: &dyn Fn(&str) -> Option<String>) -> Viewer {
         use pathlamp_core::config_files::{ConfigSpec, load};
 
         fs::write(self.path("config.toml"), config).unwrap();
@@ -338,7 +347,7 @@ impl Scratch {
         assert_eq!(session.config_issues(), []);
         no_watch::unwatched(&mut session);
         let caps: Caps = detect(
-            &|_| None,
+            &|name| env(name),
             &Overrides {
                 synchronized_output: Some(false),
                 mouse: Some(true),
@@ -2121,4 +2130,300 @@ fn a_later_pairing_that_succeeds_wins_over_an_earlier_one_that_ends_after_it() {
             assert_eq!(v.paired("zellij"), "terminal_1");
         },
     );
+}
+
+// The heading over the columns.
+
+/// The columns of a terminal that `text` takes: the wide characters
+/// these tests use are the CJK ones.
+fn cells(text: &str) -> usize {
+    text.chars()
+        .map(|c| {
+            if ('\u{3000}'..='\u{9fff}').contains(&c) {
+                2
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
+/// The column of the screen that `part` of `row` starts at.
+#[track_caller]
+fn column(row: &str, part: &str) -> usize {
+    let at = row
+        .find(part)
+        .unwrap_or_else(|| panic!("{part:?} not in {row:?}"));
+    cells(&row[..at])
+}
+
+fn is_heading(row: &str) -> bool {
+    row.trim_start().starts_with("pane ") && row.contains("command")
+}
+
+impl Viewer {
+    /// The row of the screen that is the heading, and where it is.
+    fn heading(&mut self) -> Option<(u16, String)> {
+        let screen = self.screen();
+        let at = screen.iter().position(|row| is_heading(row))?;
+        Some((u16::try_from(at).unwrap(), screen[at].clone()))
+    }
+
+    fn resize(&mut self, width: u16, height: u16) {
+        self.ok("view.resize", json!({"width": width, "height": height}));
+    }
+
+    /// The heading is the row right above the first of the list, and its
+    /// names stand where the columns of `panes`, each `(id, command,
+    /// directory, title)`, begin.
+    #[track_caller]
+    fn assert_columns(&mut self, panes: &[(&str, &str, &str, &str)]) {
+        let screen = self.screen();
+        let (at, heading) = self
+            .heading()
+            .unwrap_or_else(|| panic!("no heading:\n{}", screen.join("\n")));
+        let below = &screen[usize::from(at) + 1];
+        assert!(id_in(below).is_some(), "{below:?} under {heading:?}");
+        for &(id, command, directory, title) in panes {
+            let row = self.row(id);
+            assert_eq!(column(&heading, "pane"), column(&row, id), "{row:?}");
+            for (name, part) in [
+                ("command", command),
+                ("directory", directory),
+                ("title", title),
+            ] {
+                if row.contains(part) {
+                    assert_eq!(
+                        column(&heading, name),
+                        column(&row, part),
+                        "{name}:\n{heading}\n{row}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Panes whose fields are of different lengths, one of them wide.
+fn uneven() -> Vec<Value> {
+    vec![
+        pane(2, "claude --resume", "/srv/sub", "Orchestrator"),
+        pane(4, "claude", "/srv/日本語のとても長い", "Review"),
+        pane(5, "sh", "/a", "zebra"),
+    ]
+}
+
+const UNEVEN: [(&str, &str, &str, &str); 3] = [
+    ("terminal_2", "claude --resume", "/srv/sub", "Orchestrator"),
+    ("terminal_4", "claude", "/srv/", "Review"),
+    ("terminal_5", "sh", "/a", "zebra"),
+];
+
+#[test]
+fn a_heading_names_the_columns_at_80_and_at_40_columns() {
+    isolated("a_heading_names_the_columns_at_80_and_at_40_columns", |s| {
+        s.zellij(&uneven());
+        let mut v = s.viewer();
+        v.resize(80, 24);
+        v.select();
+        v.ok(
+            "user.send_pane",
+            json!({"tool": "zellij", "pane": "terminal_4"}),
+        );
+        v.until("the pairing", |v| v.paired("zellij") == "terminal_4");
+        v.open_list();
+        v.assert_columns(&UNEVEN);
+        let (_, heading) = v.heading().unwrap();
+        assert_eq!(
+            heading.split_whitespace().collect::<Vec<_>>(),
+            ["pane", "command", "directory", "title"]
+        );
+        for &(id, _, directory, title) in &UNEVEN {
+            let row = v.row(id);
+            assert!(row.contains(directory) && row.contains(title), "{row:?}");
+        }
+        v.resize(40, 24);
+        v.assert_columns(&UNEVEN);
+        let (_, heading) = v.heading().unwrap();
+        assert!(heading.contains("directory"), "{heading:?}");
+        assert!(cells(heading.trim_end()) <= 40, "{heading:?}");
+        v.resize(20, 24);
+        let (_, heading) = v.heading().unwrap();
+        assert!(heading.trim_end().ends_with('…'), "cut: {heading:?}");
+    });
+}
+
+#[test]
+fn a_long_command_and_directory_leave_the_other_columns_on_80() {
+    isolated(
+        "a_long_command_and_directory_leave_the_other_columns_on_80",
+        |s| {
+            let command = format!("claude {}", "x".repeat(60));
+            let directory = format!("/{}/end", "d".repeat(60));
+            s.zellij(&[
+                pane(2, &command, "/srv/sub", "Orchestrator"),
+                pane(4, "claude", &directory, "Review"),
+                pane(5, "sh", "/a", "zebra"),
+            ]);
+            let mut v = s.viewer();
+            v.resize(80, 24);
+            v.select();
+            v.open_list();
+            v.assert_columns(&[
+                ("terminal_2", "claude x", "/srv/sub", "Orchestrator"),
+                ("terminal_4", "claude", "…", "Review"),
+                ("terminal_5", "sh", "/a", "zebra"),
+            ]);
+            let row = v.row("terminal_4");
+            assert!(row.contains("/end"), "the directory's end: {row:?}");
+        },
+    );
+}
+
+#[test]
+fn the_heading_is_dim_in_every_theme_and_plain_without_colour() {
+    isolated(
+        "the_heading_is_dim_in_every_theme_and_plain_without_colour",
+        |s| {
+            s.zellij(&uneven());
+            for name in pathlamp_theme::BUILTIN_THEMES {
+                let mut v = s.viewer();
+                let theme = pathlamp_theme::Theme::builtin(name).unwrap();
+                v.view.view_mut().set_theme(theme);
+                v.select();
+                v.open_list();
+                v.assert_columns(&UNEVEN);
+                let (at, _) = v.heading().unwrap();
+                let heading = v.view.front_end().style_at(1, at).unwrap();
+                // The second row of the list: not the selected one.
+                let row = v.view.front_end().style_at(1, at + 2).unwrap();
+                assert!(heading.fg.is_some(), "{name}: {heading:?}");
+                assert_ne!(heading.fg, row.fg, "{name}");
+                assert!(!heading.reverse && !heading.bold, "{name}: {heading:?}");
+            }
+            let mut v = s.viewer_without_colour();
+            v.select();
+            v.open_list();
+            v.assert_columns(&UNEVEN);
+            let (at, _) = v.heading().unwrap();
+            let heading = v.view.front_end().style_at(1, at).unwrap();
+            assert_eq!(heading.fg, None, "{heading:?}");
+            assert!(!heading.reverse, "{heading:?}");
+        },
+    );
+}
+
+#[test]
+fn up_down_enter_and_a_click_never_take_the_heading() {
+    isolated("up_down_enter_and_a_click_never_take_the_heading", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        let text = v.rendered(None);
+        v.open_list();
+        let (at, _) = v.heading().expect("a heading");
+        for key in ["up", "up", "ctrl-p"] {
+            v.key(key);
+            assert_eq!(v.selected().as_deref(), Some("terminal_2"), "{key}");
+        }
+        let screen = v.screen();
+        v.mouse(Mouse::Click {
+            button: MouseButton::Left,
+            col: 2,
+            row: at,
+        });
+        v.settle();
+        assert!(v.is_open());
+        assert_eq!(v.screen(), screen);
+        assert_eq!(s.pasted(), Vec::<Vec<String>>::new());
+        v.insert("proj");
+        v.key("up");
+        assert_eq!(v.selected().as_deref(), Some("terminal_4"));
+        v.key("enter");
+        v.sent_to("terminal_4 (claude)");
+        assert_eq!(s.pasted(), [paste("terminal_4", &text)]);
+    });
+}
+
+#[test]
+fn the_heading_stays_above_a_list_that_scrolls() {
+    isolated("the_heading_stays_above_a_list_that_scrolls", |s| {
+        let panes: Vec<Value> = (10..30)
+            .map(|id| pane(id, "claude", "/srv/proj", "Review"))
+            .collect();
+        s.zellij(&panes);
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        let (at, _) = v.heading().expect("a heading");
+        assert_eq!(v.rows().len(), 10, "it takes none of the list's rows");
+        for _ in 0..19 {
+            v.key("down");
+        }
+        assert_eq!(v.selected().as_deref(), Some("terminal_29"));
+        assert_eq!(v.heading().expect("a heading").0, at);
+        assert_eq!(v.rows().len(), 10);
+    });
+}
+
+#[test]
+fn without_rows_to_name_there_is_no_heading() {
+    isolated("without_rows_to_name_there_is_no_heading", |s| {
+        s.zellij(&[pane(3, "pathlamp", "/srv/own", "pathlamp")]);
+        let mut v = s.viewer();
+        v.select();
+        v.ok("prompt.open", json!({"kind": "panes"}));
+        v.until("the list to be read", |v| v.all().contains("no other pane"));
+        assert_eq!(v.heading(), None);
+        v.ok("prompt.abort", json!({}));
+        s.panes(&outside());
+        s.hold();
+        v.ok("prompt.open", json!({"kind": "panes"}));
+        assert!(v.all().contains("listing panes"), "{}", v.all());
+        assert_eq!(v.heading(), None);
+        s.release();
+        v.listed();
+        assert!(v.heading().is_some(), "{}", v.all());
+        v.insert("qqq");
+        assert_eq!(v.heading(), None);
+    });
+}
+
+#[test]
+fn in_a_low_screen_the_heading_goes_first() {
+    isolated("in_a_low_screen_the_heading_goes_first", |s| {
+        s.zellij(&s.five());
+        let mut v = s.viewer();
+        v.select();
+        v.open_list();
+        v.resize(80, 6);
+        assert!(v.heading().is_some(), "{}", v.all());
+        assert_eq!(v.rows().len(), 2, "{}", v.all());
+        for (height, rows) in [(5, 1), (4, 1), (3, 1)] {
+            v.resize(80, height);
+            assert_eq!(v.heading(), None, "{height}: {}", v.all());
+            assert_eq!(v.rows().len(), rows, "{height}: {}", v.all());
+        }
+    });
+}
+
+#[test]
+fn the_other_finders_have_no_heading() {
+    isolated("the_other_finders_have_no_heading", |s| {
+        let mut v = s.viewer();
+        std::fs::write(s.path("doc.md"), "# One\n\n## Two\n").unwrap();
+        v.ok("doc.reload", json!({"path": v.document.clone()}));
+        for kind in ["files", "headings"] {
+            v.ok("prompt.open", json!({"kind": kind}));
+            v.until("its list", |v| {
+                v.all().contains(if kind == "files" {
+                    "config.toml"
+                } else {
+                    "Two"
+                })
+            });
+            assert_eq!(v.heading(), None, "{kind}: {}", v.all());
+            v.ok("prompt.abort", json!({}));
+        }
+    });
 }
