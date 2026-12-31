@@ -1,0 +1,7 @@
+profile = ["work"]
+
+[keys]
+profile = "emacs"
+
+[changes]
+limit = 300

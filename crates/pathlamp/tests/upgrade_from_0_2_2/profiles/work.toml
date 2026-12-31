@@ -1,0 +1,12 @@
+view.wrap = false
+view.line_numbers = true
+view.code_line_numbers = true
+
+[tabs]
+width = 8
+
+[search]
+case = "sensitive"
+history_size = 50
+result_cap = 20000
+max_file_size = 33554432

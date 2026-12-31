@@ -4,6 +4,22 @@ What a user notices in each version of pathlamp, newest first.
 
 ## 0.3.0 (not released)
 
+* **Your settings, bookmarks, visited files and search history from 0.2.2 are read as they are.** No setting and no
+  command is renamed or gone. The symbol index is made anew: until `sym.index` has run again,
+  `pathlamp run sym.search` answers from nothing, with `complete: false`. The viewer indexes by itself when you ask for a
+  definition. What follows is what works differently with the same files.
+* **The diagrams, formulas and images of a markdown file are drawn**, where the terminal can show them (diagrams are
+  text and need no more than any terminal). To see the source as before, set `view.draw = false`; `view.images = false`
+  turns off the images alone. 0.2.2 knows neither setting and says so if you go back to it.
+* **`S` sends what is selected to another pane**, in all three key profiles (`view.send`; see
+  `docs/configuration.md`). A key of your own on `S` stays yours.
+* **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
+  links on the screen. Where there is nothing to follow, `enter` is a line down as before. For a line down always, put
+  `"enter" = "view.scroll unit=line"` under `[keys.link]`.
+* **A list of search results is wrapped also with `view.wrap = false`** (`-S`). `W` cuts it to one row for each result.
+* **A send template gets `{selection}` without its last line end where the template goes on with one**, so that whole
+  lines are followed by one blank line and not two. A template of your own that relied on the second blank line needs
+  one more `\n` after `{selection}`.
 * **Lines selected with `V` are sent and copied whole.** In a narrow window `V` marks one row of a long line, and `S` or
   `y` took only that row, cut in the middle of a word. Now they take every line of the file that a marked row shows a
   part of, from its start to its end. In the record view they take each value marked whole. A triple click counts as
