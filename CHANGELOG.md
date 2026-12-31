@@ -2,7 +2,7 @@
 
 What a user notices in each version of pathlamp, newest first.
 
-## 0.2.3 (not released)
+## 0.2.3 (2026-12-31)
 
 A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such
 as an unpacked archive or a cloned project, update.
