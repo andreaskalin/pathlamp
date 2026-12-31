@@ -120,7 +120,7 @@ fn a_link_to_an_address_with_a_nul_is_not_copied() {
         json!({ "target": "link", "direction": "next" }),
     );
     let refused = dispatch(&mut view, "sel.yank", json!({ "target": "link" })).unwrap_err();
-    assert_eq!(refused["data"]["code"], "sel.unsafe_text", "{refused}");
+    assert_eq!(refused["data"]["kind"], "sel.unsafe_text", "{refused}");
     assert_eq!(copied(), [""; 0]);
 }
 
