@@ -17,12 +17,10 @@
 
 mod patterns;
 
-use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
 use ignore::Match;
 use ignore::types::Types;
-use pathlamp_platform::hidden::is_hidden;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{Patience, Refusal};
 
@@ -62,16 +60,10 @@ impl Filter {
     }
 
     /// Whether the walk goes on with the entry at `path`, `depth` levels
-    /// below the root. To be asked about every entry the walk comes to but
-    /// the root, a directory before what is in it, and about nothing in a
-    /// directory that it said no to.
-    pub(crate) fn keeps(
-        &mut self,
-        path: &Path,
-        depth: usize,
-        is_dir: bool,
-        metadata: impl FnOnce() -> Option<Metadata>,
-    ) -> bool {
+    /// below the root, which is `hidden` or not. To be asked about every
+    /// entry the walk comes to but the root, a directory before what is in
+    /// it, and about nothing in a directory that it said no to.
+    pub(crate) fn keeps(&mut self, path: &Path, depth: usize, is_dir: bool, hidden: bool) -> bool {
         // What a rule or a type asks for is not left out as hidden.
         let mut wanted = false;
         if let Some(rules) = &mut self.rules {
@@ -88,7 +80,7 @@ impl Filter {
                 Match::None => {}
             }
         }
-        wanted || !self.hidden || !is_hidden(path, metadata)
+        wanted || !self.hidden || !hidden
     }
 }
 

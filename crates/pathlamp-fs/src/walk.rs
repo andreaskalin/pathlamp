@@ -1,10 +1,12 @@
 //! Walking a tree: [`walk`] lists the text files under a directory, the
 //! ones a project-wide pass (the symbol index, a project search) reads.
 
+use std::ffi::OsString;
 use std::fs::{self, DirEntry, FileType};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use pathlamp_platform::hidden::is_hidden;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
@@ -129,6 +131,15 @@ pub(crate) fn entries<K: FnMut() -> bool>(
     Entries::new(root, filter, keep_going)
 }
 
+/// What a directory has, without the directory's handle, which each
+/// `DirEntry` keeps open.
+struct Child {
+    name: OsString,
+    path: PathBuf,
+    file_type: FileType,
+    hidden: bool,
+}
+
 /// What a walk comes to and does not leave out.
 pub(crate) struct Found {
     pub(crate) path: PathBuf,
@@ -158,7 +169,7 @@ pub(crate) struct Entries<K> {
     next: Option<PathBuf>,
     /// What is left of each directory from the root down to the one that
     /// the walk is in.
-    left: Vec<std::vec::IntoIter<DirEntry>>,
+    left: Vec<std::vec::IntoIter<Child>>,
 }
 
 impl<K: FnMut() -> bool> Entries<K> {
@@ -201,7 +212,7 @@ impl<K: FnMut() -> bool> Entries<K> {
     }
 
     /// The next entry of the directories that are read.
-    fn next_left(&mut self) -> Option<DirEntry> {
+    fn next_left(&mut self) -> Option<Child> {
         loop {
             match self.left.last_mut()?.next() {
                 Some(entry) => return Some(entry),
@@ -227,26 +238,23 @@ impl<K: FnMut() -> bool> Iterator for Entries<K> {
                 Err(error) => return Some(Err((dir, error))),
             }
         }
-        while let Some(entry) = self.next_left() {
+        while let Some(child) = self.next_left() {
             if !(self.keep_going)() {
                 self.left.clear();
                 return None;
             }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if !self.git && entry.file_name() == ".git" {
+            if !self.git && child.name == ".git" {
                 continue;
             }
-            let (path, depth) = (entry.path(), self.left.len());
-            let metadata = || entry.metadata().ok();
-            if !self
-                .filter
-                .keeps(&path, depth, file_type.is_dir(), metadata)
-            {
+            let depth = self.left.len();
+            let Child {
+                path, file_type, ..
+            } = child;
+            let is_dir = file_type.is_dir();
+            if !self.filter.keeps(&path, depth, is_dir, child.hidden) {
                 continue;
             }
-            if file_type.is_dir() && depth < self.deepest {
+            if is_dir && depth < self.deepest {
                 self.next = Some(path.clone());
             }
             return Some(Ok(Found {
@@ -260,10 +268,20 @@ impl<K: FnMut() -> bool> Iterator for Entries<K> {
 }
 
 /// What is in `dir`; an entry that cannot be read is left out.
-fn in_name_order(dir: &Path) -> io::Result<std::vec::IntoIter<DirEntry>> {
-    let mut entries: Vec<DirEntry> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
-    entries.sort_by_cached_key(DirEntry::file_name);
-    Ok(entries.into_iter())
+fn in_name_order(dir: &Path) -> io::Result<std::vec::IntoIter<Child>> {
+    let child = |entry: DirEntry| {
+        let path = entry.path();
+        Some(Child {
+            name: entry.file_name(),
+            file_type: entry.file_type().ok()?,
+            hidden: is_hidden(&path, || entry.metadata().ok()),
+            path,
+        })
+    };
+    let entries = fs::read_dir(dir)?.filter_map(Result::ok);
+    let mut children: Vec<Child> = entries.filter_map(child).collect();
+    children.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(children.into_iter())
 }
 
 /// Whether [`walk`] lists the regular file at `path`, which the walk's
