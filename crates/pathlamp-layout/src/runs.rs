@@ -36,8 +36,13 @@ impl Runs {
         }
     }
 
-    fn before(&self) -> &[Run] {
+    /// Those that the rows of a block share.
+    pub(crate) fn before(&self) -> &[Run] {
         self.before.as_ref().map_or(&[], |before| before)
+    }
+
+    pub(crate) fn own(&self) -> &[Run] {
+        &self.own
     }
 
     /// The row's own runs, which it has none of afterwards.

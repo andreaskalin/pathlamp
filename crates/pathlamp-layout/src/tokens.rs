@@ -55,17 +55,19 @@ pub fn apply_tokens(layout: &mut Layout, tokens: &[TokenSpan], width: WidthOptio
             .filter(|t| offset < t.range.end)
             .map(|t| t.class.as_str())
     };
+    let cells = |text: &str| -> usize { graphemes(text).map(|g| grapheme_width(g, width)).sum() };
     for (index, line) in layout.lines.iter_mut().enumerate() {
-        if !line.runs.iter().any(|run| takes_tokens(&run.class)) {
+        // What is drawn before the row takes none.
+        let own = line.runs.own();
+        if !own.iter().any(|run| takes_tokens(&run.class)) {
             continue;
         }
-        let mut col = 0;
-        let mut runs: Vec<Run> = Vec::with_capacity(line.runs.len());
+        let mut runs: Vec<Run> = Vec::with_capacity(own.len());
+        let before = line.runs.before().iter();
+        let mut col: usize = before.map(|run| cells(&run.text)).sum();
         for run in line.runs.take_own() {
             if !takes_tokens(&run.class) {
-                col += graphemes(&run.text)
-                    .map(|g| grapheme_width(g, width))
-                    .sum::<usize>();
+                col += cells(&run.text);
                 runs.push(run);
                 continue;
             }

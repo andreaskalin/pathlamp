@@ -57,28 +57,15 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     paragraph::lay_out_prefixed(b, text, block, &[first], &[next]);
     let base = format!("heading.{level}");
     for line in &mut b.lines[start..] {
-        // The leading runs that are prefixes (container prefixes, then the
-        // heading's own) are not the heading's text. Their class tells them:
-        // having no source does not, as what is added round an image has
-        // none either.
-        let prefixes = line.runs.iter().take_while(|r| is_prefix(&r.class));
-        let prefixes = prefixes.count();
-        for run in line.runs.own_mut().iter_mut().skip(prefixes) {
+        // What the containers draw and the heading's own mark are no text of
+        // it, and not among the row's own.
+        for run in line.runs.own_mut() {
             run.class = match run.class.as_str() {
                 "text" => base.clone(),
                 other => format!("{base}.{other}"),
             };
         }
     }
-}
-
-/// Whether `class` is that of a prefix: an indent, a hanging indent or a
-/// heading's marker, a quote's or an alert's bar, a list's marker.
-fn is_prefix(class: &str) -> bool {
-    matches!(class, "prefix" | "quote.bar")
-        || class.ends_with(".prefix")
-        || class.starts_with("list.")
-        || class.starts_with("alert.")
 }
 
 pub(crate) fn lay_out_rule(b: &mut Builder<'_>, block: &Block) {

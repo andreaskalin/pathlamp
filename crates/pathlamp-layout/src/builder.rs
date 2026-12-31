@@ -38,8 +38,12 @@
 //! the first line of the block, the *next* prefix on all others,
 //! including the first line after a `break`. Prefix text is a run of its
 //! own class and is counted in the width. All the prefixes of a line are
-//! one unit whose source is `None`: their cells map to no source offset. Tabs are expanded by column
-//! from the start of the text, after the prefix.
+//! one unit whose source is `None`: their cells map to no source offset. Tabs
+//! are expanded by column from the start of the text, after the prefix.
+//!
+//! The rows of a block share the runs of their prefixes ([`Runs`]), as there
+//! can be one for each of 48 levels: they are drawn once ([`Drawn`]) and kept
+//! until the containers or the wrapping change.
 //!
 //! What the containers put before a line, the builder's *context*, leaves the
 //! text [`TEXT_ROOM`] columns, or half of the width if that is less. Where all of it
@@ -76,6 +80,14 @@ const TEXT_ROOM: usize = 8;
 pub(crate) struct Prefix {
     pub text: String,
     pub class: String,
+}
+
+/// Prefixes as they are drawn before a row.
+#[derive(Clone, Default)]
+struct Drawn {
+    /// Their runs, which all rows behind them share; `None` without any.
+    runs: Option<Arc<Vec<Run>>>,
+    width: usize,
 }
 
 /// The class names and link ids of a builder's items, each stored once:
@@ -332,6 +344,13 @@ pub(crate) struct Builder<'a> {
     /// For each context entry, how many of the outermost are left out on the
     /// lines within it.
     left_out: Vec<usize>,
+    /// The context without leads as it is drawn, once a row has asked for it:
+    /// forgotten when a container is entered or left, or what is left out
+    /// changes.
+    context_drawn: Option<Drawn>,
+    /// The context and the block's own prefixes of every row but the first:
+    /// forgotten with [`Builder::context_drawn`] and with the wrapping.
+    next_drawn: Option<Drawn>,
     /// Lists enclosing the block being laid out.
     pub list_depth: usize,
     pub lines: Vec<Line>,
@@ -375,6 +394,8 @@ impl<'a> Builder<'a> {
             context: Vec::new(),
             lead: Vec::new(),
             left_out: Vec::new(),
+            context_drawn: None,
+            next_drawn: None,
             list_depth: 0,
             lines: Vec::new(),
             units: Vec::new(),
@@ -548,11 +569,13 @@ impl<'a> Builder<'a> {
     pub fn push_context(&mut self, prefix: Prefix) {
         self.context.push(prefix);
         self.left_out.push(self.outermost_drawn());
+        self.forget_drawn();
     }
 
     pub fn pop_context(&mut self) {
         self.context.pop();
         self.left_out.pop();
+        self.forget_drawn();
         let depth = self.context.len();
         self.lead.retain(|(i, _)| *i < depth);
     }
@@ -563,6 +586,13 @@ impl<'a> Builder<'a> {
         let at = self.context.len().checked_sub(1).expect("a context entry");
         self.lead.push((at, lead));
         self.left_out[at] = self.outermost_drawn();
+        self.forget_drawn();
+    }
+
+    /// The rows that follow have other prefixes than those before.
+    fn forget_drawn(&mut self) {
+        self.context_drawn = None;
+        self.next_drawn = None;
     }
 
     /// Draw the innermost context entry whatever room it leaves.
@@ -571,6 +601,7 @@ impl<'a> Builder<'a> {
         if let Some(left_out) = self.left_out.last_mut() {
             *left_out = before.min(*left_out);
         }
+        self.forget_drawn();
     }
 
     /// The first of the context entries that are drawn: with those before it,
@@ -620,6 +651,46 @@ impl<'a> Builder<'a> {
         out
     }
 
+    /// The context without leads as it is drawn, the same for every row until
+    /// it changes.
+    fn before_all(&mut self) -> Drawn {
+        if self.context_drawn.is_none() {
+            let context = &self.context[self.left_out()..];
+            self.context_drawn = Some(self.drawn(context));
+        }
+        self.context_drawn.clone().unwrap_or_default()
+    }
+
+    /// What is drawn before every row of the block but its first.
+    fn before_next(&mut self) -> Drawn {
+        let own = self.wrapping.as_ref().map_or(&[][..], |w| &w.next);
+        if own.is_empty() {
+            return self.before_all();
+        }
+        if self.next_drawn.is_none() {
+            let prefix = [&self.context[self.left_out()..], own].concat();
+            self.next_drawn = Some(self.drawn(&prefix));
+        }
+        self.next_drawn.clone().unwrap_or_default()
+    }
+
+    /// What is drawn before the first row of a logical line, the `first` of its
+    /// block or another. With a pending lead, or a prefix of the block's own for
+    /// its first row, it is drawn for that row alone and not kept.
+    fn before_first(&mut self, first: bool) -> Drawn {
+        let own = self.wrapping.as_ref();
+        let own = own.map_or(&[][..], |w| if first { &w.first } else { &w.next });
+        if self.lead_pending() || first && !own.is_empty() {
+            let own = own.to_vec();
+            let prefix = [self.context_prefixes(true), own].concat();
+            self.drawn(&prefix)
+        } else if first {
+            self.before_all()
+        } else {
+            self.before_next()
+        }
+    }
+
     /// A line without text at source offset `at`: a blank line between
     /// blocks. Indentation at its end is dropped, bars stay.
     pub fn blank(&mut self, block: &str, at: usize) {
@@ -628,7 +699,8 @@ impl<'a> Builder<'a> {
         while prefix.last().is_some_and(|p| p.text.trim().is_empty()) {
             prefix.pop();
         }
-        self.emit(block, &prefix, Vec::new(), at, at);
+        let before = self.drawn(&prefix);
+        self.emit(block, &before, Vec::new(), at, at);
     }
 
     /// Show any pending lead on a line of its own: an item with no text.
@@ -666,6 +738,7 @@ impl<'a> Builder<'a> {
             next: next.to_vec(),
             breaking: Breaking::Soft,
         });
+        self.next_drawn = None;
     }
 
     /// Break the lines of the blocks that follow hard at the layout
@@ -685,12 +758,14 @@ impl<'a> Builder<'a> {
                 Breaking::Never
             },
         });
+        self.next_drawn = None;
     }
 
     /// Stop wrapping: a logical line is one line, without prefixes.
     pub fn clear_wrap(&mut self) {
         debug_assert!(self.open.is_none(), "a line is open");
         self.wrapping = None;
+        self.next_drawn = None;
     }
 
     /// Break the lines that follow hard at the layout width, at unit
@@ -721,26 +796,18 @@ impl<'a> Builder<'a> {
     /// End the open line; its source ends at `end`.
     pub fn end(&mut self, end: usize) {
         let open = self.open.take().expect("a line is open");
-        let (width, first, next, hard) = match &self.wrapping {
-            Some(w) => {
-                let (width, hard) = match w.breaking {
-                    Breaking::Soft => (self.width, false),
-                    Breaking::Hard => (self.width, true),
-                    Breaking::Never => (usize::MAX, true),
-                };
-                (width, w.first.clone(), w.next.clone(), hard)
-            }
-            None if self.hard_wrap => (self.width, Vec::new(), Vec::new(), true),
-            None => (usize::MAX, Vec::new(), Vec::new(), false),
+        let (width, hard) = match &self.wrapping {
+            Some(w) => match w.breaking {
+                Breaking::Soft => (self.width, false),
+                Breaking::Hard => (self.width, true),
+                Breaking::Never => (usize::MAX, true),
+            },
+            None if self.hard_wrap => (self.width, true),
+            None => (usize::MAX, false),
         };
-        let first = if open.first { first } else { next.clone() };
-        let with = |mut base: Vec<Prefix>, own: Vec<Prefix>| {
-            base.extend(own);
-            base
-        };
-        let first = with(self.context_prefixes(true), first);
-        let next = with(self.context_prefixes(false), next);
-        let widths = (self.prefix_width(&first), self.prefix_width(&next));
+        let first = self.before_first(open.first);
+        let next = self.before_next();
+        let widths = (first.width, next.width);
         let wrapped = if hard {
             hard_wrap_items(open.items, width, widths.0, widths.1)
         } else if width == usize::MAX {
@@ -764,9 +831,9 @@ impl<'a> Builder<'a> {
             })
             .collect();
         for (i, items) in wrapped.into_iter().enumerate() {
-            let prefix = if i == 0 { &first } else { &next };
+            let before = if i == 0 { &first } else { &next };
             let line_end = starts.get(i + 1).copied().unwrap_or(end);
-            self.emit(&open.block, prefix, items, starts[i], line_end);
+            self.emit(&open.block, before, items, starts[i], line_end);
         }
     }
 
@@ -923,26 +990,28 @@ impl<'a> Builder<'a> {
     pub fn line(
         &mut self,
         block: &str,
-        mut runs: Vec<Run>,
+        runs: Vec<Run>,
         units: Vec<Unit>,
         start: usize,
         end: usize,
     ) -> usize {
         debug_assert!(self.open.is_none(), "a line is open");
-        let prefix = self.context_prefixes(true);
-        let (mut all_runs, offset) = self.prefix_parts(&prefix);
-        all_runs.append(&mut runs);
-        let all_units = behind(offset, units);
+        let before = if self.lead_pending() {
+            let prefix = self.context_prefixes(true);
+            self.drawn(&prefix)
+        } else {
+            self.before_all()
+        };
         self.lines.push(Line {
-            runs: Runs::behind(None, all_runs),
+            runs: Runs::behind(before.runs, runs),
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
             picture: None,
             inline: Box::default(),
         });
-        self.units.push(all_units);
-        offset
+        self.units.push(behind(before.width, units));
+        before.width
     }
 
     /// Gives the last line the pictures `inline`, whose columns are counted
@@ -993,25 +1062,25 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The runs of `prefix`, and its width.
-    fn prefix_parts(&self, prefix: &[Prefix]) -> (Vec<Run>, usize) {
+    /// `prefix` as it is drawn.
+    fn drawn(&self, prefix: &[Prefix]) -> Drawn {
         let mut runs = Vec::with_capacity(prefix.len());
-        let mut col = 0;
+        let mut width = 0;
         for p in prefix {
             let text = sanitise(&p.text).into_owned();
-            let width = width_of(&text, self.options.width);
             if text.is_empty() {
                 continue;
             }
+            width += width_of(&text, self.options.width);
             runs.push(Run {
                 text,
                 class: p.class.clone(),
                 link: None,
                 style: None,
             });
-            col += width;
         }
-        (runs, col)
+        let runs = (!runs.is_empty()).then(|| Arc::new(runs));
+        Drawn { runs, width }
     }
 
     fn prefix_width(&self, prefix: &[Prefix]) -> usize {
@@ -1021,11 +1090,16 @@ impl<'a> Builder<'a> {
             .sum()
     }
 
-    /// Add one physical line: `prefix`, then `items`, whose source runs
-    /// from `start` to `end`.
-    fn emit(&mut self, block: &str, prefix: &[Prefix], items: Vec<Item>, start: usize, end: usize) {
-        let (mut runs, mut col) = self.prefix_parts(prefix);
-        let mut units = behind(col, Vec::new());
+    /// Add one physical line: what is drawn `before` it, then `items`, whose
+    /// source runs from `start` to `end`.
+    fn emit(&mut self, block: &str, before: &Drawn, items: Vec<Item>, start: usize, end: usize) {
+        let mut runs: Vec<Run> = Vec::with_capacity(run_count(&items));
+        // Few rows have more units, as a stretch of plain text is one.
+        let mut units = Vec::with_capacity(1 + items.len().min(2));
+        let mut col = before.width;
+        if col > 0 {
+            units.push(Unit::single(0, col, None));
+        }
         // The class, link and style of the last text run, by id.
         let mut last = None;
         let mut inline = Vec::new();
@@ -1062,7 +1136,7 @@ impl<'a> Builder<'a> {
             col += item.width;
         }
         self.lines.push(Line {
-            runs: Runs::behind(None, runs),
+            runs: Runs::behind(before.runs.clone(), runs),
             source: self.range(start, end.max(start)),
             block: block.to_string(),
             row: None,
@@ -1103,6 +1177,17 @@ impl<'a> Builder<'a> {
         self.last_pos.set(Some((o, pos.line, pos.col)));
         pos
     }
+}
+
+/// The runs that a row of `items` has: one for each stretch of a class, a link
+/// and a style, and one for each picture.
+fn run_count(items: &[Item]) -> usize {
+    let looks = |item: &Item| (item.class, item.link, item.style);
+    let starts = |two: &&[Item]| {
+        let is_picture = two.iter().any(|item| item.picture);
+        is_picture || looks(&two[0]) != looks(&two[1])
+    };
+    usize::from(!items.is_empty()) + items.windows(2).filter(starts).count()
 }
 
 /// The units of a row: one for the `cells` cells of all that is drawn before
@@ -1359,7 +1444,13 @@ mod tests {
                 let rows = wrap_items(open.items, usize::MAX, 0, 0);
                 assert_eq!(rows.len(), 1);
                 for items in rows {
-                    want.emit(&open.block, &[], items, open.start, text.len());
+                    want.emit(
+                        &open.block,
+                        &Drawn::default(),
+                        items,
+                        open.start,
+                        text.len(),
+                    );
                 }
                 assert_eq!(got.lines, want.lines, "tab width {tab_width}, cell {cell}");
                 assert_eq!(got.units, want.units, "tab width {tab_width}, cell {cell}");
@@ -1915,6 +2006,58 @@ mod tests {
         let expected = [&rows[..], &[blank]].concat();
         assert_eq!(in_containers(&["  * "], false), expected);
         assert_eq!(in_containers(&["  * "], true), expected);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// Whatever containers are entered and left between them, the rows of
+        /// a builder are those of one that keeps no prefixes from row to row.
+        #[test]
+        fn prefixes_that_are_kept_are_those_of_the_containers(
+            steps in prop::collection::vec((0..11usize, 0..4usize), 1..40),
+            width in 3..40usize,
+        ) {
+            let store = TextStore::from_bytes(b"abcdef");
+            let built = |forget: bool| {
+                let mut b = Builder::new(&store, LayoutOptions::default(), width);
+                let prefix = |text: &str| Prefix {
+                    text: text.to_string(),
+                    class: format!("prefix.{}", text.len()),
+                };
+                for &(step, n) in &steps {
+                    if forget {
+                        b.forget_drawn();
+                    }
+                    let one = prefix(["", "| ", "   ", "1. "][n]);
+                    match step {
+                        0 | 1 => b.push_context(one),
+                        2 => b.pop_context(),
+                        3 if !b.context.is_empty() => b.set_lead(vec![one, prefix("[x] ")]),
+                        4 => b.keep_innermost(),
+                        5 => b.set_wrap(&[prefix("# ")], &[one]),
+                        6 => b.set_hanging(&[], &[one], n > 1),
+                        7 => b.clear_wrap(),
+                        8 => b.blank("b1", n),
+                        9 => {
+                            b.line("b1", Vec::new(), vec![Unit::stretch(0, n..n + 1)], n, n + 1);
+                        }
+                        _ => {
+                            b.begin("b1", 0);
+                            for (at, g) in ["a", "b", "\n", "c", "d", "e"].into_iter().enumerate() {
+                                if forget {
+                                    b.forget_drawn();
+                                }
+                                b.push(g, at..at + 1, "text", None);
+                            }
+                            b.end(6);
+                        }
+                    }
+                }
+                (b.lines, b.units)
+            };
+            prop_assert_eq!(built(false), built(true));
+        }
     }
 
     /// The first row alone has a wider one, and the others leave out as much.
