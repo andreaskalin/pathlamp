@@ -3,7 +3,7 @@
 //! parsed is copied aside before it is written over, and one that cannot
 //! be read is not written over.
 
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use pathlamp_platform::private;
@@ -102,7 +102,9 @@ pub fn write_kept(
 }
 
 /// Copies `bytes`, what `file` holds, to `<file>.damaged`, or when that
-/// name is taken to `<file>.damaged.2` and so on. It is a copy and no
+/// name is taken to `<file>.damaged.2` and so on; a name that has these
+/// bytes already is the copy, and nothing is written: a write that fails
+/// time after time would else add one each time. It is a copy and no
 /// rename: nothing is replaced under either name, and what another
 /// session has just written at `file` is not moved away as damaged.
 fn keep_aside(file: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
@@ -116,8 +118,30 @@ fn keep_aside(file: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
         let aside = file.with_file_name(name);
         match private::write_private_new(&aside, bytes) {
             Ok(()) => return Ok(aside),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if holds(&aside, bytes) {
+                    return Ok(aside);
+                }
+                number += 1;
+            }
             Err(error) => return Err(error),
         }
     }
+}
+
+/// Whether `path` is a regular file, and no link to one, that holds
+/// `bytes`. No more is read of it than that takes.
+fn holds(path: &Path, bytes: &[u8]) -> bool {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let Ok(file) = regular::open_below(dir, Path::new(name)) else {
+        return false;
+    };
+    let size = bytes.len() as u64;
+    if !file.metadata().is_ok_and(|there| there.len() == size) {
+        return false;
+    }
+    let mut there = Vec::new();
+    file.take(size + 1).read_to_end(&mut there).is_ok() && there == bytes
 }
