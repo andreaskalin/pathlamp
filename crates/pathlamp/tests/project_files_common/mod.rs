@@ -318,10 +318,18 @@ impl Project {
 
     /// The result of the job that the last of `requests` starts, all from
     /// one session, which ends when the job has, and its standard error.
+    #[track_caller]
+    pub fn batch_with_job(&self, requests: &[(&str, Value)]) -> (Value, Ended) {
+        let (mut results, ended) = self.batch_with_jobs(requests);
+        (results.pop().unwrap(), ended)
+    }
+
+    /// The results of `requests`, one after the other from one session; of
+    /// one that starts a job, that of the job.
     /// `job.wait` is an error in a batch while the job is running, so its
     /// state is asked for until it is another.
     #[track_caller]
-    pub fn batch_with_job(&self, requests: &[(&str, Value)]) -> (Value, Ended) {
+    pub fn batch_with_jobs(&self, requests: &[(&str, Value)]) -> (Vec<Value>, Ended) {
         let args = ["run", "--batch"];
         let give_up = Instant::now() + LIMIT;
         let mut child = self.spawn(&args, None);
@@ -351,19 +359,22 @@ impl Project {
             assert!(answer["error"].is_null(), "{answer}");
             answer["result"].clone()
         };
-        let mut last = Value::Null;
+        let mut results = Vec::new();
         for (method, params) in requests {
-            last = ask(method, params);
+            let mut result = ask(method, params);
+            if result["state"] == "running" {
+                let job = json!({ "job": result["job"] });
+                while ask("job.status", &job)["state"] == "running" {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                result = ask("job.wait", &job);
+            }
+            results.push(result);
         }
-        let job = json!({ "job": last["job"] });
-        while ask("job.status", &job)["state"] == "running" {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let result = ask("job.wait", &job);
         drop(input);
         let ended = self.ended(child, &args, give_up);
         assert_eq!(ended.code, Some(0), "stderr: {}", ended.stderr);
-        (result, ended)
+        (results, ended)
     }
 
     /// The viewer on `file`, relative to `up`, on a terminal of its own,

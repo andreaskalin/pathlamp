@@ -51,7 +51,7 @@ fn searched(project: &Project, most: Duration) -> (Vec<String>, Ended) {
 /// The names `fs.list` gives of the project's directory `dir`.
 fn listed(project: &Project, dir: &str) -> (Vec<String>, Ended) {
     let path = format!("path={}", project.root.join(dir).display());
-    let ended = project.pathlamp(&["run", "fs.list", &path, "ignore=true"], "");
+    let ended = project.pathlamp(&["run", "--wait", "fs.list", &path, "ignore=true"], "");
     let entries = ended.result()["entries"].clone();
     let name = |entry: &Value| entry["name"].as_str().unwrap().to_owned();
     let names = entries.as_array().unwrap().iter().map(name).collect();

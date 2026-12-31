@@ -69,7 +69,7 @@ fn a_session_names_ten_files_whatever_the_number_of_commands() {
             ("fs.list", json!({"path": dir, "ignore": true}))
         })
         .collect();
-    let (_, ended) = project.batch(&requests);
+    let (_, ended) = project.batch_with_jobs(&requests);
     let (named, others) = lines(&ended);
     assert_eq!(named.len(), NAMED, "{}", ended.stderr);
     assert!(!others.is_empty(), "no line says how many more");

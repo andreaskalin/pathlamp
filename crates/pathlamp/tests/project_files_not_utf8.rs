@@ -48,7 +48,7 @@ fn the_commands_leave_out_what_the_rules_around_the_line_name() {
             "{name}"
         );
         let path = format!("path={}", project.root.display());
-        let ended = project.pathlamp(&["run", "fs.list", &path, "ignore=true"], "");
+        let ended = project.pathlamp(&["run", "--wait", "fs.list", &path, "ignore=true"], "");
         assert_eq!(
             strings(&ended.result()["entries"], "name"),
             ["kept"],

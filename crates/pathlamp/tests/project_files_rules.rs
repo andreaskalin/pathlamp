@@ -99,7 +99,7 @@ fn braces_16_000_deep_do_not_end_the_program() {
         let project = project(name, &line);
         assert_eq!(finder(&project), ["kept.rs", "middle.rs"], "{name}");
         let list = format!("path={}", project.root.display());
-        let listed = project.pathlamp(&["run", "fs.list", &list, "ignore=true"], "");
+        let listed = project.pathlamp(&["run", "--wait", "fs.list", &list, "ignore=true"], "");
         assert_eq!(listed.result()["entries"].as_array().unwrap().len(), 2);
         // This one is read on the main loop.
         let document = project.root.join("kept.rs");

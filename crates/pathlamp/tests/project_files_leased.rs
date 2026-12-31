@@ -37,7 +37,7 @@ fn project() -> Project {
 const SEARCH: [&str; 4] = ["run", "--wait", "search.tree", "pattern=main"];
 const FINDER: [&str; 4] = ["run", "--wait", "search.files", "pattern="];
 const INDEX: [&str; 3] = ["run", "--wait", "sym.index"];
-const LIST: [&str; 4] = ["run", "fs.list", "path=.", "ignore=true"];
+const LIST: [&str; 5] = ["run", "--wait", "fs.list", "path=.", "ignore=true"];
 const CLASSIFY: [&str; 3] = ["run", "fs.classify", "path=plain"];
 const RENDER: [&str; 2] = ["render", "a.rs"];
 
