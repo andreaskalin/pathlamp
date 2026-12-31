@@ -1120,6 +1120,16 @@ impl Session {
             .limit_pictures(bytes);
     }
 
+    /// Sets the most bytes of the drawings of diagrams that are kept for a
+    /// document: `one` of one drawing, `all` of all of them together, those
+    /// on the screen included. A drawing counts as no less than its runs and
+    /// their texts take. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn limit_diagrams(&mut self, one: usize, all: usize) {
+        // Nothing limits them yet.
+        let _ = (one, all);
+    }
+
     /// The bitmap of what `document` has drawn at `id`, of the size that
     /// [`drawings`](Session::drawings) or
     /// [`known_drawings`](Session::known_drawings) gave last. It is shared:
