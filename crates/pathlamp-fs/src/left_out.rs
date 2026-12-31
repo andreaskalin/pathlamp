@@ -251,6 +251,13 @@ impl Untold {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+    use std::sync::Arc;
+
+    use pathlamp_platform::links::Node;
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::Look;
+
     use super::*;
 
     /// What `untold` tells of the files in `dir`: tests beside this one
@@ -309,6 +316,37 @@ mod tests {
                 why: Refusal::Socket
             }]
         );
+    }
+
+    /// A disk where nothing may be looked at.
+    struct Denied;
+
+    impl Look for Denied {
+        fn exists(&self, _: &Path) -> bool {
+            false
+        }
+
+        fn canonicalize(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+
+        fn node(&self, _: &Path) -> io::Result<Node> {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    /// Nobody knows whether there is one, as in a directory that cannot be
+    /// looked into.
+    #[test]
+    fn a_settings_file_that_may_not_be_looked_at_is_not_told_of() {
+        let (_temp, dir) = dir();
+        let file = dir.join(".editorconfig");
+        std::fs::write(&file, "root = true\n").unwrap();
+        let mut untold = Untold::new();
+        let sight = Sight::new(Os::Windows, Arc::new(Denied));
+        let mut files = SettingsFiles::editorconfigs().in_sight(sight);
+        assert_eq!(files.read(&dir, &file), None);
+        assert_eq!(told(&mut untold, &dir), []);
     }
 
     #[test]

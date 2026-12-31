@@ -18,6 +18,7 @@ use std::time::Duration;
 use git_support::Repo;
 use links_away::{Place, link_to_share};
 use pathlamp_core::Session;
+use pathlamp_fs::Untold;
 use pathlamp_platform::links::{self, Node};
 use pathlamp_platform::os::Os;
 use pathlamp_platform::paths;
@@ -127,6 +128,23 @@ fn a_git_that_is_denied_is_none() {
     call(&mut session, "doc.open", json!({"path": file}));
     let root = call(&mut session, "fs.root", json!({}));
     assert_eq!(root["root"], place.dir.to_str().unwrap());
+}
+
+/// Nobody knows whether there is one, so the reader is told of none.
+#[test]
+fn a_tags_file_that_is_denied_is_not_told_of() {
+    let place = Place::new();
+    place.directory(".git");
+    let file = place.write("a.md", "a\n");
+    let tags = place.write("tags", "far\ta.md\t1\n");
+    let mut session = session(&tags);
+    let mut untold = Untold::new();
+    call(&mut session, "doc.open", json!({"path": file}));
+    let answer = session.dispatch("sym.definition", json!({"name": "far"}));
+    assert_eq!(answer.unwrap_err().kind(), "sym.not_found");
+    let mut told = untold.take();
+    told.retain(|file| file.path.starts_with(&place.dir));
+    assert_eq!(told, []);
 }
 
 /// What comes after the denied part is still looked at one by one.
