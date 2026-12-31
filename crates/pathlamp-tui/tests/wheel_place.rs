@@ -465,3 +465,37 @@ fn a_line_broken_at_the_cursor_ends_the_selection_where_it_does_without_the_whee
         assert_eq!(state(&mut view), state(&mut twin), "{width}");
     }
 }
+
+/// A terminal that tells nothing of the focus leaves the first click of a
+/// double or triple one without an effect. The text stays all the same, and the
+/// keys go on from the word.
+#[test]
+fn a_double_or_triple_click_after_the_wheel_moves_no_text_where_no_focus_is_told() {
+    let mut moved = Vec::new();
+    for pointed in [false, true] {
+        for (count, marked) in [(2, "alpha"), (3, "line 045 alpha\n")] {
+            let (mut view, _dir) = selecting(&text(), "log.txt", WIDTH, HEIGHT);
+            if pointed {
+                let from = cell_of(&mut view, "003", 0);
+                drag(&mut view, from, (from.0 + 2, from.1 + 1));
+            } else {
+                by_lines(&mut view, 3, 4);
+            }
+            ticks(&mut view, true, 40);
+            let rows = document_rows(&mut view);
+            let at = cell_of(&mut view, "045", 6);
+            for _ in 0..count {
+                click(&mut view, at.0, at.1);
+            }
+            if document_rows(&mut view) != rows {
+                moved.push((pointed, count));
+                continue;
+            }
+            assert_eq!(selected(&mut view).unwrap(), marked, "{pointed}");
+            key(&mut view, "j");
+            let line = ok(&mut view, "view.cursor", json!({}))["line"].clone();
+            assert_eq!(line, 46, "{pointed} {count}");
+        }
+    }
+    assert!(moved.is_empty(), "{moved:?}");
+}
