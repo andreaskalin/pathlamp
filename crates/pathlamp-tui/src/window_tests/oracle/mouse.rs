@@ -454,6 +454,7 @@ fn allowed(view: &ViewState, reporting: Reporting, gesture: Mouse) -> bool {
             button == MouseButton::Left
         }
         Mouse::Wheel { .. } => true,
+        Mouse::Press { .. } => false,
     }
 }
 
@@ -492,6 +493,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         }
         Mouse::Click { col, row, .. } => click(&mut run, col, row),
         Mouse::Wheel { down, col, row } => wheel(&mut run, down, col, row),
+        Mouse::Press { .. } => {}
         Mouse::Motion { from, to, .. } => {
             select(&mut run, from, to);
         }

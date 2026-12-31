@@ -65,6 +65,7 @@ fn esc_ends_the_dragged_selection_and_copies_nothing() {
 #[test]
 fn a_click_ends_the_dragged_selection_and_copies_nothing() {
     let (mut view, from, to, _tmp) = dragged();
+    focus_lost(&mut view);
     drag(&mut view, from, to);
 
     click(&mut view, 5, 6);

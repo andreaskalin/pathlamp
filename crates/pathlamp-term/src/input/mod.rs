@@ -1,5 +1,5 @@
 //! Terminal input: the bytes from the controlling terminal, decoded
-//! into keys, pastes, mouse gestures and resizes, with the replies to
+//! into keys, pastes, mouse gestures, focus reports and resizes, with the replies to
 //! queries taken out and handed to [`crate::query`] on the way.
 //!
 //! Every byte the terminal sends goes through one [`Decoder`], from
@@ -141,6 +141,10 @@ pub enum Input {
     /// as the terminal counts them. What is shown there is the caller's
     /// to know.
     Mouse(MouseEvent),
+    /// The terminal, or its pane, has got the focus.
+    FocusIn,
+    /// It has lost the focus.
+    FocusOut,
 }
 
 enum Chunk {
@@ -149,6 +153,8 @@ enum Chunk {
         /// Whether they came while there was a [`Dropping`], however much
         /// later they are decoded.
         dropped: bool,
+        /// When they were read.
+        came: Instant,
     },
     Resized,
     Failed(io::Error),
@@ -162,6 +168,8 @@ pub struct Reader {
     cut: Option<(CutGraphics, Instant)>,
     /// Whether what is decoded now came to be dropped.
     dropping: bool,
+    /// When it came.
+    came: Instant,
 }
 
 impl Reader {
@@ -194,6 +202,7 @@ impl Reader {
             decoder: Decoder::default(),
             cut: None,
             dropping: false,
+            came: Instant::now(),
         })
     }
 
@@ -223,7 +232,12 @@ impl Reader {
                 },
             }?;
             match chunk {
-                Chunk::Bytes { bytes, dropped } => {
+                Chunk::Bytes {
+                    bytes,
+                    dropped,
+                    came,
+                } => {
+                    self.came = came;
                     if self.dropping && !dropped {
                         // Whoever got the terminal got the rest of what was
                         // cut off, too.
@@ -240,6 +254,13 @@ impl Reader {
                 Chunk::Failed(error) => return Err(error),
             }
         }
+    }
+
+    /// When the bytes of what [`read`](Self::read) returned last were read
+    /// from the terminal, the last of them when they came in parts; however
+    /// much later they were asked for.
+    pub fn came(&self) -> Instant {
+        self.came
     }
 
     /// How long to wait for more bytes before giving up on what the
@@ -316,6 +337,8 @@ fn take(token: Token, dropped: bool) -> Option<Input> {
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
         Token::PasteCut(text) => Some(Input::PasteCut(text)),
         Token::Mouse(event) => Some(Input::Mouse(event)),
+        Token::FocusIn => Some(Input::FocusIn),
+        Token::FocusOut => Some(Input::FocusOut),
         Token::Ignored => None,
     }
 }
@@ -357,9 +380,14 @@ fn read(mut device: tty::InputDevice, chunks: &Sender<Chunk>) {
         for output in outputs {
             let chunk = match output {
                 Output::Bytes(bytes) => {
-                    *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+                    let came = Instant::now();
+                    *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(came);
                     let dropped = DROPPING.load(Ordering::SeqCst) > 0;
-                    Chunk::Bytes { bytes, dropped }
+                    Chunk::Bytes {
+                        bytes,
+                        dropped,
+                        came,
+                    }
                 }
                 Output::Resize => Chunk::Resized,
             };
@@ -614,6 +642,7 @@ mod tests {
             let chunk = Chunk::Bytes {
                 bytes,
                 dropped: *dropped,
+                came: Instant::now(),
             };
             sender.send(chunk).unwrap_or_else(|_| panic!("no reader"));
         }
@@ -623,8 +652,36 @@ mod tests {
             decoder: Decoder::default(),
             cut: None,
             dropping: false,
+            came: Instant::now(),
         };
         std::iter::from_fn(|| reader.read().ok()).collect()
+    }
+
+    #[test]
+    fn an_input_came_when_its_bytes_were_read_and_not_when_it_was_asked_for() {
+        let (sender, chunks) = mpsc::channel();
+        let now = Instant::now();
+        let came = [now + Duration::from_secs(1), now + Duration::from_secs(2)];
+        for (bytes, came) in [&b"\x1b[Ia"[..], b"b"].into_iter().zip(came) {
+            let (bytes, dropped) = (bytes.to_vec(), false);
+            let chunk = Chunk::Bytes {
+                bytes,
+                dropped,
+                came,
+            };
+            sender.send(chunk).unwrap_or_else(|_| panic!("no reader"));
+        }
+        let mut reader = Reader {
+            chunks,
+            decoder: Decoder::default(),
+            cut: None,
+            dropping: false,
+            came: now,
+        };
+        for (input, at) in [(Input::FocusIn, 0), (key('a'), 0), (key('b'), 1)] {
+            assert_eq!(reader.read().unwrap(), input);
+            assert_eq!(reader.came(), came[at], "{input:?}");
+        }
     }
 
     fn key(c: char) -> Input {

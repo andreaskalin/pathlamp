@@ -14,7 +14,9 @@
 //! press and its release at the same cell are a click, and a release
 //! at another cell a drag from the press to the release. Each motion
 //! with the button held is a motion from the press cell to the
-//! pointer, so that a client can follow a drag before it ends. The
+//! pointer, so that a client can follow a drag before it ends. A press
+//! alone is no event, but for the first after the focus came and one after
+//! a press that was never let go. The
 //! [`Decoder`](super::Decoder) owns one, so the state of a gesture
 //! lives with the one place every byte of input goes through; the
 //! reports are the unit that is parsed, so a report split over reads
@@ -63,6 +65,14 @@ pub enum MouseReport {
 /// What the mouse did, a gesture at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {
+    /// Pressed, the first time since the focus came: the press that may
+    /// have brought it. What becomes of it is still to come. No other
+    /// press is told, but one after a press that nothing came of, whose
+    /// release was lost.
+    Press {
+        button: Button,
+        at: Cell,
+    },
     /// Pressed and released at one cell.
     Click {
         button: Button,
@@ -150,20 +160,39 @@ fn cell_number(number: u16) -> Option<u16> {
 /// Holds the button pressed and the cell it was pressed at, from the
 /// press to the release. A second press before a release (its release
 /// was lost) starts over; motion or a release of another button than
-/// the one held, or with none held, is nothing.
+/// the one held, or with none held, is nothing. So is the release after
+/// a [`focus`](Self::focus) report.
 #[derive(Debug, Default)]
 pub struct MouseAggregator {
     held: Option<(Button, Cell)>,
+    /// The focus came, and no button was pressed since.
+    came: bool,
+    /// Nothing has come of the last press: no click and no drag, and no
+    /// focus report that forgot it. It may be held no more.
+    unsettled: bool,
 }
 
 impl MouseAggregator {
+    /// The terminal reports that the focus came (`gained`) or went. A
+    /// press that is held is forgotten: its release may have gone to
+    /// another pane, and zellij never tells of it, so that the next one is
+    /// that of another click. The first press after the focus came is told
+    /// ([`MouseEvent::Press`]).
+    pub fn focus(&mut self, gained: bool) {
+        self.held = None;
+        self.came = gained;
+        self.unsettled = false;
+    }
+
     /// The gesture `report` completes or carries on, if it does.
     pub fn feed(&mut self, report: MouseReport) -> Option<MouseEvent> {
         match report {
             MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
             MouseReport::Press(button, at) => {
                 self.held = Some((button, at));
-                None
+                let lost = std::mem::replace(&mut self.unsettled, true);
+                let told = std::mem::take(&mut self.came) || lost;
+                told.then_some(MouseEvent::Press { button, at })
             }
             MouseReport::Motion(button, to) => {
                 let (_, from) = self.held.filter(|(held, _)| *held == button)?;
@@ -174,6 +203,7 @@ impl MouseAggregator {
                 if held != button {
                     return None;
                 }
+                self.unsettled = false;
                 Some(if from == to {
                     MouseEvent::Click { button, at: to }
                 } else {

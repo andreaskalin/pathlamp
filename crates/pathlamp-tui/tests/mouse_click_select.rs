@@ -215,6 +215,7 @@ fn a_triple_click_on_a_line_of_a_code_block_selects_the_line_of_the_source() {
 #[test]
 fn a_triple_click_leaves_the_double_click_s_selection_until_the_next_click_ends_it() {
     let (mut view, _tmp) = words();
+    focus_lost(&mut view);
     let at = cell_of(&mut view, "alpha", 1);
     triple(&mut view, at);
     assert_eq!(

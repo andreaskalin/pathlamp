@@ -1,11 +1,16 @@
 //! Mouse reporting: the one place that turns the terminal's mouse modes
-//! on and off.
+//! on and off, and with them its focus reports.
 //!
 //! Only modes 1000 (clicks and the wheel), 1002 (drags) and 1006 (SGR
 //! coordinates) are requested, written directly. crossterm's
 //! `EnableMouseCapture` is not used: it also turns on mode 1003, a
 //! report for every cell the pointer crosses, which floods slow links
 //! such as et or mosh and gives a reader nothing.
+//!
+//! Mode 1004, a report when the terminal or its pane gets or loses the
+//! focus, goes on after them and off before them, always together with
+//! them: it tells which click only brings the focus back, and nothing
+//! else asks for it.
 //!
 //! Whether reporting is wanted is part of the terminal state
 //! [`lifecycle`](crate::lifecycle) keeps: [`allow`] decides it for the
@@ -26,6 +31,12 @@ pub const ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 /// Turns the three modes of [`ON`] off again, in reverse order.
 pub const OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 
+/// Turns on the reports of the focus (1004), which go with the mouse's.
+pub const FOCUS_ON: &str = "\x1b[?1004h";
+
+/// Turns [`FOCUS_ON`] off again.
+pub const FOCUS_OFF: &str = "\x1b[?1004l";
+
 /// What to write to go from reporting `from` to reporting `to`; nothing
 /// when they are the same.
 pub fn transition(from: bool, to: bool) -> Option<&'static str> {
@@ -34,6 +45,18 @@ pub fn transition(from: bool, to: bool) -> Option<&'static str> {
         (true, false) => Some(OFF),
         _ => None,
     }
+}
+
+/// [`transition`] with the focus reports: asked for after the mouse modes
+/// and given back before them.
+pub(crate) fn switch(from: bool, to: bool) -> Option<String> {
+    transition(from, to).map(|modes| {
+        if to {
+            format!("{modes}{FOCUS_ON}")
+        } else {
+            format!("{FOCUS_OFF}{modes}")
+        }
+    })
 }
 
 /// Why [`set`] did not change mouse reporting.
@@ -85,7 +108,7 @@ pub fn set(on: bool) -> Result<bool, MouseError> {
         return Err(MouseError::Never);
     }
     if state.entered {
-        write(transition(state.mouse, on)).map_err(MouseError::Io)?;
+        write(switch(state.mouse, on).as_deref()).map_err(MouseError::Io)?;
     }
     state.mouse = on;
     Ok(on)
