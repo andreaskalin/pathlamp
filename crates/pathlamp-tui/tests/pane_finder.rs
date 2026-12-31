@@ -893,7 +893,8 @@ fn typing_cl_leaves_claude_and_enter_takes_it() {
         v.key("c");
         v.key("l");
         assert!(v.last().contains("cl"), "{:?}", v.last());
-        assert_eq!(v.ids(), ["terminal_4"]);
+        // `terminal_1` is titled `claude`: after the one that runs it.
+        assert_eq!(v.ids(), ["terminal_4", "terminal_1"]);
         v.key("enter");
         v.sent_to("terminal_4 (claude)");
         assert_eq!(v.paired("zellij"), "terminal_4");
@@ -901,31 +902,111 @@ fn typing_cl_leaves_claude_and_enter_takes_it() {
 }
 
 #[test]
-fn the_command_the_directory_and_the_id_are_matched_and_the_title_is_not() {
+fn all_that_a_row_shows_is_matched() {
+    isolated("all_that_a_row_shows_is_matched", |s| {
+        s.zellij(&outside());
+        let mut v = s.viewer();
+        v.select();
+        v.ok(
+            "user.send_pane",
+            json!({"tool": "zellij", "pane": "terminal_0"}),
+        );
+        v.until("the pairing", |v| v.paired("zellij") == "terminal_0");
+        v.open_list();
+        for (typed, ids) in [
+            ("vim", vec!["terminal_1"]),
+            ("notes", vec!["terminal_1"]),
+            ("proj", vec!["terminal_4"]),
+            ("terminal_0", vec!["terminal_0"]),
+            ("zebra", vec!["terminal_4"]),
+            ("Review", vec!["terminal_4"]),
+            ("shell", vec!["terminal_0"]),
+            ("paired", vec!["terminal_0"]),
+            ("(paired)", vec!["terminal_0"]),
+            // Words in fields of their own, the title one of them.
+            ("proj zebra", vec!["terminal_4"]),
+            ("vim zebra", vec![]),
+        ] {
+            v.clear_line();
+            v.insert(typed);
+            assert_eq!(v.ids(), ids, "{typed}");
+            assert!(v.is_open(), "{typed}");
+        }
+    });
+}
+
+#[test]
+fn a_title_never_takes_the_first_place_from_the_command_or_the_directory() {
     isolated(
-        "the_command_the_directory_and_the_id_are_matched_and_the_title_is_not",
+        "a_title_never_takes_the_first_place_from_the_command_or_the_directory",
         |s| {
-            s.zellij(&outside());
+            // By their ids the order of the list, the title first: the
+            // shortest field, which `claude` matches best.
+            s.zellij(&[
+                pane(0, "/bin/bash", "/srv/a", "claude"),
+                pane(1, "/bin/sh", "/srv/work/for/claude", "shell"),
+                pane(4, "node /usr/lib/node_modules/claude", "/srv/b", "tool"),
+                pane(5, "claude", "/srv/c", "Review"),
+            ]);
+            let mut v = s.viewer();
+            v.select();
+            let text = v.rendered(None);
+            v.open_list();
+            assert_eq!(v.ids()[..2], ["terminal_5", "terminal_0"]);
+            v.insert("claude");
+            assert_eq!(
+                v.ids(),
+                ["terminal_5", "terminal_4", "terminal_1", "terminal_0"]
+            );
+            assert_eq!(v.selected().as_deref(), Some("terminal_5"));
+            v.key("enter");
+            v.sent_to("terminal_5 (claude)");
+            assert_eq!(s.pasted(), [paste("terminal_5", &text)]);
+        },
+    );
+}
+
+#[test]
+fn a_title_with_control_and_bidi_characters_is_matched_as_it_is_shown() {
+    isolated(
+        "a_title_with_control_and_bidi_characters_is_matched_as_it_is_shown",
+        |s| {
+            s.zellij(&[
+                pane(0, "/bin/bash", "/srv/a", "ab\u{202e}cd\u{1b}[31m\u{7}wxyz"),
+                pane(4, "claude", "/srv/proj", "Review"),
+            ]);
             let mut v = s.viewer();
             v.select();
             v.open_list();
-            for (typed, ids) in [
-                ("vim", vec!["terminal_1"]),
-                ("notes", vec!["terminal_1"]),
-                ("proj", vec!["terminal_4"]),
-                ("terminal_0", vec!["terminal_0"]),
-                // `terminal_1` is titled `claude`, `terminal_4` `zebra`.
-                ("claude", vec!["terminal_4"]),
-                ("zebra", vec![]),
-                ("Review", vec![]),
-            ] {
-                v.clear_line();
-                v.insert(typed);
-                assert_eq!(v.ids(), ids, "{typed}");
-                assert!(v.is_open(), "{typed}");
-            }
+            let row = v.row("terminal_0");
+            assert!(is_safe(&row), "{row:?}");
+            let shown = row[row.find("ab").unwrap()..].trim_end().to_owned();
+            assert!(shown.ends_with("wxyz") && shown.len() > 8, "{shown:?}");
+            v.insert(&shown);
+            assert_eq!(v.ids(), ["terminal_0"], "{shown:?}");
         },
     );
+}
+
+#[test]
+fn what_a_narrow_list_cuts_off_is_matched_still() {
+    isolated("what_a_narrow_list_cuts_off_is_matched_still", |s| {
+        let directory = format!("/srv/hidden/{}/end", "d".repeat(40));
+        s.zellij(&[
+            pane(0, "/bin/bash", &directory, "shell"),
+            pane(4, "claude", "/srv/proj", "Review zebra"),
+        ]);
+        let mut v = s.viewer();
+        v.resize(24, 20);
+        v.select();
+        v.open_list();
+        for (typed, id) in [("zebra", "terminal_4"), ("hidden", "terminal_0")] {
+            v.clear_line();
+            v.insert(typed);
+            assert_eq!(v.ids(), [id], "{typed}");
+            assert!(!v.row(id).contains(typed), "{}", v.row(id));
+        }
+    });
 }
 
 #[test]
