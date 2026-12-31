@@ -102,3 +102,15 @@ fn an_ignore_file_that_is_a_link_nobody_can_read_is_told_apart() {
     assert_eq!(decision, None);
     assert_eq!(told, left_out(&place, ".gitignore", Why::Untold));
 }
+
+#[test]
+fn guard_an_ignore_file_that_stays_holds() {
+    for file in FILES {
+        let place = project();
+        let real = place.write("real", "out\n");
+        link_to(&place.dir.join(file), real);
+        let (decision, told) = said(&place.dir, Watched::default());
+        assert_eq!(decision, Some(Decision::LeaveOut), "{file}");
+        assert_eq!(told, [], "{file}");
+    }
+}

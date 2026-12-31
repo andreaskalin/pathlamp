@@ -146,6 +146,24 @@ fn check_says_unchecked_of_a_target_behind_a_link_that_leads_away() {
     }
 }
 
+#[test]
+fn guard_a_link_that_is_followed_opens_what_it_leads_to() {
+    let desk = Desk::new(WRITTEN);
+    let real = desk.place.dir.join("docs").join(SHARE).join("x.md");
+    for (link, path, line) in [
+        ("l1", &real, 1),
+        ("l2", &real, 3),
+        ("l4", &desk.place.dir.join("docs/real/x.md"), 1),
+    ] {
+        let mut session = desk.session();
+        let followed = call(&mut session, "nav.follow", json!({"link": link}));
+        assert_eq!(followed["kind"], "location", "{followed}");
+        let location = &followed["location"];
+        assert_eq!(location["path"], path.to_str().unwrap(), "{link}");
+        assert_eq!(location["pos"]["line"], line, "{link}");
+    }
+}
+
 // The project.
 
 /// `src/deep/only.md` is found by the end of its path among the files of
@@ -223,5 +241,20 @@ fn a_file_of_a_tags_file_behind_a_link_that_leads_away_is_not_looked_at() {
         let watched = Arc::new(Watched::new(&[&link]));
         let mut session = indexed(&scratch, &root, &watched);
         assert_not_found(&mut session, &watched, address);
+    }
+}
+
+#[test]
+fn guard_a_tags_file_and_a_file_of_it_by_links_that_stay_are_read() {
+    for address in ADDRESSES {
+        let (scratch, root) = project_of("links-away-tags-near");
+        write(&root, "real/ten.txt", SOURCE);
+        link_to(&root.join("near"), "real");
+        write(&root, "real/tags", &tags("near/ten.txt", address));
+        link_to(&root.join("tags"), "real/tags");
+        let mut session = indexed(&scratch, &root, &Arc::new(Watched::default()));
+        let found = call(&mut session, "sym.definition", json!({"name": "far"}));
+        let candidates = found["candidates"].as_array().unwrap();
+        assert_eq!(candidates.len(), 1, "{address}: {found}");
     }
 }
