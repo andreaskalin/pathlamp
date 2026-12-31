@@ -1318,6 +1318,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-y`, `k`, `up`, `y` | `view.scroll unit=line count=-1` | profile:less, base |
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |
@@ -1369,6 +1370,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
 | `enter` | `pane.focus name=document` | profile:less |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |
@@ -1463,6 +1465,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-y`, `k`, `up`, `y` | `view.scroll unit=line count=-1` | profile:less, base |
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |
@@ -1622,6 +1625,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-y`, `k`, `up`, `y` | `view.scroll unit=line count=-1` | profile:less, base |
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |
@@ -1725,6 +1729,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-y`, `k`, `up`, `y` | `view.record_step count=-1` | profile:less, base |
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |
@@ -1776,6 +1781,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-z` | `term.suspend` | profile:less |
 | `end` | `view.goto target=bottom` | base |
 | `enter` | `view.follow` | profile:less |
+| `esc` | `view.clear_link` | profile:less |
 | `esc /` | `prompt.open kind=project` | profile:less |
 | `esc f` | `prompt.open kind=files` | profile:less |
 | `esc n` | `view.goto target=result direction=next` | profile:less |

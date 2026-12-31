@@ -1162,7 +1162,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Empties the matches `search.matches` returns, which turns highlighting off until the next `search.start`, `search.update`, `search.next` or `search.prev`; the cursor, the view, and a search in progress are left as they are, and `search.next` and `search.prev` still use the last pattern. Unlike `search.abort`, which also restores where the search started. Nothing to clear is not an error.
+Empties the matches `search.matches` returns, which turns highlighting off until the next `search.start`, `search.update`, `search.next` or `search.prev`; the cursor, the view, and a search in progress are left as they are, and `search.next` and `search.prev` still use the last pattern. The viewer also ends the choice of a link (`view.goto target=link`). Unlike `search.abort`, which also restores where the search started. Nothing to clear is not an error.
 
 No parameters.
 
@@ -1793,6 +1793,16 @@ Answers the yes/no question the view has open, and closes it. The one question t
 
 Result: any
 
+### `view.clear_link`
+
+Layer: view · Stability: unstable
+
+Ends the choice of a link made with `view.goto target=link`. With none chosen it does nothing and is no error. A motion ends the choice too, and so does `search.clear`.
+
+No parameters.
+
+Result: object
+
 ### `view.column`
 
 Layer: view · Stability: unstable
@@ -1940,12 +1950,12 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Scrolls the view by `count` (default 1, negative for up) lines, half pages or pages, and stops at the ends of the document. In a list (a results document or a directory) a step of `unit=line` is an entry, however many rows it wraps to: the cursor goes to the next or previous entry and the view shows it whole; an entry taller than the view is scrolled through a row at a time, to its end (going up, to its start), before the step to the next. Elsewhere it is a row. With `keep_selection` (default false) and something selected the text only scrolls: the selection stays as it is, on the screen or not. The place of the column cursor (`view.column`), or with that off of the selection's free end, is remembered: the next motion, `unit` without `keep_selection` too, or change of the selection shows it first and goes on from there. Meanwhile `view.cursor`, `view.info`, the status line and the session tell of the column cursor at that place, and with it off of the line that is current on the screen. Without a selection it makes no difference. In the record view nothing scrolls then. Returns the new top layout line (from 0) and its source line. Error 1006 (view.no_client) when no client is attached.
+Scrolls the view by `count` (default 1, negative for up) lines, half pages or pages, and stops at the ends of the document. In a list (a results document or a directory) a step of `unit=line` is an entry, however many rows it wraps to: the cursor goes to the next or previous entry and the view shows it whole; an entry taller than the view is scrolled through a row at a time, to its end (going up, to its start), before the step to the next. Elsewhere it is a row. With `keep_selection` (default false) and something selected the text only scrolls: the selection stays as it is, on the screen or not. The place of the column cursor (`view.column`), or with that off of the selection's free end, is remembered: the next motion, `unit` without `keep_selection` too, or change of the selection shows it first and goes on from there. Meanwhile `view.cursor`, `view.info`, the status line and the session tell of the column cursor at that place, and with it off of the line that is current on the screen. In the record view nothing scrolls then. A scroll ends the choice of a link (`view.goto target=link`) unless `keep_selection` is given, with a selection or without; to the rest it makes no difference without one. Returns the new top layout line (from 0) and its source line. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `count` | no | integer | - | How many, negative for up. Default 1. |
-| `keep_selection` | no | boolean | `false` | With something selected the text only scrolls: the selection stays as it is, and the next motion goes on from its end. Default false. |
+| `keep_selection` | no | boolean | `false` | With something selected the text only scrolls: the selection stays as it is, and the next motion goes on from its end. The choice of a link stays too. Default false. |
 | `unit` | yes | one of `line`, `half_page`, `page` | - | How far one count moves. |
 
 Result: object {line, top}
