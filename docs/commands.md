@@ -1263,11 +1263,11 @@ Result: object {anchor, path, pos, view, wrapped}
 
 Layer: session · Stability: unstable
 
-Runs the search at `index` of `search.history` again, with its stored parameters, as `search.tree` would if they were typed again, and returns the job's handle as it does. The search is recorded: it collapses into the newest entry when it is that one, else it becomes the newest. An `index` beyond the list is 1001 `search.no_history_entry`.
+Runs the search at `index` of `search.history` again: of the list that this session was last given, whatever other sessions have searched since, or of the list as it is now when it was given none or has searched itself since. It runs with its stored parameters, as `search.tree` would if they were typed again, and returns the job's handle as it does. The search is recorded: it collapses into the newest entry when it is that one, else it becomes the newest. An `index` beyond the list is 1001 `search.no_history_entry`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `index` | yes | integer | - | The entry to repeat, as `search.history` numbers them: 0 is the newest. |
+| `index` | yes | integer | - | The entry to repeat, as `search.history` numbered them: 0 is the newest. |
 
 Result: any
 

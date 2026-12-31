@@ -1455,6 +1455,13 @@ pathlamp run search.history               # another process: the same list
 pathlamp run search.recall index=0 --wait
 ```
 
+In a session that stays, `index` is one of the list that `search.history`
+last gave there, whatever other sessions have searched since. A search of
+the session itself, a recall too, ends that list: until `search.history`
+is asked again, `index` is one of the list as it is now. Each `pathlamp
+run` is a session of its own, so its `index` is always one of the list as
+it is now, but for a `run --batch` that asks for the list first.
+
 A search that repeats the newest, recalled or typed, is one entry with
 the later time; the same pattern with another option is another entry.
 The history is kept as one JSON file per project under
