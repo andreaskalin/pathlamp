@@ -211,6 +211,7 @@ pub fn lint(name: &str, base: &Loaded, profile: &Loaded) -> Report {
     };
     cx.duplicates("base", base);
     cx.duplicates(name, profile);
+    cx.give_way(&[base, profile]);
     cx.reachability();
     cx.backspace();
     cx.prefixes();
@@ -403,6 +404,32 @@ impl<'a> Cx<'a> {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// Every key a `give_way` list names is bound alone in that context
+    /// by the files.
+    fn give_way(&mut self, files: &[&Loaded]) {
+        for context in Context::ALL {
+            let mut unbound: Vec<String> = files
+                .iter()
+                .flat_map(|loaded| loaded.layer.giving_way(context))
+                .filter(|key| {
+                    !self
+                        .effective
+                        .iter()
+                        .any(|e| e.context == context && e.keys == [*key])
+                })
+                .map(|key| crate::format(&key))
+                .collect();
+            unbound.sort();
+            for key in unbound {
+                self.error(
+                    context,
+                    "give_way",
+                    format!("`{key}` is in `give_way` but is not bound in `{context}`"),
+                );
             }
         }
     }

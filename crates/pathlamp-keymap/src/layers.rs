@@ -1,10 +1,9 @@
 //! Three ordered layers of bindings per context: `base`, the active
 //! `profile`, and `user`. Later layers win key by key.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
-use crate::sequence::ESC;
 use crate::{BindError, Bindings, Context, Key, Lookup, format};
 
 /// What a layer says about one key sequence.
@@ -17,10 +16,12 @@ pub enum Entry {
     Unbind,
 }
 
-/// One layer: per context, a map from key sequence to [`Entry`].
+/// One layer: per context, a map from key sequence to [`Entry`], and the
+/// keys whose binding gives way to a sequence of the `user` layer.
 #[derive(Debug, Clone, Default)]
 pub struct Layer {
     contexts: [HashMap<Vec<Key>, Entry>; Context::ALL.len()],
+    give_way: [HashSet<Key>; Context::ALL.len()],
 }
 
 impl Layer {
@@ -32,12 +33,18 @@ impl Layer {
         &mut self.contexts[Context::ALL.iter().position(|c| *c == context).unwrap()]
     }
 
-    /// The one-key sequences the layer has an entry for in `context`.
-    pub(crate) fn single_keys(&self, context: Context) -> impl Iterator<Item = Key> {
-        self.map(context).keys().filter_map(|keys| match keys[..] {
-            [key] => Some(key),
-            _ => None,
-        })
+    /// Lets a binding of `key` alone in `context` give way to a sequence
+    /// of the `user` layer that begins with it, whichever shipped layer
+    /// holds the binding.
+    pub(crate) fn let_give_way(&mut self, context: Context, key: Key) {
+        self.give_way[Context::ALL.iter().position(|c| *c == context).unwrap()].insert(key);
+    }
+
+    /// The keys that [give way](Layer::let_give_way) in `context`.
+    pub(crate) fn giving_way(&self, context: Context) -> impl Iterator<Item = Key> {
+        self.give_way[Context::ALL.iter().position(|c| *c == context).unwrap()]
+            .iter()
+            .copied()
     }
 
     fn map(&self, context: Context) -> &HashMap<Vec<Key>, Entry> {
@@ -215,18 +222,26 @@ impl Layers {
         })
     }
 
+    /// The keys that give way in `context`: those of the `base` layer
+    /// and of the profile.
+    fn giving_way(&self, context: Context) -> impl Iterator<Item = Key> {
+        [Some(&self.base), self.profile.as_ref().map(|p| &p.1)]
+            .into_iter()
+            .flatten()
+            .flat_map(move |layer| layer.giving_way(context))
+    }
+
     /// The sequence of the `user` layer that a shipped binding of
-    /// `keys` alone in `context` gives way to: `keys` is one key that
-    /// the user layer says nothing about there, and it binds a longer
-    /// sequence that begins with it. So a key that is given a meaning
-    /// takes nothing from a sequence the reader already had. Never for
-    /// `esc`, whose binding runs at once and stays the start of its
-    /// sequences ([`Resolver::feed`](crate::Resolver::feed)). Of several
-    /// sequences, the first in notation.
+    /// `keys` alone in `context` gives way to: `keys` is one key that a
+    /// shipped layer [lets give way](Layer::let_give_way) there, the user
+    /// layer says nothing about it, and binds a longer sequence that
+    /// begins with it. So a key that got a meaning takes nothing from a
+    /// sequence the reader already had. Of several sequences, the first
+    /// in notation.
     pub(crate) fn gives_way_to(&self, context: Context, keys: &[Key]) -> Option<&[Key]> {
         let user = self.user.map(context);
         let [key] = keys else { return None };
-        if *key == ESC || user.contains_key(keys) {
+        if user.contains_key(keys) || !self.giving_way(context).any(|k| k == *key) {
             return None;
         }
         user.iter()
@@ -241,12 +256,7 @@ impl Layers {
     pub(crate) fn given_way(&self) -> Vec<(Effective, &[Key])> {
         let mut out = Vec::new();
         for context in Context::ALL {
-            let shipped = [Some(&self.base), self.profile.as_ref().map(|p| &p.1)];
-            let mut keys: Vec<Key> = shipped
-                .into_iter()
-                .flatten()
-                .flat_map(|layer| layer.single_keys(context))
-                .collect();
+            let mut keys: Vec<Key> = self.giving_way(context).collect();
             keys.sort_by_cached_key(format);
             keys.dedup();
             for key in keys {
@@ -296,10 +306,9 @@ impl Layers {
     /// context binds or begins, or whose proper prefix it completes, is
     /// not listed, since typed in the nearer context it never reaches
     /// the fallback. Entries that come from a fallback context carry
-    /// that context. A shipped binding of one key that the `user` layer
-    /// begins a sequence with in the same context, and does not bind
-    /// itself, is not listed either: it gives way to the sequence
-    /// (`esc` excepted).
+    /// that context. A shipped binding of one key that
+    /// [gives way](Layers::gives_way_to) to a sequence of the `user`
+    /// layer is not listed either.
     pub fn effective(&self, context: Context) -> Vec<Effective> {
         self.effective_in(&chain_of(context))
     }
