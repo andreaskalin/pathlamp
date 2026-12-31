@@ -46,8 +46,9 @@
 //!   how a triple click selects) is marked as it was given, by characters,
 //!   and taken as a selection by lines, the end of the last line left out:
 //!   pasted into a shell, a command must not run by itself. Once the free
-//!   end moves it is a selection by rows like any other, and so is one `V`
-//!   made, which keeps that line end.
+//!   end moves it is a selection by rows like any other, but that line end
+//!   stays left out, since a resize can move the free end too. One `V`
+//!   made keeps it, also on what was selected so.
 //! * **What is taken** ([`taken_text`]), to copy or to send, is what is
 //!   marked, but for a selection made by lines: that takes the whole
 //!   lines of the source that its rows show, first and last included,
@@ -416,9 +417,8 @@ pub(crate) enum Mode {
 /// its free end is where it was put ([`DocView::put_free_end`]): the rows
 /// are others now. A selection by lines with a range given for it
 /// (`sel.set mode=line`) keeps that too, and `as_given` says so: it is no
-/// rows, and a drawing widens it as one by characters. `clicked` is the
-/// free end of a selection a triple click made: while it is there, the
-/// last line's end is not taken.
+/// rows, and a drawing widens it as one by characters. `clicked` says
+/// that a triple click made it: the last line's end is not taken.
 #[derive(Debug, Clone)]
 pub(crate) struct Selection {
     mode: Mode,
@@ -430,7 +430,7 @@ pub(crate) struct Selection {
     made_in: Option<(String, usize)>,
     kept: Option<Range<usize>>,
     as_given: bool,
-    clicked: Option<(usize, bool)>,
+    clicked: bool,
 }
 
 impl Selection {
@@ -929,7 +929,7 @@ impl DocView {
         let clicked = self
             .selection
             .as_ref()
-            .is_some_and(|selection| selection.clicked == Some(self.free(selection)));
+            .is_some_and(|selection| selection.clicked);
         let end = source.line_around(lines.end - 1).end;
         if clicked && end > lines.start {
             lines.start..end
@@ -938,16 +938,11 @@ impl DocView {
         }
     }
 
-    /// Says that a triple click made the selection, with its free end where
-    /// it is now: one that was dragged on in the cursor mode, which
-    /// `sel.start` anchored.
+    /// Says that a triple click made the selection: one that was dragged
+    /// on in the cursor mode, which `sel.start` anchored.
     pub(crate) fn clicked_here(&mut self) {
-        let free = self
-            .selection
-            .as_ref()
-            .map(|selection| self.free(selection));
         if let Some(selection) = &mut self.selection {
-            selection.clicked = free;
+            selection.clicked = true;
         }
     }
 
@@ -1275,7 +1270,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 made_in,
                 kept: None,
                 as_given: false,
-                clicked: None,
+                clicked: false,
             });
             Ok::<_, Error>(Empty {})
         },
@@ -1312,7 +1307,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 parked,
                 kept: None,
                 as_given: false,
-                clicked: None,
                 ..selection
             };
             let source = area.text.as_ref().expect("shown checked");
@@ -1336,8 +1330,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `sel.yank` and `user.send` take the whole lines it is on \
              without the last one's line end, as of a triple click \
              (`sel.get`'s `taken`); once its free end moves it is by \
-             rows. Error -32602 for a position outside the text \
-             (sel.bad_position) or an empty range (sel.empty_range).",
+             rows, that line end still left out. Error -32602 for a \
+             position outside the text (sel.bad_position) or an empty range (sel.empty_range).",
         ),
         |view: &mut ViewState, p: SetParams| {
             let area = shown(view)?;
@@ -1368,7 +1362,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 made_in: area.record_shown(),
                 kept,
                 as_given: lines,
-                clicked: lines.then_some((last, false)),
+                clicked: lines,
             };
             area.selection = Some(selection);
             Ok(Empty {})
