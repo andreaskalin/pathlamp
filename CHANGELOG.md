@@ -53,6 +53,13 @@ What a user notices in each version of pathlamp, newest first.
 * **Ignore files are read as git reads them**, a `.ignore` too. `{a,b}` is the name of a file and leaves out neither `a`
   nor `b`, a tab at the end of a line belongs to the rule, and a rule after a line that is not UTF-8 holds. A line `*.{o,a}`,
   which left out both kinds, is to be written as two lines. What still differs from git is in `docs/configuration.md`.
+* **`fs.list` with `ignore=true` is a job**, so that a project with many or slow ignore files does not hold up the
+  viewer, and `job.cancel` ends it. A script that uses it has to change: it gets `{"job":"j1","state":"running"}` where
+  it got `entries`. On the command line, add `--wait`: `pathlamp run --wait fs.list path=. ignore=true` prints
+  `{"entries":[...]}` as before. A program that talks to the socket asks `job.wait` for the result. Without `ignore`
+  the answer comes at once, as before, and a `path` that cannot be listed is an error at once in both.
+* **A search or a finder that you cancel stops also among files that the ignore files leave out.** It went on until it
+  came to a file that they do not, which could take seconds in a directory with many of them.
 * **Lines read straight from the control socket are safe to print.** A program that reads the socket itself and prints
   the raw lines got DEL, C1 controls, bidi controls and tag characters unescaped: those of a viewed file in the answers
   of `job.wait` and in events, and its own in the answers of `events.subscribe` and `events.unsubscribe`. `pathlamp ctl`

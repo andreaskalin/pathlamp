@@ -465,16 +465,16 @@ Result: object {document_kind, text}
 
 Layer: primitive · Stability: unstable
 
-Lists the directory `path`: directories first, then natural case-insensitive name order (`file2` before `file10`), or by `sort` (`name`, `size`, `mtime`, `kind`) after directories. Dotfiles are left out unless `hidden`; `.gitignore` rules are applied only with `ignore`. An entry whose metadata cannot be read, such as a broken symbolic link, is listed with `error` set. A `path` that does not exist is error 1001, one that cannot be read is error 1003.
+Lists the directory `path`: directories first, then natural case-insensitive name order (`file2` before `file10`), or by `sort` (`name`, `size`, `mtime`, `kind`) after directories. Dotfiles are left out unless `hidden`; `.gitignore` rules are applied only with `ignore`. An entry whose metadata cannot be read, such as a broken symbolic link, is listed with `error` set. A `path` that does not exist is error 1001, one that cannot be read is error 1003, with `ignore` too. With `ignore` it is a job, for any directory, since the ignore files of the directory and of all above it are read: the answer is the job's handle, and the job's result is `entries`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `hidden` | no | boolean | `false` | Include dotfiles. |
-| `ignore` | no | boolean | `false` | Leave out what `.gitignore` rules match. |
+| `ignore` | no | boolean | `false` | Leave out what `.gitignore` rules match. The command is a job then. |
 | `path` | yes | string | - | The directory to list. |
 | `sort` | no | one of `name`, `size`, `mtime`, `kind` | - | The sort key after directories; natural, case-insensitive name order by default and as the tie-break. |
 
-Result: object {entries}
+Result: object {entries} or object {job, state}
 
 ### `fs.resolve`
 
