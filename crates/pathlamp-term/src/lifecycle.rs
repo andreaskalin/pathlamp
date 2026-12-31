@@ -520,7 +520,8 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
 
 /// The part of [`take_over`] that writes, with raw mode on.
 fn take_modes(state: &mut State) -> io::Result<()> {
-    if state.entered {
+    // Also what a giving back that failed has left.
+    if state.entered || taken().modes.is_some() {
         undo_to_take_again(state)?;
     }
     let screen = state.wanted;
@@ -609,8 +610,9 @@ fn undo_to_take_again(state: &mut State) -> io::Result<()> {
 /// Gives the terminal back: the pictures deleted, mouse reporting off,
 /// bracketed paste off, attributes reset, the main screen (in place: the
 /// cursor at the start of the last row, which is erased), the cursor
-/// shown, then raw mode off, everything flushed. Calling it when not
-/// entered does nothing, so calling it twice is harmless.
+/// shown, then raw mode off, everything flushed. Calling it when nothing
+/// is taken does nothing, so calling it twice is harmless. After an error
+/// the next call tries again what is left.
 pub fn leave() -> io::Result<()> {
     let mut state = lock_to_switch();
     state.suspended = false;
@@ -625,8 +627,13 @@ pub fn leave() -> io::Result<()> {
 
 /// The one restore routine. Every exit path, and suspending, reaches it
 /// holding the lock.
+///
+/// The terminal counts as not entered from here on, whatever fails: nothing
+/// is to be drawn on it. What could not be undone stays in [`TAKEN`] for the
+/// next call, raw mode apart from what is written. A pop of the title is
+/// tried once all the same, since a second one would take the shell's.
 pub(crate) fn restore(state: &mut State) -> io::Result<()> {
-    if !state.entered {
+    if !state.entered && !is_left() {
         return Ok(());
     }
     state.entered = false;
@@ -637,12 +644,20 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     let modes = taken().modes.clone();
     let modes = modes.map_or(Ok(()), |modes| give_back_modes(state.mouse, modes));
     let written = deleted.and(modes);
+    if written.is_ok() {
+        taken().modes = None;
+    }
     let cooked = give_back_raw_mode();
-    taken().modes = None;
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
     panics::write_kept();
     written.and(cooked)
+}
+
+/// Whether something that was taken is not given back.
+fn is_left() -> bool {
+    let taken = taken();
+    taken.raw.is_some() || taken.modes.is_some()
 }
 
 /// Raw mode off, if it is on. After an error it still counts as on, so
