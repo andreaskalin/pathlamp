@@ -275,6 +275,9 @@ impl FileRules {
 }
 
 #[cfg(test)]
+mod leads_away;
+
+#[cfg(test)]
 mod tests {
     use std::fs;
 
