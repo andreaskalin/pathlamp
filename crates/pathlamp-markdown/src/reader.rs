@@ -64,7 +64,8 @@ fn uri(s: &[u8]) -> Option<usize> {
         return None;
     }
     let path = s[scheme..].strip_prefix(b":")?;
-    let path = run(path, |b| b > b' ' && b != b'<' && b != b'>');
+    // A NUL is no control character here: the parser reads it as U+FFFD.
+    let path = run(path, |b| (b > b' ' || b == 0) && b != b'<' && b != b'>');
     let end = scheme + 1 + path;
     (s.get(end) == Some(&b'>')).then_some(end + 1)
 }
@@ -234,7 +235,8 @@ fn address(s: &[u8]) -> Option<usize> {
             b'(' => open += 1,
             b')' if open == 0 => break,
             b')' => open -= 1,
-            _ if b == b' ' || b.is_ascii_control() => break,
+            // A NUL is not one of these, as above.
+            _ if b == b' ' || b.is_ascii_control() && b != 0 => break,
             _ => {}
         }
         at += 1;
@@ -375,6 +377,23 @@ mod tests {
         assert_eq!(label(&format!("[{}]", "a".repeat(1001)), 0), None);
     }
 
+    /// A NUL is no blank and no end of anything, as to comrak.
+    #[test]
+    fn a_nul_is_part_of_an_address() {
+        for (s, end) in [("a<http://a\0b>c", Some(13)), ("a<ab:\0$x$>c", Some(10))] {
+            assert_eq!(angle_of(s), end, "{s:?}");
+            assert_eq!(in_comrak(s, 1, is_angle), end, "{s:?}");
+        }
+        for (s, end) in [
+            ("[a](u\0)b", Some(7)),
+            ("[a](\0$x$)b", Some(9)),
+            ("[a](u\0 \"$x$\")b", Some(13)),
+        ] {
+            assert_eq!(target(s, 3), end, "{s:?}");
+            assert_eq!(in_comrak(s, 0, is_link), end, "{s:?}");
+        }
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(4096))]
 
@@ -383,7 +402,7 @@ mod tests {
             pieces in prop::collection::vec(prop::sample::select(&[
                 "b", "B1", " ", " ", "\t", "\x0b", "\x0c", "/", ">", ">", "=", "\"", "'", "!", "!--", "--",
                 "-", "?", "[CDATA[", "[cData[", "]", "]]>", "-->", "?>", "http:", "x@y", ".z", "é",
-                "$", "_", ":", "\\", "<", "`",
+                "$", "_", ":", "\\", "<", "`", "\0",
             ][..]), 0..10),
         ) {
             let s = format!("a<{}", pieces.concat());
@@ -393,7 +412,7 @@ mod tests {
         #[test]
         fn a_target_is_read_as_comrak_reads_it(
             pieces in prop::collection::vec(prop::sample::select(&[
-                "u", " ", " ", "\x0b", "\x0c", "\"", "\"", "'", "(", ")", ")", "\\", "<", ">", "$", "é", "\t",
+                "u", " ", " ", "\x0b", "\x0c", "\"", "\"", "'", "(", ")", ")", "\\", "<", ">", "$", "é", "\t", "\0",
             ][..]), 0..12),
         ) {
             let s = format!("[a]({}", pieces.concat());

@@ -17,7 +17,14 @@ so that enter never follows a link I have left behind.
   * `esc` ends the choice and does what it is bound to beside it: in vi and emacs it clears the search highlight in the same press. In less it is the start of a sequence, and ends the choice at once, when it is pressed.
   * **A swallowed key** (found with it, seen in tmux): in less `tab`, `esc`, `tab`: the second `tab` does nothing, since `esc tab` is bound to nothing. After a lone `esc` a key that begins no sequence with it acts as itself. For `esc` only: after `m`, `g` or a count a wrong key resets, as today.
 * Its rules go where click-ends-a-selection put the rules for a selection ("The rules in one place" there). The choice is set and cleared in six files today (`hints.rs`, `link.rs`, `mouse.rs`, `opened.rs`, `view.rs`, `waiting.rs`).
-* To look at first: which command ends the choice (a new one, or a value of an existing one; proposed for the contract, not written), and how the end of a pending `esc` reaches it without a `cfg` of the profile's name; the tests of tab-selects-what-is-seen and less-follows-links that hold the old rule.
+* **Settled 2026-12-31, after a study of the code** on top of wheel-leaves-a-selection:
+  * A new command, `view.clear_link`, ends the choice; with none chosen it is no error. `search.clear` ends it too, since `esc` is that in vi and emacs and a key runs one command.
+  * What moves asks one rule in `ends.rs` and ends the choice in one method: `view.scroll`, `view.goto` (all targets but `link`), `view.cursor` with a place, `view.record_step`, and every jump. Also when nothing moves (`j` on the last line).
+  * The wheel always sends `keep_selection=true`, over the document and over the directory pane, and so leaves the choice. Over a record it steps to another row, which ends it.
+  * In less a lone `esc` runs `view.clear_link` at once and stays the start of a sequence. A key that goes on with none is resolved anew, from the start, so that `tab`, `esc`, enter is what enter is without a choice.
+  * **Corrected:** a reload ends the choice, as today: links are numbered anew, so keeping it could choose another link. So do a resize and wrap, as today. A sideways scroll keeps it.
+  * A click on a link that opens nothing ends the choice (it moves the cursor); a hint that opens nothing puts back the one before; a click that only ends a selection leaves it.
+  * `tab` after moving on starts at the first link on the screen, as today.
 
 ## Acceptance criteria
 

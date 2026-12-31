@@ -6,7 +6,7 @@ apart in a wrapped table, a row number in the record view, the keys that can
 follow a prefix, and a way to see which key profile is active; and a table's header that stays in view.
 
 Phase: 6
-Depends on: tui/milestone-6, tui/milestone-9.
+Depends on: tui/milestone-6, tui/milestone-9, core/milestone-7 (P139).
 
 Demo: open a document with a table whose cells wrap, and see where
 each row starts; press `x` on a row and read "row 3 of 12"; ask the

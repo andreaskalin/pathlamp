@@ -23,9 +23,9 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     let mut ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
     let front_matter = front_matter(&input).inspect(|matter| {
-        // comrak would drop or shift positions after front matter, and
-        // picks a later closing line when line endings are mixed. Blank it
-        // out instead, byte for byte, so every position stays the store's.
+        // comrak is not asked to read front matter, and would take these
+        // lines for markdown. Blank them out, byte for byte, so every
+        // position stays the store's.
         let blank: String = input[matter.clone()]
             .chars()
             .map(|c| match c {
@@ -286,8 +286,8 @@ fn stand_for_pairs(s: &str, paired: char) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
-    /// The text as comrak reads it, byte for byte: a NUL is a space, a
-    /// `\\|` is `paired`, and some labels and marks have `stand_ins`.
+    /// The text as comrak reads it, byte for byte: a `\\|` is `paired`, and
+    /// some labels and marks have `stand_ins`.
     pub(crate) read: Cow<'t, str>,
     /// What stands for a `\\|` in `read` (see [`stand_in`]).
     pub(crate) paired: Option<char>,
@@ -304,9 +304,6 @@ pub(crate) struct Ctx<'t> {
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
         let mut read = Cow::from(text.text());
-        if read.contains('\0') {
-            read = read.replace('\0', " ").into();
-        }
         let mut stand_ins = StandIns::default();
         if let Some(labelled) = labels::read(&read) {
             (read, stand_ins) = (labelled.0.into(), labelled.1);

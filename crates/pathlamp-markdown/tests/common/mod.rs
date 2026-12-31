@@ -26,7 +26,7 @@ pub fn oracle_plain_text(md: &str) -> Vec<String> {
     let arena = Arena::new();
     let o = options();
     // Given LF: the renderer's own line endings are LF as well.
-    let md = md.replace("\r\n", "\n").replace('\0', " ");
+    let md = md.replace("\r\n", "\n");
     let root = comrak::parse_document(&arena, &md, &o);
     root.descendants()
         .filter(|n| {
@@ -91,12 +91,6 @@ pub fn spans_of(doc: &Document) -> Vec<Vec<Span>> {
     let mut out = Vec::new();
     go(&doc.blocks, &mut out);
     out
-}
-
-/// A NUL is parsed as a space (see the crate docs), so it is one in a
-/// span's text.
-pub fn read_nul(raw: &str) -> String {
-    raw.replace('\0', " ")
 }
 
 /// Decode backslash escapes and the few entities the corpora use.
@@ -267,8 +261,7 @@ fn verify_level(
                 } else {
                     own.to_string()
                 };
-                let own_read = read_nul(own.trim_matches('`'));
-                if norm(&unquote(&s.text)) != norm(&unquote(&own_read)) {
+                if norm(&unquote(&s.text)) != norm(&unquote(own.trim_matches('`'))) {
                     return Err(format!("code text {:?} vs {own:?}", s.text));
                 }
             }
@@ -353,7 +346,7 @@ fn verify_level(
                 }
             }
             SpanKind::Text => {
-                if read_nul(&decode(own)) != s.text {
+                if decode(own) != s.text {
                     return Err(format!(
                         "text {own:?} decodes to {:?}, span {:?}",
                         decode(own),

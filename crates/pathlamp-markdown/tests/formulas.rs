@@ -435,30 +435,24 @@ fn an_empty_line_ends_a_formula() {
     assert_eq!(tex, ["z"]);
 }
 
-/// The parser reads a NUL as a blank, also before and between the marks of
-/// quotes.
+/// A NUL is no blank: after the `>` of a quote it is the first of the
+/// line's text, so it is in the fence.
 #[test]
-fn a_nul_among_the_marks_before_a_line_is_not_in_the_fence() {
+fn a_nul_after_the_mark_of_a_quote_is_in_the_fence() {
     for (first, others, line) in [
-        ("> ", "\0> ", "x"),
-        ("> ", ">\0", "x"),
-        ("> > ", ">\0> ", "x"),
-        ("> > ", "\0>\0>\0", "x"),
-        ("- > ", " \0> ", "x"),
-        ("- > ", "\0\0\0>\0", "x"),
-        ("> - ", ">\0\0\0", "x"),
-        // One in the text is as it is written.
-        ("> ", "\0> ", "x\0y"),
-        ("> ", "\0> ", "\0x"),
+        ("> ", ">", "\0x"),
+        ("> > ", ">> ", "\0x"),
+        ("> ", "> ", "x\0y"),
+        ("> ", "> ", "\0x"),
     ] {
         for end in ["\n", "\r\n"] {
             let start = format!("{first}```math{end}{others}");
-            let md = format!("{start}{line}{end}{others}```{end}");
+            let md = format!("{start}{line}{end}{first}```{end}");
             let formulas = found(&doc(&md).blocks);
             let [formula] = &formulas[..] else {
                 panic!("one formula in {md:?}");
             };
-            assert_eq!(formula.tex, line.replace('\0', " "), "{md:?}");
+            assert_eq!(formula.tex, line, "{md:?}");
             let leaves = formula.leaves.iter();
             let texts = leaves.filter(|leaf| leaf.kind != SpanKind::Break);
             let texts: Vec<_> = texts
@@ -468,5 +462,22 @@ fn a_nul_among_the_marks_before_a_line_is_not_in_the_fence() {
             let expected = [(first.len(), "```math"), (start.len(), line), (last, "```")];
             assert_eq!(texts, expected, "{md:?}");
         }
+    }
+}
+
+/// A NUL before the mark of a quote makes a line that is not in the quote.
+#[test]
+fn a_nul_before_the_marks_of_a_line_ends_the_quote() {
+    for (first, others) in [("> ", "\0> "), ("> > ", "\0>\0>\0"), ("- > ", " \0> ")] {
+        let start = format!("{first}```math\n");
+        let md = format!("{start}{others}x\n");
+        let blocks = doc(&md).blocks;
+        let ends: Vec<_> = blocks
+            .iter()
+            .map(|b| (b.source.start.offset, b.source.end.offset))
+            .collect();
+        // A block starts after the blanks of its line.
+        let next = start.len() + others.len() - others.trim_start().len();
+        assert_eq!(ends, [(0, start.len() - 1), (next, md.len() - 1)], "{md:?}");
     }
 }
