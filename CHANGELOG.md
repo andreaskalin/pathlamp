@@ -56,6 +56,9 @@ What a user notices in each version of pathlamp, newest first.
   was not affected. Now all of them are escaped.
 * **Messages about a session or its socket are safe to print.** A session name or a path
   that holds control characters was written to standard error as it was, and could clear or colour your terminal.
+* **Git is asked in your directory also when its name is not UTF-8.** `git.status` and the other git commands failed
+  there, or answered for another directory: one with the replacement character U+FFFD where yours has the bytes that are
+  no text.
 
 ## 0.2.2 (2026-12-28)
 

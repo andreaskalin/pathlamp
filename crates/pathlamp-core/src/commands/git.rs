@@ -681,20 +681,22 @@ fn program() -> Result<PathBuf, Stopped> {
 
 /// The settings that every call of the git `program` gets on its command
 /// line, where they go before any other.
-fn fixed_settings(program: &Path) -> [String; 5] {
+fn fixed_settings(program: &Path) -> [OsString; 5] {
     // Below a file there is nothing, on every system: no hook is found.
     let no_hooks = std::path::absolute(program)
         .unwrap_or_else(|_| program.to_path_buf())
         .join("none");
+    let mut hooks_path = OsString::from("core.hooksPath=");
+    hooks_path.push(no_hooks);
     [
-        "core.quotePath=false".to_owned(),
-        "core.fsmonitor=false".to_owned(),
-        format!("core.hooksPath={}", no_hooks.display()),
+        "core.quotePath=false".into(),
+        "core.fsmonitor=false".into(),
+        hooks_path,
         // Git from 2.38 on takes no directory for a bare repository that
         // nobody named.
-        "safe.bareRepository=explicit".to_owned(),
+        "safe.bareRepository=explicit".into(),
         // Another value has git start itself in the submodule.
-        "diff.submodule=short".to_owned(),
+        "diff.submodule=short".into(),
     ]
 }
 
@@ -710,12 +712,12 @@ fn run(
     cancelled: impl Fn() -> bool,
 ) -> Result<Finished, Stopped> {
     let program = program()?;
-    let mut args = vec!["--no-pager".to_owned()];
+    let mut args: Vec<OsString> = vec!["--no-pager".into()];
     for setting in fixed_settings(&program) {
-        args.extend(["-c".to_owned(), setting]);
+        args.extend(["-c".into(), setting]);
     }
-    args.extend(["-C".to_owned(), dir.display().to_string()]);
-    args.extend(call.args.iter().cloned());
+    args.extend(["-C".into(), dir.into()]);
+    args.extend(call.args.iter().map(OsString::from));
     let env = VARIABLES
         .iter()
         .map(|(name, value)| (name.into(), value.map(OsString::from)))
