@@ -175,6 +175,33 @@ fn a_listing_asks_only_where_its_links_lead() {
     assert_eq!(asked, links);
 }
 
+#[test]
+fn guard_links_that_stay_are_listed_as_before() {
+    let desk = Desk::new();
+    let dir = &desk.place.dir;
+    link_to(&dir.join("d"), ".real/dir");
+    link_to(&dir.join("f.md"), ".real/file.md");
+    link_to(&dir.join("gone"), "nowhere");
+    let (mut session, place, _) = desk.session();
+    let entry = listed(&mut session, &place, "d");
+    assert_eq!(entry["kind"], "symlink");
+    assert!(entry.get("error").is_none(), "{entry}");
+    let entry = listed(&mut session, &place, "f.md");
+    assert_eq!(entry["size"], 7, "{entry}");
+    let entry = listed(&mut session, &place, "gone");
+    assert_eq!(entry["error"]["code"], 1001, "{entry}");
+
+    call(&mut session, "dir.open", json!({"path": place.dir}));
+    let text = call(&mut session, "doc.text", json!({}));
+    let first = text["text"].as_str().unwrap().lines().next().unwrap();
+    assert!(first.starts_with("d/"), "a directory comes first: {first}");
+    call(
+        &mut session,
+        "dir.expand",
+        json!({"path": place.dir.join("d")}),
+    );
+}
+
 // The preview.
 
 /// The preview of the entry `mm…` of the open directory.
@@ -229,6 +256,16 @@ fn the_preview_looks_again_whether_an_entry_leads_away() {
     assert_eq!(answer.unwrap_err().kind(), "doc.unreadable");
 }
 
+#[test]
+fn guard_the_preview_of_a_link_that_stays_is_of_what_it_leads_to() {
+    for (real, kind) in [(".real/dir", "directory"), (".real/file.md", "document")] {
+        let desk = Desk::new();
+        link_to(&desk.place.dir.join("mm"), real);
+        let (mut session, place, _) = desk.session();
+        assert_eq!(preview(&mut session, &place).unwrap()["kind"], kind);
+    }
+}
+
 // The next file.
 
 fn step(session: &mut Session, place: &Place, from: &str, direction: &str) -> PathBuf {
@@ -248,6 +285,15 @@ fn the_next_file_is_none_behind_a_link_that_leads_away() {
         assert_eq!(arrived, place.dir.join(to), "{direction}");
     }
     watched.assert_no_contact("dir.sibling");
+}
+
+#[test]
+fn guard_the_next_file_may_be_a_link_that_stays() {
+    let desk = Desk::new();
+    link_to(&desk.place.dir.join("m.md"), ".real/file.md");
+    let (mut session, place, _) = desk.session();
+    let arrived = step(&mut session, &place, "a.md", "next");
+    assert_eq!(arrived, place.dir.join(".real/file.md"));
 }
 
 // The completion of a path.
@@ -272,4 +318,33 @@ fn completion_takes_a_link_that_leads_away_for_no_directory() {
     watched.assert_no_contact("prompt.complete");
 }
 
+#[test]
+fn guard_completion_goes_on_through_a_link_that_stays() {
+    let desk = Desk::new();
+    link_to(&desk.place.dir.join("m"), ".real/dir");
+    let (mut session, place, _) = desk.session();
+    let candidates = completed(&mut session, &place, "m");
+    assert_eq!(candidates, json!(["m/"]));
+    let candidates = completed(&mut session, &place, "m/");
+    assert_eq!(candidates, json!(["m/x.md"]));
+}
+
 // The entry that the reader opens.
+
+#[test]
+fn guard_entering_a_link_that_leads_away_opens_what_it_leads_to() {
+    for (name, real) in [("m", "dir"), ("m.md", "file.md")] {
+        let desk = Desk::new();
+        desk.away(name, real);
+        let (mut session, place, _) = desk.session();
+        call(&mut session, "dir.open", json!({"path": place.dir}));
+        call(
+            &mut session,
+            "dir.find",
+            json!({"text": name, "direction": "next"}),
+        );
+        let entered = call(&mut session, "dir.enter", json!({}));
+        let path = place.dir.join(".real").join(real);
+        assert_eq!(entered["location"]["path"], path.to_str().unwrap());
+    }
+}

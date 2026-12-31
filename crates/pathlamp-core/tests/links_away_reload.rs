@@ -53,3 +53,18 @@ fn a_file_that_leads_away_by_now_is_as_one_that_is_gone() {
         }
     }
 }
+
+#[test]
+fn guard_a_file_that_is_a_link_that_stays_by_now_is_read() {
+    let place = Place::new();
+    let file = place.write("a.md", "# Before\n");
+    place.write("real.md", "# After\n");
+    let mut session = Session::new();
+    session.set_sight(Arc::new(Watched::default()).sight());
+    call(&mut session, "doc.open", json!({"path": file}));
+    fs::remove_file(&file).unwrap();
+    link_to(&file, "real.md");
+    call(&mut session, "doc.reload", json!({}));
+    let after = text(&mut session);
+    assert!(after.as_str().unwrap().contains("After"), "{after}");
+}

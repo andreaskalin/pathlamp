@@ -60,6 +60,16 @@ fn a_file_replaced_by_a_link_that_leads_away_is_reported_whatever_it_leads_to() 
     assert_eq!(reported, Some(vec![place.dir.join("a.md")]));
 }
 
+#[test]
+fn guard_a_file_replaced_by_a_link_that_stays_is_looked_at() {
+    let place = Place::new();
+    let reported = reported(&place, |link| {
+        link_to(link, "real.md");
+        link.with_file_name("real.md")
+    });
+    assert_eq!(reported, None, "it looks as it was read");
+}
+
 // A tree.
 
 struct Tree {
