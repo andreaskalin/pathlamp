@@ -3,8 +3,11 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::Duration;
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use pathlamp_platform::signals::{self, Signal};
 use pathlamp_ptytest::{Harness, Modes, Options, Screen, Size};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -80,4 +83,60 @@ fn guard_sigterm_ends_a_process_whose_sigtstp_waits_for_the_output() {
     wait_for(&harness, |s| s.contains("status=143") && prompt_last(s));
     let output = String::from_utf8_lossy(&harness.output()).into_owned();
     assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+}
+
+/// Raw mode could not be switched off as the job stopped, and the shell ends
+/// it as its `kill` does: `SIGTERM`, then `SIGCONT`, in the background. To
+/// switch it off from there would stop the process again (`SIGTTOU`), for
+/// ever. Nothing is written on the shell's screen either.
+///
+/// `bash`, which gives the terminal its modes back when a job stops.
+/// The state of the process `pid`, as `ps` calls it (`T` is stopped); empty
+/// once it is reaped.
+fn state_of(pid: u32) -> String {
+    let told = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps runs");
+    String::from_utf8_lossy(&told.stdout).trim().to_owned()
+}
+
+#[test]
+fn a_stopped_process_that_has_something_left_ends_when_it_is_killed() {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let arguments = ["--norc", "--noprofile", "--noediting", "-i"];
+    let harness = Harness::spawn(Path::new("/bin/bash"), &arguments, SIZE, options).unwrap();
+    wait_for(&harness, prompt_last);
+    let fixture = env!("CARGO_BIN_EXE_pathlamp-term-fixture");
+    let line = format!("'{fixture}' pid fail-raw-mode enter hold\n");
+    harness.send_keys(&line).unwrap();
+    wait_for(&harness, |s| s.contains("fixture holding"));
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    let (_, pid) = output.split_once("\npid ").unwrap();
+    let pid: u32 = pid.split('\r').next().unwrap().parse().unwrap();
+
+    signals::send(pid, Signal::Tstp).unwrap();
+    wait_for(&harness, |s| s.contains("Stopped") && prompt_last(s));
+    let stopped = harness.output().len();
+    harness.send_keys("kill %1\n").unwrap();
+    // Gone, or only its status left.
+    let limit = Instant::now() + TIMEOUT;
+    while !matches!(state_of(pid).chars().next(), None | Some('Z')) {
+        if Instant::now() >= limit {
+            let state = state_of(pid);
+            let _ = signals::send(pid, Signal::Kill);
+            panic!("it runs on, or stands stopped: {state:?}");
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    harness
+        .send_keys(&format!("wait {pid}; echo status=$?\n"))
+        .unwrap();
+    wait_for(&harness, |s| s.contains("status=143") && prompt_last(s));
+    let after = String::from_utf8_lossy(&harness.output()[stopped..]).into_owned();
+    assert!(!after.contains("\x1b[?"), "{after:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{after:?}");
 }
