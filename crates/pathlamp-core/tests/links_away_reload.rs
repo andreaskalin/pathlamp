@@ -54,6 +54,27 @@ fn a_file_that_leads_away_by_now_is_as_one_that_is_gone() {
     }
 }
 
+/// What comes after the refused reload asks where the project of the
+/// document is, and does not look behind the link for that either: what is
+/// there says here that it is a project of its own.
+#[test]
+fn a_document_that_leads_away_by_now_is_not_looked_at_for_its_project() {
+    let place = Place::new();
+    place.directory(".git");
+    let file = place.write("docs/a.md", "# Before\n");
+    let mut session = Session::new();
+    session.set_sight(Arc::new(Watched::default()).sight());
+    call(&mut session, "doc.open", json!({"path": file}));
+    let before = call(&mut session, "nav.breadcrumbs", json!({}));
+
+    fs::remove_file(&file).unwrap();
+    fs::create_dir_all(link_to_share(&file).join(".git")).unwrap();
+    session.dispatch("doc.reload", json!({})).unwrap_err();
+    let root = call(&mut session, "fs.root", json!({}));
+    assert_eq!(root["root"], place.dir.to_str().unwrap());
+    assert_eq!(call(&mut session, "nav.breadcrumbs", json!({})), before);
+}
+
 #[test]
 fn guard_a_file_that_is_a_link_that_stays_by_now_is_read() {
     let place = Place::new();
