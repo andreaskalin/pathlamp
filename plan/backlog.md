@@ -11,6 +11,12 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **The cursor is not marked after a search that is given up, on a diagram shown as written.** A mermaid diagram and a
+  paragraph, height 10: cursor mode on, search for `a` and accept, `=`, then type `ash` in a search and press esc. The
+  first cell was marked before the search and is not after it; the reported place is the same. Seen by a random test,
+  which can fail so in any run: `crates/pathlamp-tui/tests/drawn_search_property.rs` ("given up"), seed
+  `b0e8f227c7b1e63a756e7df832732523adff1682b8a1d258ab9b35a1d72e8c44`. Found 2026-12-31 by rows-share-their-prefixes,
+  and older than it; new in 0.3, as diagrams are.
 * **A key sequence of the reader's own does nothing in a prompt or among the hints.** With `"g b"` under `[keys.prompt]`,
   `: g b` types `b`: the contexts of the prompt, the hints and a question are taken off and put back after every key, and
   the keys typed so far go with them (`crates/pathlamp-tui/src/front_end.rs`). Single keys work. By reading and in test
