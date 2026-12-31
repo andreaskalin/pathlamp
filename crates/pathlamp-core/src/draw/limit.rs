@@ -163,3 +163,90 @@ impl Diagrams {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pathlamp_layout::Glyphs as LayoutGlyphs;
+    use pathlamp_model::Document;
+    use pathlamp_text::WidthOptions;
+    use serde_json::json;
+
+    use super::super::Drawings;
+    use super::*;
+    use crate::Session;
+
+    const SMALL: &str = "```mermaid\nflowchart TD\n    a[Alpha] --> b[Beta]\n```\n\n";
+    const LARGE: &str = "```mermaid\nflowchart TD\n    a --> b\n    b --> c\n    c --> d\n    \
+                         d --> e\n    e --> f\n    f --> g\n    g --> h\n    h --> i\n```\n\n";
+
+    /// A session with `text` open, and the document.
+    fn opened(text: &str) -> (Session, Document, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("doc.md");
+        std::fs::write(&path, text).unwrap();
+        let mut session = Session::new();
+        session.dispatch("doc.open", json!({"path": path})).unwrap();
+        let document = session.current_plain().unwrap().clone();
+        (session, document, dir)
+    }
+
+    /// The bytes kept of `document`.
+    fn kept(session: &Session, document: &Document) -> usize {
+        let slot = session.registry().state::<Drawings>().unwrap();
+        slot.of[&document.path].drawn_bytes()
+    }
+
+    fn command(session: &mut Session, params: serde_json::Value) -> serde_json::Value {
+        let handle = session.dispatch("doc.draw", params).unwrap();
+        session
+            .wait_job(handle["job"].as_str().unwrap(), None)
+            .unwrap()
+    }
+
+    /// With no client that asks, as in `pathlamp serve`.
+    #[test]
+    fn what_commands_have_drawn_is_within_the_limit_too() {
+        let (mut session, document, _dir) = opened(SMALL);
+        let draw = |session: &mut Session, width: usize| {
+            let told = command(session, json!({"block": "b1", "width": width}));
+            assert_eq!(told["rows"].as_array().map(Vec::len), Some(9), "{told}");
+        };
+        draw(&mut session, 40);
+        // Its answer is taken when the next begins.
+        draw(&mut session, 40);
+        let one = kept(&session, &document);
+        assert!(one > 0, "the premise");
+        session.limit_diagrams(one, one * 2);
+        for width in 41..48 {
+            draw(&mut session, width);
+            assert!(kept(&session, &document) <= one * 2, "at {width}");
+        }
+        // One that was dropped is drawn again.
+        draw(&mut session, 40);
+    }
+
+    /// A drawing over the limit of one cannot be drawn; one that had no room
+    /// may be, on another screen. For neither is anything under way.
+    #[test]
+    fn only_what_is_larger_than_one_may_be_cannot_be_drawn() {
+        let text = [LARGE, SMALL, &SMALL.replace("Alpha", "Gamma")].concat();
+        let (mut session, document, _dir) = opened(&text);
+        let all = |session: &mut Session| {
+            let measured = WidthOptions::default();
+            session.all_drawings(&document, 40, measured, LayoutGlyphs::Unicode)
+        };
+        let drawn = all(&mut session);
+        let small = drawn.get(&DrawnId::from("b2")).expect("the premise");
+        let pathlamp_layout::Drawing::Text(small) = small else {
+            panic!("a picture of a diagram");
+        };
+        let small = bytes(small);
+        session.limit_diagrams(small, small);
+        let drawn = all(&mut session);
+        let ids: Vec<&str> = drawn.keys().map(|id| id.block.as_str()).collect();
+        assert_eq!(ids, ["b2"]);
+        let cannot = ["b1", "b2", "b3"].map(|id| session.cannot_be_drawn(&document, id));
+        assert_eq!(cannot, [true, false, false]);
+        assert!(!session.drawings_under_way(&document));
+    }
+}
