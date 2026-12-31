@@ -332,8 +332,10 @@ fn two_writes_to_each_of_two_files() {
     for size in SIZES {
         let mut follower = Follower::on(size);
         let mut other = Written::new(&follower.project, "other.rs", size);
-        follower.reader.open(&other.path);
-        follower.reader.settle(READ);
+        let opened = follower.reader.open(&other.path);
+        if opened.get("job").is_some() {
+            release_one(&mut follower.reader);
+        }
         follower.write(300);
         follower.reload();
         other.write(200);

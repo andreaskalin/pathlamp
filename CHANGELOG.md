@@ -50,6 +50,9 @@ What a user notices in each version of pathlamp, newest first.
 * **A hit opens its file, whatever the file is called.** Enter in a list of results, and `pathlamp FILE:LINE`, failed
   or opened another file for names such as `c#/a.txt` or `My%20notes.md`. In a markdown link, `%23` and `%3A` are now
   a `#` and a `:` of the file's name, no longer the start of a heading or a line.
+* **Following goes on to the last of two quick writes.** When a file was written twice in quick succession,
+  `user.follow` could stay at the first change, or go on to line 1 a second later, and the list of changes said the
+  same. Both now have the line of the last text.
 * **Nothing of a strange markdown file is dropped or taken for something else.** A footnote's reference within more than
   16 levels of emphasis and links was not shown, and a NUL counted as a space, so that a damaged line could become a
   heading or a list. It is shown as `^@` now, as in any text file.

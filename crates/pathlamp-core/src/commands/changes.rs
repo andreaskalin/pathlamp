@@ -13,7 +13,9 @@
 //! found (`doc.reload`'s `line`), so the event comes after
 //! `doc.reloaded`, whichever of the change and the reload reached the
 //! session first. A reload is *noted* in the slot when it happens
-//! while the feed runs. A change to a document the file watcher
+//! while the feed runs. A change that arrives after the file was read for it
+//! is in that text when the file looks as it did then ([`ReadAt`]), and
+//! waits for a later reload when it does not. A change to a document the file watcher
 //! watches waits for its reload (held); one whose file the file
 //! watcher does not watch, or whose reload has not come within
 //! [`HOLD`], is reloaded by the drain itself. While a job reads the file
@@ -33,7 +35,7 @@ use std::time::{Duration, Instant};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
-use pathlamp_fs::{LinePos, target_of};
+use pathlamp_fs::{LinePos, stamp_of, target_of};
 use pathlamp_model::INITIAL_REVISION;
 use pathlamp_platform::regular::with_time_of_its_own;
 use schemars::JsonSchema;
@@ -45,7 +47,7 @@ use super::open::Open;
 use super::search::{Entry, results_document};
 use crate::config_files::ConfigLoad;
 use crate::jobs::Jobs;
-use crate::reading;
+use crate::reading::{self, ReadAt};
 use crate::watch::Watch;
 
 const NAME: &str = "user.changes";
@@ -100,8 +102,8 @@ struct Pending {
 /// A reload seen while the feed ran: the line it found.
 struct Noted {
     line: Option<usize>,
-    /// When the file was read for it.
-    read: Instant,
+    /// The read of the file for it.
+    read: ReadAt,
     at: Instant,
     /// Whether a change was told with it.
     told: bool,
@@ -163,15 +165,23 @@ impl Default for Changes {
 }
 
 impl Changes {
-    /// A reload of `path`, whose file was read at `read`, found `line` as the
-    /// first line that changed (`None`: none, or the reload failed). Kept
-    /// only while the feed runs.
-    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>, read: Instant) {
+    /// A reload of `path`, whose file was read as `read` says, found `line`
+    /// as the first line that changed (`None`: none, or the reload failed).
+    /// Kept only while the feed runs. A reload that finds none keeps the line
+    /// of the one before, when that has not been told or the file looked the
+    /// same: it is the line of the text there is.
+    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>, read: impl Into<ReadAt>) {
         if self.running.is_none() {
             return;
         }
         let now = Instant::now();
         self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
+        let read = read.into();
+        let line = line.or_else(|| {
+            let before = self.reloads.get(path)?;
+            let same = read.stamp.is_some() && before.read.stamp == read.stamp;
+            (same || !before.told).then_some(before.line)?
+        });
         let noted = Noted {
             line,
             read,
@@ -183,15 +193,21 @@ impl Changes {
 
     /// The line of the reload noted for `path` that counts for a change that
     /// arrived at `arrived`: any change from before the file was read is in
-    /// that text. One that arrived later, but not long after the reload, is
-    /// the one it was for when no other was and the file is not `reading`
-    /// again, for that text has it. `None` when the change is in no reload
-    /// yet.
+    /// that text. One that arrived later is in it when the file, which `path`
+    /// names, looks as it did at that read, and it is not `reading` again, for
+    /// that text is newer. Where the look of the file was not taken, it is the
+    /// one the reload was for when no other was and it arrived not long after.
+    /// `None` when the change is in no reload yet.
     fn line_of(&mut self, path: &str, arrived: Instant, reading: bool) -> Option<Option<usize>> {
         let noted = self.reloads.get_mut(path)?;
-        let is_late = reading || noted.told || noted.at + HOLD < arrived;
-        if arrived > noted.read && is_late {
-            return None;
+        if arrived > noted.read.at {
+            let is_in_it = match &noted.read.stamp {
+                Some(stamp) => stamp_of(Path::new(path)).as_ref() == Some(stamp),
+                None => !noted.told && noted.at + HOLD >= arrived,
+            };
+            if reading || !is_in_it {
+                return None;
+            }
         }
         noted.told = true;
         Some(noted.line)
@@ -204,7 +220,7 @@ impl Changes {
     fn note_unread(&mut self, path: &str, reload: bool) {
         let now = Instant::now();
         match self.reloads.get_mut(path) {
-            Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now,
+            Some(noted) if !noted.told && noted.at + HOLD >= now => noted.read = now.into(),
             _ => self.note_reload(path, None, now),
         }
         if !reload && let Some(noted) = self.reloads.get_mut(path) {
