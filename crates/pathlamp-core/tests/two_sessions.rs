@@ -301,3 +301,69 @@ proptest! {
         }
     }
 }
+
+/// Puts a file where the directory of `kind` is, so that nothing of
+/// that kind can be written.
+fn block(sandbox: &Sandbox, kind: &str) {
+    let dir = sandbox.state().join(kind);
+    fs::rename(&dir, sandbox.state().join("away")).unwrap();
+    fs::write(&dir, "").unwrap();
+}
+
+fn unblock(sandbox: &Sandbox, kind: &str) {
+    let dir = sandbox.state().join(kind);
+    fs::remove_file(&dir).unwrap();
+    fs::rename(sandbox.state().join("away"), &dir).unwrap();
+}
+
+/// Lets the next time stamp, in whole seconds, be a later one.
+fn a_second_later() {
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+}
+
+#[test]
+fn a_bookmark_that_could_not_be_written_is_added_beside_the_others_later() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    set(&mut two, "before");
+    block(&sandbox, "bookmarks");
+    set(&mut one, "failed");
+    unblock(&sandbox, "bookmarks");
+    set(&mut two, "after");
+    set(&mut one, "last");
+    let all = ["after", "before", "failed", "last"];
+    for session in [&mut one, &mut two, &mut sandbox.session()] {
+        assert_eq!(names(session), all);
+    }
+}
+
+#[test]
+fn a_visit_that_could_not_be_written_is_added_at_its_time() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    block(&sandbox, "visited");
+    open(&mut one, &sandbox, "b.md");
+    unblock(&sandbox, "visited");
+    a_second_later();
+    open(&mut two, &sandbox, "c.md");
+    open(&mut one, &sandbox, "d.md");
+    let all = ["d.md", "c.md", "b.md", "a.md"].map(|file| sandbox.path(file));
+    assert_eq!(visited(&mut one), all);
+    assert_eq!(visited(&mut two), all);
+}
+
+#[test]
+fn a_search_that_could_not_be_written_is_added_at_its_time() {
+    let sandbox = Sandbox::new();
+    let (mut one, mut two) = (sandbox.session(), sandbox.session());
+    search(&mut two, "before");
+    block(&sandbox, "search-history");
+    search(&mut one, "failed");
+    unblock(&sandbox, "search-history");
+    a_second_later();
+    search(&mut two, "after");
+    search(&mut one, "last");
+    let all = ["last", "after", "failed", "before"];
+    assert_eq!(searches(&mut one), all);
+    assert_eq!(searches(&mut two), all);
+}
