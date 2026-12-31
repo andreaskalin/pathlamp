@@ -63,8 +63,9 @@
 //! `stalled-enter` (the main thread enters; a signal then ends the process).
 //! Raw mode is on again once it has come that far.
 //! `fail-writing` and `fail-raw-mode` make the next giving back fail, in
-//! what it writes or in switching raw mode off, and `failing-leave` leaves
-//! and expects that.
+//! what it writes or in switching raw mode off, and `fail-mouse-off` in
+//! switching mouse reporting off alone; `failing-leave` leaves and expects
+//! the failure.
 //! `suspend-panic` suspends as Ctrl-Z does and panics at once when that
 //! returns, and `slow-clean-up` has each panic take a while after the
 //! terminal is given back. `stalled-tstp` holds standard output, sends this
@@ -933,6 +934,10 @@ fn main() -> ExitCode {
             }
             "fail-raw-mode" => {
                 lifecycle::fail_once(lifecycle::Fails::RawModeOff);
+                Ok(())
+            }
+            "fail-mouse-off" => {
+                lifecycle::fail_once(lifecycle::Fails::MouseOff);
                 Ok(())
             }
             "failing-leave" => failing_leave(),

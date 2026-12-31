@@ -448,6 +448,8 @@ pub enum Fails {
     TakeOver,
     /// The writing of the modes that are given back: nothing of them is.
     GivingBack,
+    /// The switching off of mouse reporting, and no other part.
+    MouseOff,
     /// The switching off of raw mode.
     RawModeOff,
 }
@@ -695,7 +697,10 @@ fn give_back_modes(mouse: bool, modes: Modes) -> io::Result<()> {
         stdout.write_all(sequence.as_bytes())?;
         stdout.flush()
     };
-    let mouse = mouse::switch(mouse, false).map_or(Ok(()), |off| write(&off));
+    let mouse = mouse::switch(mouse, false).map_or(Ok(()), |off| {
+        injected(Fails::MouseOff)?;
+        write(&off)
+    });
     let popped = if take_title_push() {
         write(title::POP)
     } else {
