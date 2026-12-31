@@ -452,6 +452,39 @@ fn scripts_get_directories_of_their_own_which_are_removed_after() {
     }
 }
 
+/// A directory that nobody may write in, with a file, cannot be removed:
+/// the script passes, and the home left behind is named. (Root may remove
+/// it, so the test says nothing when run by root.)
+#[cfg(unix)]
+#[test]
+fn a_home_of_a_script_that_cannot_be_removed_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = Scratch::new(CLEAN);
+    let body = "mkdir \"$HOME/locked\"\n: >\"$HOME/locked/file\"\nchmod 500 \"$HOME/locked\"\n\
+                printf '%s' \"$HOME\" >\"$SEEN\"\n";
+    let bin = add_script(&scratch, "locks", body, "");
+    let seen = scratch.0.path().join("seen");
+    let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["scripts", "--bin", bin.to_str().unwrap(), "--root"])
+        .arg(scratch.0.path())
+        .env("TMPDIR", scratch.0.path())
+        .env("SEEN", &seen)
+        .output()
+        .unwrap();
+    let home = PathBuf::from(fs::read_to_string(seen).unwrap());
+    let left = home.exists();
+    // So that the scratch directory can be removed.
+    if left {
+        let locked = home.join("locked");
+        fs::set_permissions(locked, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    let said = stderr(&out);
+    assert_eq!(said.contains(home.to_str().unwrap()), left, "{said}");
+}
+
 #[test]
 fn scripts_run_with_the_given_binary_first_on_the_path() {
     let scratch = Scratch::new(CLEAN);
