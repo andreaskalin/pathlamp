@@ -14,7 +14,8 @@
 //! press and its release at the same cell are a click, and a release
 //! at another cell a drag from the press to the release. Each motion
 //! with the button held is a motion from the press cell to the
-//! pointer, so that a client can follow a drag before it ends. The
+//! pointer, so that a client can follow a drag before it ends. A press
+//! alone is no event, but for the first after the focus came. The
 //! [`Decoder`](super::Decoder) owns one, so the state of a gesture
 //! lives with the one place every byte of input goes through; the
 //! reports are the unit that is parsed, so a report split over reads
@@ -162,15 +163,19 @@ fn cell_number(number: u16) -> Option<u16> {
 #[derive(Debug, Default)]
 pub struct MouseAggregator {
     held: Option<(Button, Cell)>,
+    /// The focus came, and no button was pressed since.
+    came: bool,
 }
 
 impl MouseAggregator {
     /// The terminal reports that the focus came (`gained`) or went. A
     /// press that is held is forgotten: its release may have gone to
     /// another pane, and zellij never tells of it, so that the next one is
-    /// that of another click.
-    pub fn focus(&mut self, _gained: bool) {
+    /// that of another click. The first press after the focus came is told
+    /// ([`MouseEvent::Press`]).
+    pub fn focus(&mut self, gained: bool) {
         self.held = None;
+        self.came = gained;
     }
 
     /// The gesture `report` completes or carries on, if it does.
@@ -179,7 +184,7 @@ impl MouseAggregator {
             MouseReport::Wheel(direction, at) => Some(MouseEvent::Wheel { direction, at }),
             MouseReport::Press(button, at) => {
                 self.held = Some((button, at));
-                None
+                std::mem::take(&mut self.came).then_some(MouseEvent::Press { button, at })
             }
             MouseReport::Motion(button, to) => {
                 let (_, from) = self.held.filter(|(held, _)| *held == button)?;

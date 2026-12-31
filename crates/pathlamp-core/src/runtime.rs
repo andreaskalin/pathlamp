@@ -19,7 +19,9 @@
 //!    a resize is passed to the front end, and it and a resume ask for a
 //!    full present; a mouse gesture is passed to the front end, which
 //!    dispatches the commands it stands for at the cells it happened
-//!    at ([`FrontEnd::gesture`]); a paste is passed to the front end
+//!    at ([`FrontEnd::gesture`]); a focus report is told to it, and a
+//!    press only when it came within [`FOCUS_PRESS`] after the focus did
+//!    ([`Mouse::Press`]); a paste is passed to the front end
 //!    too, which alone knows whether it has somewhere to put it
 //!    ([`FrontEnd::paste`]); a job's worker finishing collects the
 //!    finished jobs (`job.finished` is published then).
@@ -35,7 +37,7 @@
 //! **A key whose command waits.** A key's command that needs an answer of
 //! the search worker which does not come within the wait of a turn is put
 //! back, and runs when the answer is there: the worker wakes the loop as
-//! one of a job does. The keys, pastes and mouse gestures after it are kept
+//! one of a job does. The keys, pastes, mouse gestures and focus reports after it are kept
 //! behind it, and are applied in their order after it. Escape and `ctrl-c` drop them all;
 //! so does another client that moves the location or the view, or closes the
 //! prompt that the key was to end
@@ -54,7 +56,7 @@
 use std::collections::VecDeque;
 use std::io;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use pathlamp_command::Error;
 use pathlamp_keymap::{Key, KeyCode, Modifiers};
@@ -62,6 +64,10 @@ use serde_json::{Value, json};
 
 use crate::wire;
 use crate::{KeyFeed, Ran, Session};
+
+/// How long after the focus came back a press may be the one that brought
+/// it: a terminal that passes that press on sends it at once.
+pub const FOCUS_PRESS: Duration = Duration::from_millis(100);
 
 /// What the loop needs from the client that shows the session.
 pub trait FrontEnd {
@@ -326,10 +332,12 @@ pub struct Runtime<F: FrontEnd> {
     events: Receiver<Event<F::Size>>,
     /// When the pending key sequence resolves without another key.
     key_deadline: Option<Instant>,
-    /// The keys, pastes and gestures behind a key whose command waits.
+    /// The keys, pastes, gestures and focus reports behind a key whose command waits.
     behind: VecDeque<Event<F::Size>>,
     /// When the front end wants to send more.
     again: Again,
+    /// When the focus came, until it goes or a button is pressed.
+    focus_came: Option<Instant>,
     /// `None` for the real time.
     clock: Option<Box<dyn Clock + Send>>,
 }
@@ -382,6 +390,7 @@ impl<F: FrontEnd> Runtime<F> {
             key_deadline: None,
             behind: VecDeque::new(),
             again: Again::Idle,
+            focus_came: None,
             clock: None,
         }
     }
@@ -530,6 +539,17 @@ impl<F: FrontEnd> Runtime<F> {
     /// Applies `event`, or keeps it behind the key whose command waits, and
     /// then what waits, as far as it can.
     fn apply(&mut self, event: Event<F::Size>, batch: &mut Batch) {
+        // By when they come, however long they are kept behind a key.
+        match event {
+            Event::Focus { gained } => self.focus_came = gained.then(|| self.now()),
+            Event::Mouse(Mouse::Press { .. }) => {
+                let came = self.focus_came.take();
+                if came.is_none_or(|came| self.now() > came + FOCUS_PRESS) {
+                    return;
+                }
+            }
+            _ => {}
+        }
         match event {
             Event::Key(key) if self.session.search_awaited() && ends_waiting(key) => {
                 self.behind.clear();
@@ -540,7 +560,11 @@ impl<F: FrontEnd> Runtime<F> {
                     self.dispatched(batch);
                 }
             }
-            Event::Key(_) | Event::Paste(_) | Event::PasteCut(_) | Event::Mouse(_)
+            Event::Key(_)
+            | Event::Paste(_)
+            | Event::PasteCut(_)
+            | Event::Mouse(_)
+            | Event::Focus { .. }
                 if self.session.search_awaited() =>
             {
                 self.behind.push_back(event);
@@ -664,7 +688,7 @@ impl<F: FrontEnd> Runtime<F> {
                     batch.full |= full;
                 }
             }
-            Event::Focus { .. } => {}
+            Event::Focus { .. } => self.front_end.focus(&mut self.session),
             Event::Paste(text) => {
                 // A paste is not a key: the pending sequence has no
                 // timeout left to wait for.
