@@ -429,9 +429,7 @@ fn hidden_prefix(line: &str, rendered: &str) -> usize {
     /// The longest text of its own that is looked for.
     const OWN: usize = 64;
     let prefix = &line.as_bytes()[..line_prefix(line)];
-    let shown = |own: &[u8]| {
-        rendered.as_bytes().starts_with(own)
-    };
+    let shown = |own: &[u8]| rendered.as_bytes().starts_with(own);
     // With nothing before it, a `>` is a marker.
     let from = usize::from(rendered.starts_with('>')).max(prefix.len().saturating_sub(OWN));
     (from..prefix.len())
