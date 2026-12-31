@@ -72,3 +72,31 @@ fn the_rules_before_and_after_the_line_hold_in_each_ignore_file() {
         );
     }
 }
+
+/// As it does for git, which compares bytes. A system whose names are
+/// characters cannot have such a file, and there is nothing to leave out.
+#[cfg(unix)]
+#[test]
+fn a_rule_in_another_encoding_holds_for_the_names_in_it() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    for name in IGNORE_FILES {
+        let tree = Tree::new();
+        tree.write("kept.md", b"a\n");
+        tree.write(name, b"r\xe4ka\n*\xe5?\n");
+        for dir in [&b"r\xe4ka"[..], b"bl\xe5b"] {
+            let dir = tree.root.join(OsStr::from_bytes(dir));
+            if fs::create_dir(&dir).is_ok() {
+                fs::write(dir.join("a.md"), "a\n").unwrap();
+            }
+        }
+        let mut untold = Untold::new();
+        assert_eq!(tree.walked(), [Path::new("kept.md")], "{name}");
+        let told = untold.take();
+        assert!(
+            told.iter().all(|file| !file.path.starts_with(&tree.root)),
+            "{name}: {told:?}"
+        );
+    }
+}
