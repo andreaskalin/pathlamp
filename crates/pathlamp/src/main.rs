@@ -873,7 +873,10 @@ fn batch() -> io::Result<i32> {
     let mut line = Vec::new();
     loop {
         match read_bounded_line(&mut stdin, &mut line, MAX_REQUEST_LINE)? {
-            Line::Eof => return Ok(0),
+            Line::Eof => {
+                session.take_last_reports();
+                return Ok(0);
+            }
             Line::TooLong => {
                 writeln!(stdout, "{}", request_too_large_response())?;
                 stdout.flush()?;
