@@ -19,6 +19,7 @@ use std::ops::Range;
 use pathlamp_core::command::Error;
 use pathlamp_core::{Edition, Session, is_put_back};
 use pathlamp_layout::Cell;
+use pathlamp_text::TextStore;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 use serde_json::{Value, json};
@@ -50,25 +51,49 @@ pub(crate) fn refresh(session: &mut Session) {
         session.drawing(|session| session.dispatch("search.matches", params))
     });
     let edition = session.current_edition();
+    let document = session.current_plain();
+    let marked = document
+        .zip(edition)
+        .map(|(document, edition)| Marked {
+            path: document.path.clone(),
+            edition,
+            text: document.text.clone(),
+        });
     if let Some(view) = session.state_mut::<ViewState>() {
-        view.keep_marks(found, edition);
+        view.keep_marks(found, marked);
     }
+}
+
+/// The text the marks of a view are places in.
+pub(crate) struct Marked {
+    path: String,
+    edition: Edition,
+    text: TextStore,
 }
 
 impl ViewState {
     /// Keeps the marks `found` in the document of `edition`. While they are
-    /// looked for the ones there are stay, in the same text.
-    fn keep_marks(&mut self, found: Option<Result<Value, Error>>, edition: Option<Edition>) {
+    /// looked for the ones there are stay, in the same text and in one
+    /// that has only had more added to it.
+    fn keep_marks(&mut self, found: Option<Result<Value, Error>>, now: Option<Marked>) {
         let waits = matches!(&found, Some(Err(error)) if is_put_back(error));
-        if waits && self.marked == edition {
-            return;
+        if waits && let (Some(of), Some(now)) = (&mut self.marked, &now) {
+            if of.edition == now.edition {
+                return;
+            }
+            if of.path == now.path && now.text.extends(&of.text) {
+                // Compared once for each new text, not at every turn.
+                of.edition = now.edition;
+                of.text = now.text.clone();
+                return;
+            }
         }
         self.marks = found
             .and_then(Result::ok)
             .as_ref()
             .map(ranges)
             .unwrap_or_default();
-        self.marked = edition;
+        self.marked = now;
     }
 }
 
