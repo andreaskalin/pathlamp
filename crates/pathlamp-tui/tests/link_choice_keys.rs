@@ -4,6 +4,7 @@ mod less_links_common;
 mod no_watch;
 
 use less_links_common::*;
+use serde_json::json;
 
 const TAB: &str = "view.goto direction=next target=link";
 const CLEAR: &str = "view.clear_link";
@@ -74,5 +75,23 @@ fn in_less_an_esc_that_takes_something_back_runs_nothing() {
             usize::from(keys == "tab esc esc"),
             "{keys}: {ran:?}"
         );
+    }
+}
+
+/// `esc` is `search.clear` there: one press ends both.
+#[test]
+fn in_vi_and_emacs_esc_clears_the_highlight_and_the_choice() {
+    for profile in ["vi", "emacs"] {
+        let (mut view, _tmp) = opened("start.md", THREE, profile);
+        ok(&mut view, "search.start", json!({"pattern": "p1"}));
+        ok(&mut view, "search.accept", json!({}));
+        assert_eq!(
+            key(&mut view, "tab esc"),
+            [TAB, "search.clear"],
+            "{profile}"
+        );
+        let matches = ok(&mut view, "search.matches", json!({}));
+        assert_eq!(matches["matches"], json!([]), "{profile}");
+        dispatch(&mut view, "view.follow", json!({})).expect_err(profile);
     }
 }
