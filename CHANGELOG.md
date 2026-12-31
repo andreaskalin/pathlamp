@@ -227,8 +227,7 @@ What a user notices in each version of pathlamp, newest first.
 ## 0.2.4 (not released)
 
 A security fix for Windows. All versions before have the fault. If you use pathlamp on Windows in folders that others
-made, such as an unpacked archive or a shared disk, update. Linux and macOS, and the Linux version in WSL, do not have
-it.
+made, such as an unpacked archive or a shared disk, update. Linux and macOS do not have it.
 
 * **On Windows a link in a folder no longer makes pathlamp contact another computer before you open it.** A symbolic
   link or a junction can lead to a folder on a server. pathlamp looked through such links by itself, when it opened a
@@ -238,11 +237,11 @@ it.
   another server until you open it. A listing shows where it leads.
 
   What you may notice on Windows: git is not started for a project whose `.git` is, or names, a repository on another
-  server than the project's; settings files, `.gitignore` and `tags` behind such a link are left out, and you are told;
-  the same goes for a link of which pathlamp cannot tell where it leads. Links that stay on your computer, or on the
-  server that the project is on, work as before. Not covered is what git itself follows when you ask pathlamp about a
-  project's git: links and names inside a `.git` directory, and the `.git` of folders below the project. See
-  `docs/configuration.md`.
+  server than the project's; an `.editorconfig`, `.gitignore` or `tags` file behind such a link is left out, and you are
+  told; the same goes for a link of which pathlamp cannot tell where it leads. Links that stay on your computer, or on
+  the server that the project is on, work as before. Not covered is what git itself follows once you have asked
+  pathlamp about a project's git: links and names inside a `.git` directory, and the `.git` of folders below the
+  project. See `docs/configuration.md`.
 
 ## 0.2.3 (2026-12-31)
 
