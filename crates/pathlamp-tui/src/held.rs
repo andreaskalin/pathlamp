@@ -237,6 +237,11 @@ impl HeldPlace {
         self.offset.filter(|_| self.held.on_character)
     }
 
+    /// The offset the cursor mode had its column at, while it was on.
+    pub(crate) fn column(&self) -> Option<usize> {
+        self.held.column
+    }
+
     /// Whether the cursor mode was on.
     pub(crate) fn has_column(&self) -> bool {
         self.held.column.is_some()
@@ -309,7 +314,7 @@ impl DocView {
         }
         let line = match line {
             Some(line) => line,
-            None => self.told_line(self.position()?),
+            None => self.told_line(self.own_position()?),
         };
         let character = self.column_place().filter(|place| place.drawn);
         let offset = character.map_or(self.placed_in_row(), |place| Some(place.offset));
@@ -571,7 +576,7 @@ impl DocView {
     /// `line`, to be kept over a new layout ([`Self::show_held`]); `None`
     /// without a layout.
     pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
-        let shown = self.cursor_source_line()?;
+        let shown = self.row_source_line()?;
         let cursor = self.global_cursor();
         let starts = |row: usize| self.line_source(row).map(|shown| shown.bytes.start);
         let start = starts(self.cursor)?;
@@ -679,7 +684,7 @@ impl DocView {
         let cursor = self.global_cursor();
         self.placed = placed.map(|offset| (cursor, offset));
         let of_record = self.cursor_is_of_record();
-        if (by_text || of_record) && self.cursor_source_line() != Some(shown) {
+        if (by_text || of_record) && self.row_source_line() != Some(shown) {
             // The row starts on a line before: the text says which.
             self.placed = text.map(|text| (cursor, text));
         }
@@ -700,7 +705,7 @@ impl DocView {
     /// source line `line`, on that line also where the row starts with one
     /// before it. A paragraph's row goes by the line it starts with.
     pub(crate) fn place_on_line_of_row(&mut self, line: usize) {
-        if !self.cursor_is_of_record() || self.cursor_source_line() == Some(line) {
+        if !self.cursor_is_of_record() || self.row_source_line() == Some(line) {
             return;
         }
         let start = self.text.as_ref().and_then(|text| text.line_text(line));

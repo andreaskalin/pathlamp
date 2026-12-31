@@ -29,6 +29,10 @@ What a user notices in each version of pathlamp, newest first.
   selected. The click after it ends the selection, also one made with `v` or `V`, which it used to extend; the
   cursor then goes where you clicked. Inside tmux, and in a terminal that does not tell which pane has the focus, a
   click leaves the selection as it is; `esc` ends it.
+* **The wheel scrolls the text and leaves what you have selected.** One step of it used to stretch the selection, or to
+  move its end. Now you can look further and come back: `y` and `S` take what you marked, on the screen or not, and
+  the next key that moves the cursor, or scrolls, comes back and goes on from where it was, after a drag from the end
+  of the selection. A script scrolls the same way with `view.scroll` and `keep_selection`.
 * **`:` and the other prompts keep your selection and the cursor mode.** They ended both, so a command typed after `:`
   could not use what you had selected with `v` or `V`. Now it can, and `esc` in the prompt gives back what was there.
 * **In the less profile `enter` follows a link and opens an entry of a list**, and `tab` and `shift-tab` select the
