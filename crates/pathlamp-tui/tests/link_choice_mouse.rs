@@ -2,7 +2,6 @@
 //! it.
 
 mod mouse_common;
-mod no_watch;
 
 use mouse_common::*;
 use pathlamp_tui::EventLoop;
