@@ -214,3 +214,66 @@ fn it_focuses_no_pane_and_moves_no_cursor_there() {
     assert_eq!(focus(&mut terminal.view), "document");
     assert_eq!(terminal.marked(), before);
 }
+
+/// `three` to `delta` dragged by a press read with the focus report.
+#[test]
+fn guard_a_press_that_brings_the_focus_back_and_is_dragged_selects() {
+    for moved in [true, false] {
+        let mut terminal = Terminal::new(TEXT, "doc.txt");
+        terminal.select_lines();
+        let from = mouse_common::cell_of(&mut terminal.view, "three", 0);
+        let to = mouse_common::cell_of(&mut terminal.view, "delta", 4);
+        terminal.read(FOCUS_OUT);
+        terminal.pass(LATER);
+
+        terminal.read(&format!("{FOCUS_IN}{}", press(from)));
+        if moved {
+            terminal.read(&motion(to));
+        }
+        terminal.read(&release(to));
+
+        assert_eq!(
+            terminal.selected().as_deref(),
+            Some("three\ndelta"),
+            "moved: {moved}"
+        );
+    }
+}
+
+#[test]
+fn guard_a_drag_pressed_within_100_ms_of_the_focus_selects() {
+    let mut terminal = Terminal::new(TEXT, "doc.txt");
+    terminal.read(FOCUS_OUT);
+    terminal.pass(LATER);
+    terminal.read(FOCUS_IN);
+    terminal.pass(ms(50));
+
+    terminal.select_by_drag();
+}
+
+#[test]
+fn the_click_that_brings_the_focus_back_is_not_the_first_of_a_double_click() {
+    for select in [false, true] {
+        let mut terminal = Terminal::new(TEXT, "doc.txt");
+        if select {
+            terminal.select_lines();
+        }
+        let at = terminal.cell("epsilon");
+        terminal.read(FOCUS_OUT);
+        terminal.pass(LATER);
+        terminal.read(&format!("{FOCUS_IN}{}", press(at)));
+        terminal.read(&release(at));
+
+        terminal.pass(ms(150));
+        terminal.click(at);
+        assert_eq!(terminal.selected(), None, "selected before: {select}");
+
+        terminal.pass(ms(50));
+        terminal.click(at);
+        assert_eq!(
+            terminal.selected().as_deref(),
+            Some("epsilon"),
+            "selected before: {select}"
+        );
+    }
+}
