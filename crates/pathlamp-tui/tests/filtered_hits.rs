@@ -278,3 +278,68 @@ fn an_empty_filter_line_on_a_file_name_goes_back_to_it() {
     key(&mut view, "& enter");
     assert_eq!(at(&mut view), ("results:search.tree".to_owned(), second));
 }
+
+/// The match of the search that `view.goto target=result` goes to by
+/// `keys`, as the file's name and the line.
+fn step(view: &mut EventLoop, root: &std::path::Path, keys: &str) -> (String, u64) {
+    key(view, keys);
+    let (path, line) = at(view);
+    let name = std::path::Path::new(&path).strip_prefix(root);
+    let name = name.map_or(path.clone(), |name| name.to_string_lossy().into_owned());
+    (name, line)
+}
+
+fn hit(name: &str, line: u64) -> (String, u64) {
+    (name.to_owned(), line)
+}
+
+#[test]
+fn the_next_and_previous_result_are_those_the_narrowed_list_shows() {
+    let (mut view, _tmp, root) = searched();
+    narrow(&mut view, "apple");
+    assert_eq!(step(&mut view, &root, "esc n"), hit("a.txt", 2));
+    assert_eq!(step(&mut view, &root, "esc n"), hit("b.txt", 4));
+    assert_eq!(step(&mut view, &root, "esc n"), hit("b.txt", 4), "the last");
+    assert_eq!(step(&mut view, &root, "esc p"), hit("a.txt", 2));
+}
+
+#[test]
+fn a_hit_opened_from_a_narrowed_list_is_where_the_steps_go_on_from() {
+    let (mut view, _tmp, root) = searched();
+    narrow(&mut view, "pear");
+    cursor_on(&mut view, "pear needle", 0);
+    key(&mut view, "enter");
+    assert_eq!(step(&mut view, &root, "esc n"), hit("b.txt", 1));
+}
+
+#[test]
+fn the_whole_list_again_is_stepped_through_whole() {
+    let (mut view, _tmp, root) = searched();
+    narrow(&mut view, "apple");
+    key(&mut view, "& enter");
+    assert_eq!(step(&mut view, &root, "esc n"), hit("a.txt", 2));
+    assert_eq!(step(&mut view, &root, "esc n"), hit("a.txt", 4));
+}
+
+#[test]
+fn a_new_search_is_stepped_through_and_not_the_list_narrowed_before() {
+    let (mut view, _tmp, root) = searched();
+    narrow(&mut view, "apple");
+    assert_eq!(step(&mut view, &root, "esc n"), hit("a.txt", 2));
+    job(
+        &mut view,
+        "search.tree",
+        json!({"pattern": "pear", "path": root}),
+    );
+    assert_eq!(step(&mut view, &root, "esc n"), hit("b.txt", 1));
+}
+
+#[test]
+fn a_narrowed_list_with_no_match_says_so_and_goes_nowhere() {
+    let (mut view, _tmp, _root) = searched();
+    narrow(&mut view, "txt");
+    let fed = key(&mut view, "esc n");
+    let error = &fed["dispatched"][0]["error"];
+    assert_eq!(error["message"], "no match in the narrowed list", "{fed}");
+    assert!(at(&mut view).0.starts_with("results:filter_lines:"));
+}
