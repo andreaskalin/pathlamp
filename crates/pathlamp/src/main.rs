@@ -140,8 +140,9 @@ struct Cli {
     /// render FILE` for each FILE in turn, a file that fails reported
     /// on standard error and the status 1 at the end, and the place is
     /// ignored. `-` is the document on standard input, and so is no FILE
-    /// with standard input not a terminal; a document from standard
-    /// input cannot be reloaded, and `-` cannot be one of several FILEs.
+    /// with standard input not a terminal; it is read once, so
+    /// `doc.reload` shows only what has arrived since, and `-` cannot be
+    /// one of several FILEs.
     #[arg(value_name = "[+LINE | +G | +/PATTERN] FILE[:LINE[:COL]]...")]
     file: Vec<String>,
 }

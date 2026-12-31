@@ -1993,7 +1993,7 @@ user command and in a hook:
   `doc.reload` the next line waits until the new text is there.
 * After the last line the job waits in the same way before it finishes, so
   whoever waited for it (`--wait`, `user.finished`) finds the document
-  parsed.
+  parsed. A program that prints no line waits for nothing.
 * The viewer answers keys and other requests meanwhile, and the lines go on
   from where the reader is then. The lines of another program wait only
   if the current document is still being parsed when their turn comes.
@@ -2079,8 +2079,8 @@ missing`. That message comes once per hook until the next
 The hook is kept, and runs once its program is there.
 
 The environment is the session's state when the event is handled,
-which is in the same turn as it was published: for `doc.opened`,
-`PATHLAMP_FILE` is the file just opened. `doc.opened` comes for every
+which is in the same turn as it was published, but for a large file (see
+below): for `doc.opened`, `PATHLAMP_FILE` is the file just opened. `doc.opened` comes for every
 open, however the document got there: `doc.open`, the directory pane,
 a link, the file finder, a results list, `nav.goto`, and going back to
 a document that was closed. Moving to a document that is open already
@@ -2093,7 +2093,9 @@ closed before. So a program that asks back with `pathlamp ctl` finds the
 headings and the blocks. If you have gone on to another document by then,
 `PATHLAMP_FILE` and the other variables, and the `document` on the standard
 input, are still those of the file that was opened; the lines it prints
-run where you are. The hook on `doc.reloaded` does not run when the
+run where you are. A hook on `doc.opened` with `mode = "foreground"` takes
+the terminal at that time too, which for a very large file may be some
+seconds after the opening. The hook on `doc.reloaded` does not run when the
 parsed document takes the place of the text, for the file has not changed;
 the event itself is published on the socket. The lines that a hook prints
 wait for a large file as [those of a user
@@ -2117,7 +2119,10 @@ and of every job its lines start (`job.finished`, `user.finished`), are
 caused by that hook and by whatever caused it. A hook never runs for an event it caused, directly
 or through other hooks; another hook does. So a hook on `doc.opened`
 whose lines open a document does not run again for that open, and a
-hook on `job.finished` does not run again when its own job finishes.
+hook on `job.finished` does not run again when its own job finishes. The
+same holds for a large file that a hook's line opens or reloads, though the
+event comes later. When somebody else, or a change of the file, has asked for
+the same reload, the hook runs for that.
 
 **At most `hooks.rate_limit` runs a second** (default 20, at least 1)
 for each hook. Events beyond it in the same second are dropped for that
