@@ -79,6 +79,7 @@ impl Diagrams {
         let (mut seen, mut taken) = (HashSet::new(), 0);
         // Whether one was passed whose size is not known.
         let mut is_open = false;
+        let mut has_dropped = false;
         for nth in screen.outwards(self.blocks.len()) {
             let (id, at) = &self.blocks[nth];
             let Some(&width) = rooms.cells.get(&id.block) else {
@@ -97,7 +98,10 @@ impl Diagrams {
                     continue;
                 }
                 Some(Known::Drawn { bytes, .. }) => (*bytes, true),
-                Some(Known::Dropped(bytes)) => (*bytes, false),
+                Some(Known::Dropped(bytes)) => {
+                    has_dropped = true;
+                    (*bytes, false)
+                }
                 Some(Known::Not(_)) => continue,
             };
             if bytes > limits.one {
@@ -116,6 +120,11 @@ impl Diagrams {
             if !is_made && (is_on_screen || !is_open) {
                 plan.to_make.push((nth, *at, size));
             }
+        }
+        if !has_dropped {
+            // There may be room for all: beside the screen they are made in the
+            // order of the document.
+            (plan.to_make).sort_by_key(|(nth, ..)| (screen.distance(*nth) > 0, *nth));
         }
         plan
     }

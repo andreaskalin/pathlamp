@@ -23,8 +23,8 @@
 //! [`OnceLock`] of the answer, and the drawing is made once.
 //!
 //! **What a job tells.** That of a command tells the rows as JSON, which take
-//! many times the memory of the drawing. A client's own tells nothing: it takes
-//! its drawing from the answer. So no command is given such a job: while one is
+//! many times the memory of the drawing. A client's own names its block and no
+//! more: the client takes its drawing from the answer. So no command is given such a job: while one is
 //! under way, a command has a job of its own, which waits for the same answer
 //! and tells it. Which of the two a job is, is settled when it is started.
 //!
@@ -842,8 +842,8 @@ impl Drawings {
     /// Starts the jobs of what is missing of the drawings made of `document`,
     /// as far as there are threads for them: the formulas on the `screen`,
     /// which are one job, then the diagrams there is room for, those `on_screen`
-    /// first, then the other formulas. Formulas are drawn for `look`, or not at all. Whether it
-    /// started one.
+    /// first, then the other formulas. Formulas are drawn for `look`, or not at
+    /// all. Whether it started one.
     fn begin_missing(
         &mut self,
         document: &Document,
@@ -1250,8 +1250,8 @@ impl Text {
     }
 }
 
-/// Starts a job that tells of `block` what `answer` holds, or nothing when it
-/// is `for_view`. While the answer holds nothing, the job draws `source` first,
+/// Starts a job that tells of `block` what `answer` holds, or only names it when
+/// it is `for_view`. While the answer holds nothing, the job draws `source` first,
 /// or waits for the job that does.
 fn spawn(
     jobs: &mut Jobs,
@@ -1275,7 +1275,7 @@ fn spawn(
                 mermaid_text(&source, size.width, size.glyphs).map(Arc::new)
             });
             Ok(if for_view {
-                Value::Null
+                json!({"block": block})
             } else {
                 told(&block, answer)
             })
