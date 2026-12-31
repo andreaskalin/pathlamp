@@ -314,6 +314,11 @@ impl Resolver {
         &self.keys
     }
 
+    /// Whether `key` leaves a lone pending `esc` behind.
+    pub fn esc_lets_go(&self, _bindings: &impl KeyLookup, _key: Key) -> bool {
+        false
+    }
+
     /// True when no count or key is pending.
     pub fn is_empty(&self) -> bool {
         self.count.is_none() && self.keys.is_empty()
@@ -644,6 +649,52 @@ mod tests {
         assert_eq!(b.lookup(&ks("h")), Lookup::Both("H"));
         assert_eq!(b.lookup(&ks("z")), Lookup::Unbound);
         assert_eq!(b.lookup(&ks("a a")), Lookup::Unbound);
+    }
+
+    #[test]
+    fn an_esc_that_is_bound_and_a_prefix_runs_at_once_and_stays_pending() {
+        let b = bindings(&[("esc", "view.clear_link"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        assert_eq!(
+            r.feed(&b, k("esc")),
+            [
+                resolved("view.clear_link", None, "esc"),
+                Outcome::Pending { timeout: None }
+            ]
+        );
+        assert_eq!(r.pending(), "esc");
+        assert_eq!(
+            feed1(&mut r, &b, k("u")),
+            resolved("search.clear", None, "esc u")
+        );
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn a_lone_esc_lets_go_of_a_key_that_begins_no_sequence_with_it() {
+        let b = bindings(&[("esc", "view.clear_link"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        r.feed(&b, k("esc"));
+        for key in ["tab", "5", "j"] {
+            assert!(r.esc_lets_go(&b, k(key)), "{key}");
+        }
+        for key in ["u", "esc"] {
+            assert!(!r.esc_lets_go(&b, k(key)), "{key}");
+        }
+    }
+
+    #[test]
+    fn nothing_but_a_lone_esc_lets_a_key_go() {
+        let b = bindings(&[("g g", "view.top"), ("esc u", "search.clear")]);
+        let mut r = Resolver::new();
+        assert!(!r.esc_lets_go(&b, k("j")), "nothing pending");
+        r.feed(&b, k("g"));
+        assert!(!r.esc_lets_go(&b, k("j")), "g pending");
+        r.reset();
+        r.feed(&b, k("5"));
+        assert!(!r.esc_lets_go(&b, k("j")), "a count pending");
+        r.feed(&b, k("esc"));
+        assert!(!r.esc_lets_go(&b, k("j")), "esc took the count back");
     }
 
     fn arb_key() -> impl Strategy<Value = Key> {
