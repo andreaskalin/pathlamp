@@ -1133,11 +1133,11 @@ are not mentioned.
 
 Of an ignore file that is read, a part can be left out:
 
-* a rule with a wildcard (`*`, `?`, `[` or `{` with no `\` before it)
+* a rule with a wildcard (`*`, `?` or `[` with no `\` before it)
   after the first 2,000 of its file, or after the first 4,000 that are in
   force in one directory: those of its own files and of the directories
   above it;
-* a line that is longer than 4,096 bytes or opens more than 32 braces.
+* a line that is longer than 4,096 bytes.
 
 The other rules hold, in their order, and any number of rules without a
 wildcard do, wherever they are in the file. This is said too:
@@ -1145,6 +1145,35 @@ wildcard do, wherever they are in the file. This is said too:
 ```text
 pathlamp: /home/you/clone/.gitignore is left out in part: it has more than 2000 rules with wildcards, of which the first 2000 hold
 ```
+
+### What an ignore file means
+
+A rule in a `.gitignore`, an `.ignore` or a `.git/info/exclude` means what
+it means to git, as `git help gitignore` has it. There is one syntax for
+all of them, also for an `.ignore`, which git does not read: `{a,b}` is the
+name of a file and no choice, for example. As in git, a rule is bytes: it
+holds in whatever encoding the file is, for the names in the same
+encoding, and a `?` or a class in brackets is for one byte, so that `é` in
+UTF-8 is `??`.
+
+Which files are left out differs from git in this:
+
+* **Tracked files.** Git never ignores a file that it tracks. pathlamp does
+  not ask git which these are, and leaves out all that the rules name.
+* **Letters are compared as they are written**, also where
+  `core.ignoreCase` is set, as git does by itself on macOS and Windows:
+  there `Build/` leaves out `build` for git and not for pathlamp. The
+  setting can come from any of git's configuration files, which a walk
+  does not read.
+* **Your own ignore file for all repositories** (`core.excludesFile`,
+  `~/.config/git/ignore`) is not read, for the same reason. Its rules hold in
+  a project when you put them in its `.git/info/exclude`.
+* **More files count.** The rules of the directories above the project hold
+  too, whether they are of a repository or not, and so does a
+  `.git/info/exclude` in any directory. In a linked worktree or a submodule,
+  where `.git` is a file, there is no `.git/info/exclude` to read.
+* **An `.ignore` wins** over every `.gitignore`.
+* **The limits above**: git has none of them.
 
 ## Long lines
 
