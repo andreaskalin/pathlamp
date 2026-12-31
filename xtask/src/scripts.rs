@@ -9,6 +9,7 @@
 
 use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -95,11 +96,23 @@ fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Res
     });
     let left = leftover_sockets(&runtime);
     let _ = fs::remove_dir_all(&runtime);
-    let _ = fs::remove_dir_all(&home);
+    remove_home(&home);
     let _ = fs::remove_file(&out_path);
     match (result, left) {
         (Ok(()), Some(left)) => Err(format!("left behind: {left}")),
         (result, _) => result,
+    }
+}
+
+/// Removes a script's home. One that cannot be removed is named on
+/// standard error, and the script's result stands; one that the script
+/// removed itself is no news.
+fn remove_home(home: &Path) {
+    match fs::remove_dir_all(home) {
+        Err(e) if e.kind() != ErrorKind::NotFound => {
+            eprintln!("xtask: scripts: cannot remove {}: {e}", home.display());
+        }
+        _ => {}
     }
 }
 
