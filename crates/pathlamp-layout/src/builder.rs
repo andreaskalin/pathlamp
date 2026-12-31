@@ -349,7 +349,7 @@ pub(crate) struct Builder<'a> {
     /// changes.
     context_drawn: Option<Drawn>,
     /// The context and the block's own prefixes of every row but the first:
-    /// forgotten with [`Builder::context_drawn`] and with the wrapping.
+    /// forgotten with [`Builder::context_drawn`] and when the wrapping is set.
     next_drawn: Option<Drawn>,
     /// Lists enclosing the block being laid out.
     pub list_depth: usize,
@@ -765,7 +765,6 @@ impl<'a> Builder<'a> {
     pub fn clear_wrap(&mut self) {
         debug_assert!(self.open.is_none(), "a line is open");
         self.wrapping = None;
-        self.next_drawn = None;
     }
 
     /// Break the lines that follow hard at the layout width, at unit
@@ -1094,8 +1093,8 @@ impl<'a> Builder<'a> {
     /// source runs from `start` to `end`.
     fn emit(&mut self, block: &str, before: &Drawn, items: Vec<Item>, start: usize, end: usize) {
         let mut runs: Vec<Run> = Vec::with_capacity(run_count(&items));
-        // As much room as a list takes at first, less for a short row.
-        let mut units = Vec::with_capacity(1 + items.len().min(3));
+        // Few rows have more, as a stretch of plain text is one unit.
+        let mut units = Vec::with_capacity(1 + items.len().min(2));
         let mut col = before.width;
         if col > 0 {
             units.push(Unit::single(0, col, None));
@@ -1192,9 +1191,10 @@ fn run_count(items: &[Item]) -> usize {
 
 /// The units of a row: one for the `cells` cells of all that is drawn before
 /// its text, if there are any, then `units`, whose columns are counted from
-/// the end of it.
-fn behind(cells: usize, units: Vec<Unit>) -> Vec<Unit> {
+/// the end of it. The list has no more room than it needs.
+fn behind(cells: usize, mut units: Vec<Unit>) -> Vec<Unit> {
     if cells == 0 {
+        units.shrink_to_fit();
         return units;
     }
     let mut all = Vec::with_capacity(1 + units.len());
