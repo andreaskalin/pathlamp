@@ -41,7 +41,7 @@ so that a change to the terminal's handling cannot break it unseen.
 
 **`input/mod.rs`** (20 of the first run; 2026-12-31; no fault of pathlamp):
 
-* Equivalent: 176, the guard with false, on Unix (the signal is never unsupported there; on Windows the tests of `console_input` should catch it, not run); 351, the guard with false (a read that follows a wait which said that there is something is not interrupted).
+* Equivalent: 176, the guard with false, on Unix (the signal is never unsupported there; on Windows the tests of `console_input` should catch it, not run); 351, the guard with false (input may be gone between the wait and the read, which then blocks where a signal can reach it; but the handlers are installed with `SA_RESTART`, so the read is begun again and is never told as interrupted).
 * Caught by a test that was there: 290, twice (`pause_waits_for_a_running_reader_to_acknowledge_and_not_for_one_that_is_not_running`); 297, 298 and 401 (the change itself hangs `pause`, and the three unit tests of it).
 * Tested now: 123 and 361 (`keys_are_dropped_while_that_is_asked_for_and_not_after`); 176, the guard with true and `!=` (`a_reader_that_cannot_listen_for_resizes_is_an_error`, Linux only); 251 (`a_reader_waits_without_limit_for_a_key_and_a_while_for_the_rest_of_one`); 337, three changes (`a_wait_that_a_signal_breaks_off_is_begun_again`, `a_wait_that_fails_is_told_and_not_tried_for_ever`, Linux only); 379 twice, 384 and 386 (`quiesce_waits_until_the_terminal_has_been_quiet_for_a_moment`); 417 (`what_was_typed_and_not_read_is_thrown_away`).
 
