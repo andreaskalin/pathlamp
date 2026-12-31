@@ -123,6 +123,8 @@ has answered the open questions that block it.
    limit missed on a slow runner is looked at, and the suite here
    decides before the merge. **Never a branch with a security fix that
    is not released**: whoever reads the branch reads the fault.
+   So look first at `git log origin/main..<branch>`: when it lists commits
+   that came in with `main`, `main` is pushed before the branch is.
    **Stress** (`cargo xtask stress`: the timing-sensitive tests, ten
    times, pinned to one CPU) runs once a week on `main`, in the
    daytime, and for a story that adds or changes threads, the main
