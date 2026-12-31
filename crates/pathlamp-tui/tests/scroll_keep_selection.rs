@@ -54,8 +54,14 @@ fn keep_selection_scrolls_the_text_alone_by_any_unit() {
             let case = format!("{name} {unit}");
             assert_eq!(got, json!({ "top": top, "line": top + 1 }), "{case}");
             assert_eq!(ok(&mut view, "sel.get", json!({})), marked, "{case}");
-            // At the selection's end, off the screen.
-            assert_eq!(cursor(&mut view)["line"], 6, "{case}");
+            // The cursor of the mode is told where it was left; outside it
+            // the cursor is on the screen, as ever.
+            let line = cursor(&mut view)["line"].as_u64().unwrap();
+            if name == "in the mode" {
+                assert_eq!(line, 6, "{case}");
+            } else {
+                assert!((top + 1..=top + 10).contains(&line), "{case}: {line}");
+            }
 
             scroll(&mut view, unit, -count, true);
 
