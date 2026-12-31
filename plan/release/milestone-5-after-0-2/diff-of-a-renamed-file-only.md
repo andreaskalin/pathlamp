@@ -17,12 +17,20 @@ so that no line is called new because of another file.
 
 ## Acceptance criteria
 
-- [ ] With `old` renamed to `new` and changed, and a directory `old` that has ordinary files, staged ones, or a submodule,
+- [x] With `old` renamed to `new` and changed, and a directory `old` that has ordinary files, staged ones, or a submodule,
       `git.diff` on `new` shows the rename and the changes of `new`, and nothing of `old/`.
-- [ ] The change marks of `new` are those of its own changes.
-- [ ] A rename without such a directory is shown as before.
+- [x] The change marks of `new` are those of its own changes.
+- [x] A rename without such a directory is shown as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-git, pathlamp-core. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* git is asked for the same diff as before, with its raw entries before the patch (`--patch-with-raw -z`). They name the files byte for byte, in the order of the patch's sections; the sections of other files are left out. When entries and sections do not match up, everything is kept: a file too many is better than a change lost.
+* The asked file's name is what git gives (`rev-parse --show-prefix`), so that it is right with `core.worktree` too; a file outside the work tree has "no changes". `diff.relative=false` is given to every git call. It costs one more process, some 1 ms.
+* `red` proven for ece54f153 and 188f8e090.
+* **Verified:** a fresh review, whose random test compared some 22,000 diffs with git's own sections. It found three faults, now mended: a file renamed and then removed had "no changes"; with prefixes that end in the old name a change was lost; long names with many blanks took seconds. The random test ran again on the mend (15,000 diffs) without a new fault.
+* **Known limits:** when git pairs the old name of a file renamed and then removed with another new file, the diff has "no changes". With `diff.autoRefreshIndex=false` the parts of other files can still be shown.
