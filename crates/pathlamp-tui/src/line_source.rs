@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn a_run_is_found_from_any_line_of_it() {
         let line = |row| pathlamp_layout::Line {
-            runs: Vec::new(),
+            runs: Default::default(),
             source: pathlamp_text::Range {
                 start: pathlamp_text::Pos {
                     offset: 0,

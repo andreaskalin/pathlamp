@@ -334,7 +334,7 @@ mod tests {
             col,
         };
         Line {
-            runs: Vec::new(),
+            runs: Default::default(),
             source: Range {
                 start: pos(start),
                 end: pos(end),
