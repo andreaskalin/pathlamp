@@ -13,11 +13,15 @@ so that another viewer in the project does not change what I run.
 
 ## Acceptance criteria
 
-- [ ] Session A lists, session B searches, A recalls index 1: A's second search as listed.
-- [ ] Without a listing before, the index is one of the present list.
+- [x] Session A lists, session B searches, A recalls index 1: A's second search as listed.
+- [x] Without a listing before, the index is one of the present list.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core
 * **Depends on:** nothing
 * **Points:** 1. **Model:** sonnet
+
+## Verification
+
+* 2026-12-31: red `672ffbe35`. The session keeps the list that `search.history` last gave; its own search or recall ends it.

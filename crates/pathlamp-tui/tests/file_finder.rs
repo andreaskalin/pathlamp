@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
 use pathlamp_core::Session;
-use pathlamp_core::command::Event as Published;
+use pathlamp_core::command::{CommandSpec, Error, Event as Published, Layer, Registry, Stability};
 use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
-use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+use pathlamp_tui::{Client, Event, EventLoop, Size, ViewState, Viewing};
 use serde_json::{Value, json};
 
 const SIZE: Size = Size {
@@ -648,6 +648,80 @@ fn a_failed_open_leaves_the_command_prompt_as_it_was() {
         )
         .unwrap_err();
     assert_eq!(no_list.kind(), "prompt.no_list", "still a command prompt");
+}
+
+/// Registers a command that answers `answer` whatever it is asked.
+fn answering(registry: &mut Registry, name: &'static str, answer: Value) {
+    let spec = CommandSpec::new(name, Layer::Primitive, Stability::Unstable, "A stub.");
+    registry
+        .register(spec, move |_: Value| Ok::<_, Error>(answer.clone()))
+        .unwrap();
+}
+
+/// A finder whose walk has listed `paths` and never ends: nothing runs
+/// it, and nothing tells of it again.
+fn walking_for_ever(paths: &[&str]) -> Registry {
+    let mut registry = Registry::new();
+    pathlamp_tui::register(&mut registry).unwrap();
+    let matches: Vec<Value> = paths
+        .iter()
+        .map(|path| json!({"path": path, "positions": []}))
+        .collect();
+    let found = json!({
+        "matches": matches, "root": "/nowhere", "files": 3, "complete": false, "job": "walk",
+    });
+    answering(&mut registry, "search.files", found);
+    answering(&mut registry, "doc.list", json!({"documents": []}));
+    answering(&mut registry, "nav.goto", json!({}));
+    registry.state_mut::<ViewState>().unwrap().attach(Size {
+        width: 60,
+        height: 12,
+    });
+    registry
+        .dispatch("prompt.open", json!({"kind": "files"}))
+        .unwrap();
+    assert!(drawn(&mut registry).contains("walking: 3 files"));
+    registry
+}
+
+fn drawn(registry: &mut Registry) -> String {
+    registry.dispatch("view.render", json!({})).unwrap()["lines"].to_string()
+}
+
+#[test]
+fn closing_the_finder_before_its_walk_has_ended_takes_the_walks_words_back() {
+    for close in ["prompt.abort", "prompt.accept"] {
+        let mut registry = walking_for_ever(&["src/main.rs"]);
+        registry.dispatch(close, json!({})).unwrap();
+        let shown = drawn(&mut registry);
+        assert!(!shown.contains("walking:"), "{close}: {shown}");
+    }
+}
+
+#[test]
+fn a_prompt_opened_over_a_walking_finder_takes_the_words_back_when_its_line_has_run() {
+    let mut registry = walking_for_ever(&[]);
+    registry
+        .dispatch("prompt.open", json!({"kind": "command"}))
+        .unwrap();
+    registry
+        .dispatch(
+            "prompt.edit",
+            json!({"action": "insert", "text": "doc.list"}),
+        )
+        .unwrap();
+    registry.dispatch("prompt.accept", json!({})).unwrap();
+    let shown = drawn(&mut registry);
+    assert!(!shown.contains("walking:"), "{shown}");
+}
+
+#[test]
+fn closing_the_finder_leaves_a_refusals_message() {
+    let mut registry = walking_for_ever(&[]);
+    registry.dispatch("prompt.accept", json!({})).unwrap_err();
+    registry.dispatch("prompt.abort", json!({})).unwrap();
+    let shown = drawn(&mut registry);
+    assert!(shown.contains("no file matches"), "{shown}");
 }
 
 #[test]
