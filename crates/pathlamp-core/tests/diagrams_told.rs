@@ -2,6 +2,8 @@
 //! command as it does alone (release 5, diagrams-take-little-memory): the
 //! viewer's own job may tell nothing, what a command is given may not change.
 //! And ordinary diagrams look as they did. These guards pass before the story.
+//!
+//! And what the viewer's own job tells: nothing of the rows.
 
 mod diagrams_common;
 
@@ -11,6 +13,7 @@ use diagrams_common::{Client, Gate, document, draw, ids, sequence, small};
 use pathlamp_core::Session;
 use pathlamp_core::command::{Event, code};
 use pathlamp_core::jobs::handle_job;
+use pathlamp_layout::{Drawing, DrawnId};
 use serde_json::{Value, json};
 
 /// What `doc.draw` answers in a session that draws nothing for itself.
@@ -181,4 +184,38 @@ fn ordinary_diagrams_are_drawn_as_they_were() {
     let drawn = client.finish();
     assert_eq!(drawn.len(), 6, "{}", document(&client.sources));
     client.assert_right(&drawn);
+}
+
+/// The rows of a drawing that the viewer asked for are in the drawings it is
+/// given, and nowhere else: not in the job, not in its events.
+#[test]
+fn the_viewers_own_job_tells_nothing_of_the_rows() {
+    let mut client = Client::of(vec![small(1), small(2)]);
+    let events = client.session.registry().bus().subscribe("*");
+    let drawn = client.finish();
+    assert!(
+        matches!(drawn.get(&DrawnId::from("b1")), Some(Drawing::Text(_))),
+        "the premise"
+    );
+    let events = finished(&events);
+    assert_eq!(events.len(), 4, "job.finished and doc.finished of both");
+    let names: Vec<&str> = events.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "job.finished",
+            "doc.finished",
+            "job.finished",
+            "doc.finished"
+        ]
+    );
+    for (name, data) in &events {
+        assert_eq!(data["state"], "done", "{name}");
+        assert_eq!(data["result"].get("rows"), None, "{name}: {data}");
+    }
+    for at in 0..2 {
+        let job = job_id(&mut client.session, at);
+        let status = status(&mut client.session, &job);
+        assert_eq!(status["result"].get("rows"), None, "{status}");
+    }
 }
