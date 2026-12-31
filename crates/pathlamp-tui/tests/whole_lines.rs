@@ -12,8 +12,8 @@ mod mouse_common;
 mod mouse_select_common;
 
 use mouse_select_common::*;
-use pathlamp_tui::EventLoop;
 use pathlamp_tui::mouse::MULTI_CLICK_INTERVAL;
+use pathlamp_tui::{Event, EventLoop, Size};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -418,6 +418,97 @@ fn sel_set_by_lines_marks_the_range_and_takes_its_lines() {
     assert_eq!(selected(&mut view).unwrap(), LONG[4..8]);
     assert_eq!(yanked(&mut view), LONG);
     ok(&mut view, "sel.set", json!({ "range": range }));
+    assert_eq!(yanked(&mut view), LONG[4..8]);
+}
+
+#[test]
+fn v_over_the_frame_of_a_code_block_takes_the_lines_of_the_source_between() {
+    let file = "Intro.\n\n```rust\nfn main() {}\n```\n\nAfter.\n";
+    let (mut view, _dir) = selecting(file, "doc.md", 40, 20);
+    let shown = screen(&mut view);
+    let top = shown.iter().position(|row| row.starts_with('┌')).unwrap() - 1;
+    // From the line above the block to the frame's top, and to the code.
+    rows(&mut view, 0, top);
+    assert_eq!(yanked(&mut view), "Intro.\n\n```rust\n");
+    rows(&mut view, top + 1, 0);
+    assert_eq!(yanked(&mut view), "Intro.\n\n```rust\nfn main() {}\n");
+}
+
+#[test]
+fn v_over_a_blank_row_of_the_layout_takes_no_line_for_it() {
+    let file = "# One\ntext\n# Two\n";
+    let (mut view, _dir) = selecting(file, "doc.md", 40, 20);
+    let shown = screen(&mut view);
+    let text = shown.iter().position(|row| row == "text").unwrap() - 1;
+    let spacer = text + 1;
+    assert_eq!(shown[spacer + 1], "", "{shown:?}");
+    rows(&mut view, spacer, spacer);
+    assert!(
+        dispatch(&mut view, "sel.get", json!({})).is_err(),
+        "a spacer alone selects nothing"
+    );
+    rows(&mut view, text, spacer);
+    assert_eq!(yanked(&mut view), "text\n");
+}
+
+#[test]
+fn v_on_a_row_of_a_results_list_takes_its_whole_line() {
+    let file = format!("first\n{LONG}\nthird\n");
+    let (mut view, _dir) = selecting(&file, "doc.txt", 40, 20);
+    ok(
+        &mut view,
+        "search.filter_lines",
+        json!({ "pattern": "seven" }),
+    );
+    let listed = ok(&mut view, "doc.text", json!({}))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let whole = listed.lines().find(|line| line.contains(LONG)).unwrap();
+    let shown = screen(&mut view);
+    let second = shown.iter().position(|row| row.contains("seven")).unwrap() - 1;
+    rows(&mut view, second, second);
+    let marked = selected(&mut view).unwrap();
+    assert!(marked.len() < LONG.len(), "a row: {marked:?}");
+    assert_eq!(yanked(&mut view).trim_end(), whole);
+}
+
+#[test]
+fn v_on_a_row_of_a_table_row_whose_cells_wrap_takes_its_source_line() {
+    let row = format!("| a | {LONG} |");
+    let file = format!("| k | v |\n|---|---|\n{row}\n| b | c |\n");
+    let (mut view, _dir) = selecting(&file, "doc.md", 40, 20);
+    let shown = screen(&mut view);
+    let second = shown.iter().position(|row| row.contains("seven")).unwrap() - 1;
+    rows(&mut view, second, second);
+    let marked = selected(&mut view).unwrap();
+    assert!(marked.len() < LONG.len(), "a row: {marked:?}");
+    assert_eq!(yanked(&mut view), format!("{row}\n"));
+}
+
+#[test]
+fn a_resize_between_marking_and_copying_takes_the_whole_line_still() {
+    for width in [25, 200] {
+        let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+        rows(&mut view, 3, 3);
+        let size = Size { width, height: 20 };
+        view.sender().send(Event::Resize(size)).unwrap();
+        view.turn().unwrap();
+        assert_eq!(yanked(&mut view), format!("{LONG}\n"), "{width} columns");
+    }
+}
+
+#[test]
+fn v_after_sel_set_by_lines_takes_the_characters_marked() {
+    let (mut view, _dir) = selecting(&text(), "doc.txt", 40, 20);
+    let range = json!({ "start": { "offset": 10 }, "end": { "offset": 14 } });
+    ok(
+        &mut view,
+        "sel.set",
+        json!({ "range": range, "mode": "line" }),
+    );
+    ok(&mut view, "sel.start", json!({ "mode": "char" }));
+    assert!(got(&mut view).get("taken").is_none());
     assert_eq!(yanked(&mut view), LONG[4..8]);
 }
 

@@ -323,6 +323,16 @@ proptest! {
             }
         }
         let expected = taken.map_or_else(|| got.clone(), str::to_owned);
+        // By lines what is taken is whole values, so `taken` is there
+        // whenever a marked one is not all of its value.
+        if matches!(way, Way::Keys { mode: "V", .. }) {
+            for value in expected.split('\n') {
+                let cell = cells.iter().any(|cell| cell == value);
+                prop_assert!(cell, "{value:?} is no whole value: {cells:?}, {got:?} marked");
+            }
+        } else {
+            prop_assert!(taken.is_none(), "by characters: {selected}");
+        }
         ok(&mut view, "sel.yank", json!({"target": "selection"}));
         prop_assert_eq!(copied().last().cloned(), Some(expected));
     }

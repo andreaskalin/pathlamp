@@ -49,6 +49,41 @@ fn the_send_key_pastes_the_whole_line() {
 }
 
 #[test]
+fn the_send_key_pastes_the_whole_lines_of_several_rows() {
+    isolated("the_send_key_pastes_the_whole_lines_of_several_rows", |s| {
+        let mut v = marked(&s, "");
+        v.pair(&s, "zellij", "terminal_4");
+        // The long line's last rows and the line after it.
+        for _ in 0..3 {
+            v.key("j");
+        }
+        v.key("S");
+        let sent = v.sent(&s, 1);
+        let lines = format!("{LONG}\nthird");
+        assert_eq!(sent, [paste("terminal_4", &refactor(&lines, 2))]);
+    });
+}
+
+#[test]
+fn the_send_key_pastes_the_whole_line_with_wrapping_off() {
+    isolated(
+        "the_send_key_pastes_the_whole_line_with_wrapping_off",
+        |s| {
+            let mut v = marked(&s, "");
+            v.pair(&s, "zellij", "terminal_4");
+            v.ok("sel.clear", json!({}));
+            v.ok("view.column", json!({ "enabled": false }));
+            v.ok("config.toggle", json!({ "name": "view.wrap" }));
+            v.ok("view.cursor", json!({ "index": 1 }));
+            v.key("V");
+            v.key("S");
+            let sent = v.sent(&s, 1);
+            assert_eq!(sent, [paste("terminal_4", &refactor(LONG, 2))]);
+        },
+    );
+}
+
+#[test]
 fn a_pick_in_the_list_of_panes_pastes_the_whole_line() {
     isolated("a_pick_in_the_list_of_panes_pastes_the_whole_line", |s| {
         let mut v = marked(&s, "");
