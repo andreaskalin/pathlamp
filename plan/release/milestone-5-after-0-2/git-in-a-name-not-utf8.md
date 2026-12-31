@@ -15,11 +15,18 @@ so that the answer is not an error, or that of another one.
 
 ## Acceptance criteria
 
-- [ ] In a directory whose name is not UTF-8, `git.status` lists the changes of the repository there, at its top and
+- [x] In a directory whose name is not UTF-8, `git.status` lists the changes of the repository there, at its top and
       in a directory below.
-- [ ] With a twin directory that has U+FFFD in its name, the answer is never the twin's.
+- [x] With a twin directory that has U+FFFD in its name, the answer is never the twin's.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-platform. **Split roles** (P100). Unix only: the tests need such a name.
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-31)
+
+* The arguments of `spawn::RunSpec` are the system's own strings (`Vec<OsString>`), so `-C` and `core.hooksPath` carry the bytes of the path.
+* `red` proven for 70df170db.
+* **Verified:** a fresh review found no fault in it.
+* Not mended, also in 0.2.2's way of doing it: `git.status` gives the paths of its entries as text, so that following one in such a directory can open the file of a twin.
