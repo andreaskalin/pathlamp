@@ -456,7 +456,10 @@ proptest! {
                         fails = wanted;
                     }
                     #[cfg(not(unix))]
-                    let _ = wanted;
+                    {
+                        // Stays false: no write fails here.
+                        fails &= wanted;
+                    }
                 }
             }
         }
