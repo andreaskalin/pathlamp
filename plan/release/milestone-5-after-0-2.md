@@ -149,7 +149,7 @@ is published moves there too (P136).
 * [x] [A click keeps the rows of a pane whose listing has changed, with wrapped names too](milestone-5-after-0-2/click-in-a-changed-listing-with-wrapped-names.md) — 1 pts (found 2026-12-28 by the review of pane-click-keeps-its-listing; split roles)
 * [x] [An application opened from pathlamp lives on when pathlamp has quit](milestone-5-after-0-2/opened-application-outlives-pathlamp.md) — 2 pts (found 2026-12-31 by the review of the system before 0.3; older; loses data)
 * [x] [`search.recall` runs the search that was listed](milestone-5-after-0-2/recall-runs-the-search-listed.md) — 1 pts (found 2026-12-31 by the same review; new in 0.3)
-* [ ] [A hook and a user command find a large file parsed](milestone-5-after-0-2/programs-wait-for-a-large-file.md) — 3 pts (found 2026-12-31 by a comparison with 0.2; worked in 0.2.2)
+* [x] [A hook and a user command find a large file parsed](milestone-5-after-0-2/programs-wait-for-a-large-file.md) — 3 pts (found 2026-12-31 by a comparison with 0.2; worked in 0.2.2)
 * [ ] [A key sequence of my own works though its first key has got a meaning](milestone-5-after-0-2/own-sequence-before-a-shipped-key.md) — 2 pts (found 2026-12-31 by a comparison with 0.2; worked in 0.2.2)
 * [ ] [A small file of diagrams does not take gigabytes](milestone-5-after-0-2/diagrams-take-little-memory.md) — 3 pts (found 2026-12-31 by the review of hostile files; new in 0.3; memory)
 

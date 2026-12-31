@@ -262,7 +262,12 @@ timeout = "5s"
 - Large data (selection, document text) goes on stdin, never in the
   environment.
 - `stdout = "commands"` means each output line is a command string or a
-  JSON-RPC request, executed in order.
+  JSON-RPC request, executed in order. The lines wait for a large file as
+  requests on one connection do: before each line, and before the job
+  finishes, while a job parses the current document or reads the file that
+  the line reloaded. The program's job is `running` meanwhile; cancelling
+  it drops the lines that are left. A program that prints no line waits for
+  nothing.
 - The command is then callable as `user.send_to_claude` from keys, the
   prompt and scripts.
 - Hooks bind user commands to events: `[hooks."doc.opened"]`.
