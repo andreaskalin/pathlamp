@@ -5,6 +5,7 @@ use pathlamp_term::CellSize;
 use pathlamp_term::pictures::{Next, Picture};
 
 use crate::bench::{Bench, part, picture, picture_for, whole};
+use crate::png;
 
 #[test]
 fn a_cell_without_a_width_or_a_height_shows_nothing() {
@@ -71,7 +72,13 @@ fn pictures_that_just_fill_the_store_are_both_kept() {
     };
     // 5120 by 4096 pixels of four bytes are 80 MB.
     let by_pixels = [900, 901].map(|length| picture_for(square, 320, 256, length));
-    let by_png = [0, 1].map(|_| picture(10, 5, HALF_OF_THE_PNGS));
+    // The PNG is longer than its noise by what wraps it.
+    let wrapping = png::noise(100, 100, HALF_OF_THE_PNGS, 0).len() - HALF_OF_THE_PNGS;
+    let by_png = [0, 1].map(|seed| {
+        let png = png::noise(100, 100, HALF_OF_THE_PNGS - wrapping, seed);
+        assert_eq!(png.len(), HALF_OF_THE_PNGS);
+        Picture::new(png, 100, 100)
+    });
     for (cell, photos) in [(square, by_pixels), (crate::bench::CELL, by_png)] {
         let mut bench = Bench::new();
         bench.caps.cell_size = Some(cell);
