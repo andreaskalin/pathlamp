@@ -161,3 +161,52 @@ fn guard_a_drag_after_the_focus_has_been_back_a_while_selects() {
 
     terminal.select_by_drag();
 }
+
+/// Two headings, and a line to select under the first.
+const HEADED: &str = "# One\n\nalpha beta\n\n## Two\n\nmore\n";
+
+/// A click on the entry `needle` of the pane `pane` changes nothing in a
+/// viewer that `new` makes, with a selection of the cursor mode or not.
+fn a_click_on_a_pane_entry_does_nothing(new: fn(&str, &str) -> Terminal, pane: &str, needle: &str) {
+    for command in [false, true] {
+        let mut terminal = new(HEADED, "doc.md");
+        terminal.ok("pane.toggle", json!({ "name": pane }));
+        terminal.ok("pane.focus", json!({ "name": "document" }));
+        if command {
+            terminal.ok(
+                "sel.set",
+                json!({"range": {"start": {"offset": 7}, "end": {"offset": 12}}}),
+            );
+        } else {
+            terminal.ok("view.cursor", json!({ "line": 3 }));
+            terminal.ok("sel.start", json!({ "mode": "line" }));
+        }
+        let entry = terminal.cell(needle);
+        assert!(entry.0 < 30, "the entry is in the pane: {entry:?}");
+        let before = terminal.marked();
+
+        terminal.click(entry);
+
+        assert_eq!(terminal.marked(), before, "{pane}, by command: {command}");
+    }
+}
+
+#[test]
+fn without_focus_reports_a_click_on_a_heading_of_the_outline_does_nothing() {
+    a_click_on_a_pane_entry_does_nothing(Terminal::new, "toc", "Two");
+}
+
+#[test]
+fn in_tmux_a_click_on_a_heading_of_the_outline_does_nothing() {
+    a_click_on_a_pane_entry_does_nothing(Terminal::in_tmux, "toc", "Two");
+}
+
+#[test]
+fn without_focus_reports_a_click_on_a_file_of_the_directory_does_nothing() {
+    a_click_on_a_pane_entry_does_nothing(Terminal::new, "dir", "third.md");
+}
+
+#[test]
+fn in_tmux_a_click_on_a_file_of_the_directory_does_nothing() {
+    a_click_on_a_pane_entry_does_nothing(Terminal::in_tmux, "dir", "third.md");
+}
