@@ -29,4 +29,4 @@ so that the answer is not an error, or that of another one.
 * The arguments of `spawn::RunSpec` are the system's own strings (`Vec<OsString>`), so `-C` and `core.hooksPath` carry the bytes of the path.
 * `red` proven for 70df170db.
 * **Verified:** a fresh review found no fault in it.
-* Not mended, also in 0.2.2's way of doing it: `git.status` gives the paths of its entries as text, so that following one in such a directory can open the file of a twin.
+* Not mended, and older than this story: `git.status` gives the paths of its entries as text, so that following one in such a directory can open the file of a twin.
