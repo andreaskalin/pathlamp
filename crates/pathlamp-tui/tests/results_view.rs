@@ -546,21 +546,29 @@ fn the_keys_open_the_project_prompt_and_step_through_the_results() {
     for (name, prefix) in [("vi", "g"), ("emacs", "g"), ("less", "esc")] {
         let mut fixture = searched();
         let view = &mut fixture.view;
+        // In less a lone `esc` runs at once, before the sequence it begins.
+        let after_esc = |command: &str| {
+            let first = (name == "less").then(|| words("view.clear_link"));
+            first
+                .into_iter()
+                .chain([words(command)])
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
             ran(view, name, &format!("{prefix} /")),
-            [words("prompt.open kind=project")],
+            after_esc("prompt.open kind=project"),
             "{name}"
         );
         ok(view, "prompt.abort", json!({}));
         assert_eq!(
             ran(view, name, &format!("{prefix} n")),
-            [words("view.goto target=result direction=next")],
+            after_esc("view.goto target=result direction=next"),
             "{name}"
         );
         assert!(current(view).ends_with("crates/a/main.rs"), "{name}");
         assert_eq!(
             ran(view, name, &format!("{prefix} p")),
-            [words("view.goto target=result direction=prev")],
+            after_esc("view.goto target=result direction=prev"),
             "{name}"
         );
     }
