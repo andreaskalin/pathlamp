@@ -121,6 +121,30 @@ fn pictures_whose_deletion_could_not_be_written_are_deleted_the_next_time() {
     assert_eq!(bench.restore(), "");
 }
 
+/// A turn fails, and the next one comes without a frame before it: it
+/// sends the pictures anew, with cells of the same size, and numbers
+/// their places on from where it was.
+#[test]
+fn a_turn_after_a_failed_one_sends_the_pictures_without_a_new_frame() {
+    let mut bench = Bench::new();
+    let shown = [
+        whole(&picture(10, 5, 900), 0, 2),
+        whole(&picture(10, 5, 901), 20, 2),
+    ];
+    bench.show_and_send(&shown[..1]);
+    bench.show(&shown);
+    bench.room = Some(10);
+    assert!(bench.try_send().1.is_err());
+    bench.room = None;
+    bench.terminal.cut_off();
+    let (bytes, next) = bench.try_send();
+    assert_ne!(next.unwrap(), Next::Now);
+    bench.shows(&shown);
+    // The number 1 was given before, and 2 may have been.
+    let bytes = String::from_utf8_lossy(&bytes);
+    assert!(!bytes.contains(",p=1,"), "a number given twice");
+}
+
 #[derive(Debug, Clone)]
 struct Part {
     picture: usize,

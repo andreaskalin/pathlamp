@@ -127,6 +127,7 @@ fn a_value_that_is_no_number_is_ignored() {
     let plain = report(&[XTERM]);
     for value in [
         "",
+        "0",
         "abc",
         "-1",
         "-8403",
