@@ -70,6 +70,20 @@ impl<S: Clone> Checkpointed<S> {
         self.replayed
     }
 
+    /// Goes over one interval of the lines above `line`, up to the
+    /// next checkpoint, and keeps its state; `false` when there is
+    /// none to make at or before `line`, so that a request from there
+    /// replays fewer lines than an interval. A caller that may have to
+    /// stop asks this first, and whether to go on between the calls.
+    pub fn approach<H: Highlighter<State = S>>(
+        &mut self,
+        _highlighter: &H,
+        _lines: &[&str],
+        _line: usize,
+    ) -> bool {
+        false
+    }
+
     /// Highlights `lines[range]` (clamped to the lines there are),
     /// resuming from the nearest known checkpoint at or before
     /// `range.start`: one list of spans per line, relative to the line.
