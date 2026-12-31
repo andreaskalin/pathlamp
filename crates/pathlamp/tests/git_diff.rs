@@ -480,6 +480,8 @@ fn a_rename_is_diffed_with_rename_detection_naming_the_old_path_then_the_new() {
             "--no-textconv",
             "--ignore-submodules=dirty",
             "-M",
+            "--patch-with-raw",
+            "-z",
             "HEAD"
         ],
         "{diff:?}"
