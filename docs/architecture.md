@@ -419,6 +419,8 @@ Layout { lines: [Line], map: PositionMap }
 Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId, picture? }
 ```
 
+- The rows of a block share the runs that its containers draw before them;
+  `Line::runs` is read as one list.
 - A `line` block of a source or text document is laid out as the rows
   of formatted data when the options carry a plan
   (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
