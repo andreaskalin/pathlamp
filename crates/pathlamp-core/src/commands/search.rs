@@ -682,13 +682,14 @@ fn resolve_ranges(
 const FILTERED: &str = "results:filter_lines:";
 
 /// The targets of the links of `document`, line by line, when it is a
-/// filtered list: a list of its lines links where they do.
+/// `results` document: a list of its lines links where they do, and a
+/// line without a link has none.
 fn listed_targets(document: &Document) -> Option<Vec<Option<String>>> {
     let target = |block: &Block| {
         let link = block.spans.iter().find_map(|span| span.link.as_ref());
         link.map(|link| link.target.clone())
     };
-    let listed = document.path.starts_with(FILTERED);
+    let listed = document.kind == DocumentKind::Results;
     listed.then(|| document.blocks.iter().map(target).collect())
 }
 
