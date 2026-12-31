@@ -713,6 +713,28 @@ mod tests {
         assert_eq!(changes.line_of(PATH, next, false), Some(None));
     }
 
+    /// Makes the note of `path` as old as if it were made `age` ago.
+    fn age(changes: &mut Changes, path: &str, age: Duration) {
+        let noted = changes.reloads.get_mut(path).unwrap();
+        noted.at = noted.at.checked_sub(age).unwrap();
+    }
+
+    /// A job may take so long that the reload before it counts for no change
+    /// that arrives now; its line, told with none, is still that of the text.
+    #[test]
+    fn a_reload_long_after_keeps_the_line_that_was_not_told() {
+        let (mut changes, read) = feed();
+        changes.note_reload("/b.md", Some(1), read);
+        changes.note_reload(PATH, Some(3), read);
+        for path in [PATH, "/b.md"] {
+            age(&mut changes, path, 3 * HOLD);
+        }
+        changes.note_reload(PATH, None, Instant::now());
+        assert_eq!(changes.line_of(PATH, read, false), Some(Some(3)));
+        // The old notes of other files are dropped still.
+        assert_eq!(changes.reloads.len(), 1);
+    }
+
     #[test]
     fn after_an_opening_that_failed_only_the_changes_there_are_count() {
         let (mut changes, arrived) = feed();
