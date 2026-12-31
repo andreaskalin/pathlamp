@@ -20,7 +20,7 @@ fn open_under(root: &Path) -> usize {
 fn a_walk_has_no_directory_open_between_its_entries() {
     let temp = tempfile::Builder::new()
         .prefix("pathlamp-fs-walk-handles-")
-        .tempdir_in("/var/tmp")
+        .tempdir()
         .unwrap();
     let root = pathlamp_platform::paths::canonicalize(temp.path()).unwrap();
     // Each level has a file that is left when the walk goes down.
