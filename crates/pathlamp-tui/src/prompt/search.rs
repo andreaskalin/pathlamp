@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, begin, close, mirror, refused};
 use crate::pane::target;
+use crate::results::FILTERED;
 use crate::view::ViewState;
 
 /// The longest line of a search prompt, in bytes, that is a pattern. A
@@ -234,9 +235,6 @@ fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value,
     }
     ctx.dispatch("search.filter_lines", params)
 }
-
-/// What the id of a list made by `search.filter_lines` begins with.
-const FILTERED: &str = "results:filter_lines:";
 
 /// Enter on an empty line of the prompt for the lines that match: on a
 /// list that it made, goes to what was filtered, at the line of the

@@ -20,7 +20,9 @@
 //! **The step.** The session holds one results document of a project
 //! search, `results:search.tree`, open while the reader is elsewhere;
 //! its match links are those whose target ends in `:<line>:<col>`, in
-//! document order (a file's line links to the path alone). The client
+//! document order (a file's line links to the path alone). The steps are
+//! those of that list, or of the list narrowed from it (`&`) that the
+//! reader was last in, as far as it is still open. The client
 //! keeps the target of the match last followed from the list
 //! ([`following`], by `view.follow`) or gone to by a step, and
 //! [`step`] takes the match so many further on or back: with none kept,
@@ -42,10 +44,16 @@ use crate::view::ViewState;
 /// The id of the one results document of a project search.
 const DOCUMENT: &str = "results:search.tree";
 
+/// What the id of a list made by `search.filter_lines` begins with.
+pub(crate) const FILTERED: &str = "results:filter_lines:";
+
 /// The client's bookkeeping of project searches.
 pub(crate) struct Results {
     /// The session's `search.*` events.
     events: Receiver<Published>,
+    /// The list the steps are those of: [`DOCUMENT`], or one narrowed
+    /// from it.
+    list: String,
     /// The target of the match last followed or gone to.
     followed: Option<String>,
     /// Whether the session has just gone there and the view has not
@@ -59,9 +67,35 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let events = registry.bus().subscribe_in_process("search.*");
     registry.insert_state(Results {
         events,
+        list: DOCUMENT.to_owned(),
         followed: None,
         arrived: false,
     })
+}
+
+/// Whether `id` is the list of a project search, or a list narrowed
+/// from it, however often.
+fn of_the_search(id: &str) -> bool {
+    id.trim_start_matches(FILTERED) == DOCUMENT
+}
+
+/// The reader is in the document `id`: the steps are those of it from now
+/// on, when it is a list of the search.
+fn reading(results: &mut Results, id: Option<&str>) {
+    if let Some(id) = id.filter(|id| of_the_search(id))
+        && results.list != id
+    {
+        id.clone_into(&mut results.list);
+    }
+}
+
+/// [`reading`] the document the view is on, for a command that runs
+/// before the loop has turned.
+fn look(context: &mut Context<'_, ViewState>) {
+    let id = context.state_mut().active().id().map(str::to_owned);
+    if let Some(results) = context.other_state::<Results>() {
+        reading(results, id.as_deref());
+    }
 }
 
 /// A match link's target, `<path>:<line>:<col>`, as the place it names;
@@ -112,7 +146,13 @@ fn arrive(context: &mut Context<'_, ViewState>, target: String) {
 /// The target of the link `link` of the current document, when that is the
 /// results of a project search and the link a match's.
 fn match_target(context: &mut Context<'_, ViewState>, link: &str) -> Option<String> {
-    if context.state_mut().active().id() != Some(DOCUMENT) {
+    look(context);
+    if !context
+        .state_mut()
+        .active()
+        .id()
+        .is_some_and(of_the_search)
+    {
         return None;
     }
     let links = context.dispatch("doc.links", json!({})).ok()?;
@@ -134,8 +174,20 @@ fn no_result(message: impl Into<String>) -> Error {
 /// negative) from the one last followed or gone to, with `nav.goto`,
 /// and returns where that went.
 pub(crate) fn step(context: &mut Context<'_, ViewState>, steps: i64) -> Result<Value, Error> {
-    let links = context
-        .dispatch("doc.links", json!({ "path": DOCUMENT }))
+    look(context);
+    let list = context
+        .other_state::<Results>()
+        .map(|results| results.list.clone());
+    let list = list.unwrap_or_else(|| DOCUMENT.to_owned());
+    // A narrowed list that was closed gives way to the whole one.
+    let (narrowed, links) = match context.dispatch("doc.links", json!({ "path": list })) {
+        Ok(links) => (list != DOCUMENT, Ok(links)),
+        Err(_) => (
+            false,
+            context.dispatch("doc.links", json!({ "path": DOCUMENT })),
+        ),
+    };
+    let links = links
         .map_err(|_| no_result("no project search results are open: search the project first"))?;
     let matches: Vec<&str> = links["links"]
         .as_array()
@@ -156,6 +208,7 @@ pub(crate) fn step(context: &mut Context<'_, ViewState>, steps: i64) -> Result<V
     };
     let Some(target) = usize::try_from(to).ok().and_then(|to| matches.get(to)) else {
         return Err(no_result(match (matches.len(), steps > 0) {
+            (0, _) if narrowed => "no match in the narrowed list".to_owned(),
             (0, _) => "the project search found no match".to_owned(),
             (n, true) => format!("no result after this one: the last of {n}"),
             (n, false) => format!("no result before this one: the first of {n}"),
@@ -175,9 +228,12 @@ pub(crate) fn step(context: &mut Context<'_, ViewState>, steps: i64) -> Result<V
 /// Takes the `search.*` events that arrived since the last turn: the
 /// last one of a project search sets the status line's message.
 pub(crate) fn refresh(session: &mut Session) {
+    let view = session.state_mut::<ViewState>();
+    let id = view.and_then(|view| view.active().id().map(str::to_owned));
     let Some(results) = session.state_mut::<Results>() else {
         return;
     };
+    reading(results, id.as_deref());
     let told = results.events.try_iter().filter_map(|e| message(&e)).last();
     if let (Some(told), Some(view)) = (told, session.state_mut::<ViewState>()) {
         view.set_message(Some(told));
