@@ -48,6 +48,11 @@ so that a red job means a new fault.
 * **Run 52963607261** (19a92b006, the daily run of 12-31): every Linux job and windows pass. Both Macs ran into their limit, and one test failed on both:
   * `crates/pathlamp/tests/focus_mode.rs` never ended: the harness asked a test's question with the lock held that its reading needs, and the question was a `pathlamp ctl`. A terminal on macOS holds little, so the viewer stood still in its write and `ctl` got no answer. The harness now reads meanwhile (red `2914e85cf`, mend `fbf8bdcf0`).
   * `a_cancel_is_not_told_and_the_text_stays` compared the beginning of a path that is cut in the status row. It compares what is right of the path now.
+* **Two runs of branches on 2026-12-31** (52982913740 and 53003068006):
+  * windows stopped at the checkout: `crates/pathlamp-markdown/tests/nul.rs`, a name that Windows does not allow. Renamed, and a test of xtask refuses such names (red `3f726b113`).
+  * `the_status_line_of_the_viewer_says_that_a_file_is_kept_aside` (`damaged_state.rs`, arm64 Mac): the path of the test's socket was too long there, and the status line said so instead. The test uses the helper for short paths now.
+  * `a_blank_line_has_one_row_however_it_is_gone_to` (linux-arm64) found a real fault at random: story blank-line-where-nothing-is-drawn.
+  * macos-arm64 was ended at its limit of 120 minutes in the middle of the tests. It has 240 now, as the Intel Mac.
 
 ## Acceptance criteria
 
