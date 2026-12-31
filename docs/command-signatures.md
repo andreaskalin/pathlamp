@@ -133,6 +133,12 @@ A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
 `bookmark.set` refuses it with 1003 `doc.not_a_file`. A link's target is not
 such a path (release 2, file-named-dash).
+
+A bookmarks file that is there and cannot be read is 1003 `fs.unreadable` for
+every `bookmark.*` command, `data.path` the file, and it is not written over.
+One that cannot be parsed counts as empty, and is copied beside itself before
+the first write. A write that fails otherwise is told of and is no error: the
+session keeps its list (release 5, damaged-state-is-kept).
 `/dev/stdin`, `/dev/fd/0` and `/proc/self/fd/0` are `-` too.
 A path that somebody typed and that leads to a pipe (a named one, or
 `/dev/fd/N`, as a shell gives it for `<(command)`) is read as `-` is: in a

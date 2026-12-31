@@ -60,6 +60,10 @@ together, and opens a control socket.
   Behaviour is therefore deterministic and testable without locks.
 - Everything else is a thread that sends events into one channel:
   terminal input, socket connections, signals, file watching, workers.
+- **The terminal's focus reports** are events of the loop too. The loop
+  compares when the focus came with when a mouse button was pressed: a
+  press within 100 ms only brought the reader back, and the front end is
+  told so. Both times are those at which the terminal's bytes were read.
 - **Long-running work** (project search, indexing, language servers)
   runs on workers. The command returns a job handle at once; progress
   and results arrive as events. No command may block the main loop for

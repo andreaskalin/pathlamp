@@ -1,6 +1,7 @@
 //! The files of a project that are left out because they are not ones to
 //! read ([`Refusal`]): an `.editorconfig`, an ignore file, an index; and
-//! those of which a part does not hold.
+//! those of which a part does not hold. So are the files of the state
+//! directory that are kept aside or not written over ([`crate::kept`]).
 //!
 //! What reads them (a walk, a file being opened, on any thread) goes on
 //! as if they were not there and has no answer to put them in, so they
@@ -34,19 +35,44 @@ pub struct LeftOut {
 
 impl fmt::Display for LeftOut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}: it {}", self.path.display(), self.how(), self.why)
+        let path = self.path.display();
+        write!(f, "{path} {}: {}", self.how(), self.because())
     }
 }
 
 impl LeftOut {
     /// What the file is, to go after its name: "is left out", or that
-    /// this is so for a part of it.
+    /// this is so for a part of it; or what became of a state file.
     pub fn how(&self) -> &'static str {
         match self.why {
             Refusal::InPart(_) => "is left out in part",
+            Refusal::Unparsed => "is kept aside",
+            Refusal::NotWritten(_) => "is not written over",
+            Refusal::WriteFailed(_) => "is not written",
             _ => "is left out",
         }
     }
+
+    /// The reason, to go after [`how`](LeftOut::how) and a colon.
+    pub fn because(&self) -> String {
+        match self.why {
+            Refusal::WriteFailed(kind) => kind.to_string(),
+            why => format!("it {why}"),
+        }
+    }
+
+    /// Whether it is a state file, of which each reason is told, and which
+    /// is not counted with the settings files.
+    pub fn of_state(&self) -> bool {
+        of_state(self.why)
+    }
+}
+
+fn of_state(why: Refusal) -> bool {
+    matches!(
+        why,
+        Refusal::Unparsed | Refusal::NotWritten(_) | Refusal::WriteFailed(_)
+    )
 }
 
 /// The files left out by this process, each with the number of the last
@@ -149,12 +175,18 @@ fn noted(path: &Path, read: Result<Vec<u8>, Unread>) -> Option<Vec<u8>> {
     None
 }
 
+/// What is remembered of a file that was told of.
+fn told_as(path: &Path, why: Refusal) -> (PathBuf, Option<Refusal>) {
+    (path.to_path_buf(), of_state(why).then_some(why))
+}
+
 /// The files left out since it was made that it has not told yet.
 #[derive(Debug)]
 pub struct Untold {
     /// The number of the last time that was looked at.
     seen: u64,
-    told: HashSet<PathBuf>,
+    /// A state file is told again for another reason.
+    told: HashSet<(PathBuf, Option<Refusal>)>,
 }
 
 impl Untold {
@@ -168,7 +200,8 @@ impl Untold {
     }
 
     /// The files left out since the last call, in the order they were
-    /// last left out, each only the first time.
+    /// last left out, each only the first time; a state file the first
+    /// time for each reason.
     pub fn take(&mut self) -> Vec<LeftOut> {
         let record = record();
         if record.times == self.seen {
@@ -177,7 +210,9 @@ impl Untold {
         let mut files: Vec<(u64, LeftOut)> = record
             .files
             .iter()
-            .filter(|(path, (time, _))| *time > self.seen && !self.told.contains(*path))
+            .filter(|(path, (time, why))| {
+                *time > self.seen && !self.told.contains(&told_as(path, *why))
+            })
             .map(|(path, (time, why))| {
                 let (path, why) = (path.clone(), *why);
                 (*time, LeftOut { path, why })
@@ -187,7 +222,8 @@ impl Untold {
         drop(record);
         files.sort_by_key(|(time, _)| *time);
         let files: Vec<LeftOut> = files.into_iter().map(|(_, file)| file).collect();
-        self.told.extend(files.iter().map(|file| file.path.clone()));
+        let told = files.iter().map(|file| told_as(&file.path, file.why));
+        self.told.extend(told);
         files
     }
 }

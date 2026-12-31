@@ -1,10 +1,8 @@
 //! Where what a project keeps between runs is written.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
-use pathlamp_platform::private;
+use pathlamp_fs::{Kept, NotWritten, read_kept, write_kept};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -14,31 +12,33 @@ use serde::de::DeserializeOwned;
 #[derive(Default)]
 pub(crate) struct StateDir(pub(crate) Option<PathBuf>);
 
-/// What a command keeps of kind `kind` for the project `key`: the file
-/// `<dir>/<kind>/<key>.json`, read whole. A file that is missing,
-/// unreadable or malformed is `T::default()`, never an error.
-pub(crate) fn read<T: DeserializeOwned + Default>(dir: &Path, kind: &str, key: &str) -> T {
-    fs::read(file(dir, kind, key))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// What is kept of kind `kind` for the project `key`, in the file
+/// `<dir>/<kind>/<key>.json`, read whole.
+pub(crate) fn read<T: DeserializeOwned>(dir: &Path, kind: &str, key: &str) -> Kept<T> {
+    read_kept(&file(dir, kind, key), parse)
 }
 
 /// Writes `value` as what is kept of kind `kind` for the project `key`,
-/// creating the directory, in place of what was there: the file is
-/// whole or absent at every moment, since it is written beside itself,
-/// under a name of this write's own, and renamed.
-pub(crate) fn write<T: Serialize>(dir: &Path, kind: &str, key: &str, value: &T) -> io::Result<()> {
+/// in place of what was there, as [`write_kept`] does.
+pub(crate) fn write<T: Serialize + DeserializeOwned>(
+    dir: &Path,
+    kind: &str,
+    key: &str,
+    value: &T,
+) -> Result<(), NotWritten> {
     let file = file(dir, kind, key);
-    private::private_dir_all(dir)?;
-    if let Some(parent) = file.parent() {
-        private::private_dir_all(parent)?;
-    }
-    let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
-    private::write_private_atomic(&file, &bytes)
+    let bytes = serde_json::to_vec(value).map_err(|error| NotWritten::Failed {
+        file: file.clone(),
+        error: std::io::Error::other(error),
+    })?;
+    write_kept(dir, &file, &bytes, |there| parse::<T>(there).is_some())
 }
 
-fn file(dir: &Path, kind: &str, key: &str) -> PathBuf {
+fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    serde_json::from_slice(bytes).ok()
+}
+
+pub(crate) fn file(dir: &Path, kind: &str, key: &str) -> PathBuf {
     dir.join(kind).join(format!("{key}.json"))
 }
 
@@ -53,7 +53,7 @@ mod tests {
             .tempdir()
             .unwrap();
         let dir = root.path().join("state");
-        write(&dir, "bookmarks", "key", &vec!["a"]).unwrap();
+        write(&dir, "bookmarks", "key", &vec![String::from("a")]).unwrap();
         for path in [
             dir.clone(),
             dir.join("bookmarks"),

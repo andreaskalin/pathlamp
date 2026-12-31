@@ -114,5 +114,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P137). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P138). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

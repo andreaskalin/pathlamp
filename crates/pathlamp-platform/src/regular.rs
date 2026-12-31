@@ -16,8 +16,9 @@ use std::time::{Duration, Instant};
 
 use crate::fs::{Special, special};
 
-/// Why a file that is there is not read, or not all of what it says holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a file that is there is not read, or not all of what it says holds;
+/// or why a state file is not written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Refusal {
     /// A FIFO: opening it waits for a writer.
     NamedPipe,
@@ -46,6 +47,40 @@ pub enum Refusal {
     /// It was read, and a part of it does not hold: what its reader says
     /// of it, to go after "it".
     InPart(&'static str),
+    /// It was read and could not be parsed, and is kept under another
+    /// name than it had.
+    Unparsed,
+    /// It cannot be read, for this reason, and is therefore not written
+    /// over.
+    NotWritten(Blocked),
+    /// The writing of it failed.
+    WriteFailed(io::ErrorKind),
+}
+
+/// Why what is in the place of a state file cannot be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Blocked {
+    NamedPipe,
+    Socket,
+    Device,
+    Other,
+    /// A symbolic link to what is not there.
+    LinkToNothing,
+    /// The system's answer: no permission, an I/O error, a directory.
+    Failed(io::ErrorKind),
+}
+
+impl fmt::Display for Blocked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Blocked::NamedPipe => Refusal::NamedPipe.fmt(f),
+            Blocked::Socket => Refusal::Socket.fmt(f),
+            Blocked::Device => Refusal::Device.fmt(f),
+            Blocked::Other => Refusal::Other.fmt(f),
+            Blocked::LinkToNothing => f.write_str("is a link to nothing"),
+            Blocked::Failed(kind) => write!(f, "cannot be read: {kind}"),
+        }
+    }
 }
 
 impl fmt::Display for Refusal {
@@ -70,6 +105,9 @@ impl fmt::Display for Refusal {
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
             Refusal::NoPipeNow => f.write_str("is no longer the named pipe that it was"),
             Refusal::InPart(what) => f.write_str(what),
+            Refusal::Unparsed => f.write_str("could not be parsed"),
+            Refusal::NotWritten(blocked) => blocked.fmt(f),
+            Refusal::WriteFailed(kind) => write!(f, "cannot be written: {kind}"),
         }
     }
 }

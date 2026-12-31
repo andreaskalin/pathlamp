@@ -1,0 +1,25 @@
+# The mutation test of pathlamp-term leaves no real gap
+
+As a maintainer
+I want a test for each behaviour of pathlamp-term that `cargo mutants` shows untested
+so that a change to the terminal's handling cannot break it unseen.
+
+## Refinement
+
+* **Decided** (Andreas, 2026-12-31): pathlamp-term, pathlamp-platform, pathlamp-fs and pathlamp-text are run before 0.3. The other crates wait until after it (mutants-of-the-other-crates in release 6) and do not hold it.
+* **The run so far** (0b495dd45, 14 parts, 6 done): 528 tried, 43 missed, 8 timeouts: `input/mod.rs` 20, `pictures.rs` 10, `lifecycle.rs` 8, `clipboard.rs` 5, `caps.rs` 4, `hyperlink.rs` 2, `panics.rs` and `frame.rs` 1 each. The 8 parts left take about 1 hour.
+* Some 1,150 lines of the crate are changed or new in `main` since that commit (`lifecycle.rs`, `output.rs`, `query.rs`, `pictures.rs`, the input): after the 8 parts a second run, `--in-diff` with that change, on `main`. Survivors of the first run in lines that are gone fall away.
+* **For each survivor:** first apply it by hand to `main` as it is and run the tests of pathlamp-core, pathlamp-tui and pathlamp that use the code; if one fails it is caught, and is noted without a new test. A real gap gets a test that fails with the mutant. An equivalent one is noted with one line of why. A survivor that shows a fault becomes a story of its own.
+* **Order:** first what sanitises, what starts and ends programs, and what decides which file may be opened.
+* The runs are started by the orchestrator: in the afternoon, one heavy run at a time over all sessions, never beside a stress run.
+
+## Acceptance criteria
+
+- [ ] The 8 parts left and the run over the changed lines are done, with their numbers here.
+- [ ] Each survivor and timeout is listed here: caught elsewhere, tested now, or equivalent and why.
+- [ ] A new run over the functions with new tests leaves only the equivalent ones.
+
+## Execution notes
+
+* **Crates:** pathlamp-term, tests only. A fault that is found is no part of this story.
+* **Points:** 8 (some 100 survivors, a guess). Larger than that: stop and split by file. **Model:** sonnet.
