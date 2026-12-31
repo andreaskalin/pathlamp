@@ -370,7 +370,8 @@ pub(super) fn current_project(context: &mut Context<'_, Open>) -> PathBuf {
 
 /// The files visited in this session that still exist, the current
 /// document first and then the most recently visited first. A
-/// `results` or `help` document and a directory are not files visited.
+/// `results` or `help` document and a directory are not files visited. One
+/// that leads away by now is as one that is gone.
 fn visited(open: &Open) -> Vec<PathBuf> {
     let derived = |path: &str| {
         open.get(path).is_some_and(|d| {
@@ -399,7 +400,7 @@ fn visited(open: &Open) -> Vec<PathBuf> {
         .chain(documents)
         .filter(|path| !derived(path) && seen.insert(*path))
         .map(PathBuf::from)
-        .filter(|path| path.is_file())
+        .filter(|path| open.sight().leads_by_now(path).away().is_none() && path.is_file())
         .collect()
 }
 
