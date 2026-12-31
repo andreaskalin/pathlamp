@@ -10,7 +10,7 @@ Updated 2026-12-30, 12:36 UTC. **pathlamp 0.2.2 is on crates.io** (tag `v0.2.2`,
 0.2.1 is only a tag; RustSec gets no notice. `main` is far ahead: the journal of 12-26 has what. The branch `file-links` is old and stays
 unmerged (windows-file-links waits for Andreas, P115).
 
-**`main` may be pushed again** (Andreas, 2026-12-28): only `main`, no tags. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
+**`main` may be pushed again** (Andreas, 2026-12-28), no tags, and **story branches for a test on GitHub** (12-31, P141: `docs/execution-guide.md`); `release-0.3` only when he has said so. 0.2.2 still has the fault of table-padding-cost (one very wide table cell: 128 kB take
 1.3 GB); the notice, the release notes and `CHANGELOG.md` name it, and 0.3 brings the mend. Pushed last: 12928ff45 on 12-30, by Andreas himself; its code is what the full `ci` at 6a03298d8 covers. GitHub's run 52557251391 is of the push before.
 * The branch `release-0.2.2` is the tag `v0.2.2`; its worktree is gone. `CHANGELOG.md` has 0.2.1 and 0.2.2.
 * Every probe and test gets a HOME and XDG folders of its own.
@@ -25,7 +25,7 @@ The report mathra issue 317 had no answer on 12-29; if one comes, draft a reply 
 **From 12-31 "pathlamp 0.5" works too**: three stories of code 4 (language servers: lsp-transport, lsp-lifecycle, server-table) on the branch `code4-language-servers`,
 in `/ext/andreas/devel-tmp/pathlamp-wt/lsp`. Nothing of it is merged before the branch `release-0.3` exists (P140); one builder, `-j 6`; it asks for its turn as the others do, and 0.3 goes first.
 Agreed: over all pathlamp sessions **one full `ci` or one series of `red` checks at a time**, asked for by message (at
-a load of 107 timing tests fail); builds without debug information; the 0.4 session pushes nothing, `main`
+a load of 107 timing tests fail); builds without debug information; the other sessions push test branches only, `main`
 is pushed from here; who edits `plan/README.md` says so.
 
 **Release notes start with the next release** (Andreas, 2026-12-26): `CHANGELOG.md` and a GitHub release,
@@ -114,5 +114,5 @@ The large file is merged, opening (81f87822) and reading again (9a98e753). The 0
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P141). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P142). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
