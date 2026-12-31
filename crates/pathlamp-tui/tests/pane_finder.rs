@@ -2632,6 +2632,10 @@ fn what_is_under_the_finders_does_not_show_through() {
                         let all = v.all();
                         all.contains(listed) && !all.contains("walking")
                     });
+                    // The heading finder selects by the reading place.
+                    if marked_rows > 0 {
+                        v.key("up");
+                    }
                     over_the_document(&mut v)
                 });
                 assert!(plain.len() > 1, "{case}: {plain:?}");
