@@ -1,0 +1,187 @@
+//! An open file that is replaced by a link to another server is not read
+//! through the link for its diff, its blame or its change marks either: each
+//! says what `doc.reload` says of it. A path that the reader gives is
+//! followed.
+//!
+//! The session reads paths as Windows does, on a Unix system, where such a
+//! link leads to what is beside it, so that following it would show.
+#![cfg(unix)]
+
+mod git_support;
+#[path = "../../../test-support/links_away.rs"]
+mod links_away;
+
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use git_support::Repo;
+use links_away::{Watched, link_to, link_to_share};
+use pathlamp_command::Error;
+use pathlamp_core::Session;
+use serde_json::{Value, json};
+
+/// How long a test waits for a worker before it calls the job lost.
+const WAIT: Duration = Duration::from_secs(20);
+
+const TRACKED: &str = "src/a.txt";
+const UNTRACKED: &str = "src/new.txt";
+
+/// A repository with [`TRACKED`] committed, and [`UNTRACKED`] beside it.
+fn repository(name: &str) -> Repo {
+    let mut repo = Repo::new(name);
+    repo.write(TRACKED, b"before\n");
+    repo.commit("Add a");
+    repo.write(UNTRACKED, b"before\n");
+    repo
+}
+
+/// A session with `file` of `repo` open.
+fn session(repo: &Repo, file: &str) -> Session {
+    let mut session = Session::new();
+    session.set_sight(Arc::new(Watched::default()).sight());
+    call(&mut session, "doc.open", json!({"path": repo.path(file)})).unwrap();
+    session
+}
+
+/// The answer to `method`, its job waited for when it has one.
+fn call(session: &mut Session, method: &str, params: Value) -> Result<Value, Error> {
+    let answer = session.dispatch(method, params)?;
+    match answer["job"].as_str().map(str::to_owned) {
+        Some(job) => session.wait_job(&job, Some(WAIT)),
+        None => Ok(answer),
+    }
+}
+
+/// The text of the current document.
+fn text(session: &mut Session) -> String {
+    let text = call(session, "doc.text", json!({})).unwrap();
+    text["text"].as_str().unwrap().to_owned()
+}
+
+/// Has `link` lead away, with what was there, and another text in `file`.
+fn replace(link: &Path, file: &Path) {
+    let before = link.with_file_name("before");
+    fs::rename(link, &before).unwrap();
+    fs::rename(&before, link_to_share(link)).unwrap();
+    fs::write(file, "behind the link\n").unwrap();
+}
+
+#[track_caller]
+fn assert_gone(answer: Result<Value, Error>, what: &str) {
+    let error = answer.expect_err(what);
+    assert_eq!(error.kind(), "doc.not_found", "{what}: {error:?}");
+    let message = error.message();
+    assert!(message.contains("another server"), "{what}: {message}");
+}
+
+/// `method` about the open `file`, which has been replaced itself, or with the
+/// directory that it is in.
+#[track_caller]
+fn assert_not_read(method: &str, file: &str) {
+    for link in [file, "src"] {
+        let repo = repository("open");
+        let mut session = session(&repo, file);
+        replace(&repo.root().join(link), &repo.root().join(file));
+        let reload = call(&mut session, "doc.reload", json!({}));
+        assert_gone(reload, "doc.reload");
+        let answer = call(&mut session, method, json!({}));
+        assert_gone(answer, &format!("{method} of {file}, {link} replaced"));
+    }
+}
+
+#[test]
+fn a_blame_of_a_tracked_file_that_leads_away_by_now_is_none() {
+    assert_not_read("git.blame", TRACKED);
+}
+
+#[test]
+fn a_diff_of_a_tracked_file_that_leads_away_by_now_is_none() {
+    assert_not_read("git.diff", TRACKED);
+}
+
+#[test]
+fn a_diff_of_an_untracked_file_that_leads_away_by_now_is_none() {
+    assert_not_read("git.diff", UNTRACKED);
+}
+
+/// A diff that is open is made again of the file it is of.
+#[test]
+fn nor_is_an_open_diff_made_again_through_the_link() {
+    let repo = repository("again");
+    let mut session = session(&repo, UNTRACKED);
+    call(&mut session, "git.diff", json!({})).unwrap();
+    let file = repo.root().join(UNTRACKED);
+    replace(&file, &file);
+    let answer = call(&mut session, "git.diff", json!({}));
+    assert_gone(answer, "git.diff of a diff");
+}
+
+/// The reader's `git.status` lets the marks be asked for.
+#[test]
+fn the_marks_of_a_file_that_leads_away_by_now_are_not_looked_for() {
+    for file in [TRACKED, UNTRACKED] {
+        let repo = repository("marks");
+        let mut session = session(&repo, file);
+        replace(&repo.root().join(file), &repo.root().join(file));
+        call(&mut session, "git.status", json!({})).unwrap();
+        let listed = call(&mut session, "job.list", json!({})).unwrap();
+        let jobs = listed["jobs"].as_array().unwrap().iter();
+        let marks: Vec<_> = jobs.filter(|job| job["command"] == "git.marks").collect();
+        assert_eq!(marks.len(), 1, "{file}: {listed}");
+        let job = marks[0]["job"].as_str().unwrap();
+        assert_gone(session.wait_job(job, Some(WAIT)), file);
+    }
+}
+
+/// The path is the reader's own, also where it is that of an open document.
+#[test]
+fn guard_a_link_that_the_reader_names_is_followed() {
+    for (method, file) in [("git.blame", TRACKED), ("git.diff", UNTRACKED)] {
+        let mut repo = repository("named");
+        let mut session = session(&repo, file);
+        let link = repo.root().join(file);
+        replace(&link, &link);
+        if method == "git.blame" {
+            repo.commit("What the link leads to");
+        }
+        call(&mut session, method, json!({"path": link})).unwrap();
+        let text = text(&mut session);
+        assert!(text.contains("behind the link"), "{method}: {text}");
+    }
+}
+
+/// So is one with nothing behind it, which git still has a change of.
+#[test]
+fn guard_a_link_that_the_reader_names_and_that_leads_nowhere_is_diffed() {
+    let repo = repository("dead");
+    let mut session = session(&repo, UNTRACKED);
+    let link = repo.root().join(TRACKED);
+    fs::remove_file(&link).unwrap();
+    link_to_share(&link);
+    call(&mut session, "git.diff", json!({"path": link})).unwrap();
+    assert!(text(&mut session).contains("-before"));
+}
+
+#[test]
+fn guard_an_open_file_that_is_gone_or_a_link_that_stays_is_diffed() {
+    let repo = repository("stays");
+    let mut session = session(&repo, TRACKED);
+    fs::remove_file(repo.root().join(TRACKED)).unwrap();
+    call(&mut session, "git.diff", json!({})).unwrap();
+    assert!(text(&mut session).contains("-before"));
+
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": repo.path(UNTRACKED)}),
+    )
+    .unwrap();
+    let link = repo.root().join(UNTRACKED);
+    fs::remove_file(&link).unwrap();
+    repo.write("real.txt", b"after\n");
+    link_to(&link, "../real.txt");
+    call(&mut session, "git.diff", json!({})).unwrap();
+    assert!(text(&mut session).contains("after"));
+}
