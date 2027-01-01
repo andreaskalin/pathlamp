@@ -1,0 +1,238 @@
+//! The cursor's row of a directory listing is reversed (the
+//! `cursor.entry` overlay), on a folder as on a file: a folder's name is
+//! bold already, so the bold of `cursor.line` does not show there.
+//!
+//! The viewer is 40 columns by 12 rows: the breadcrumbs bar, ten rows of
+//! the listing and the status line. The fixture is listed folders first:
+//! `aa/`, `bb/`, `cc/`, `d.md`, `e.md`, and the dotfile `.dot`, hidden
+//! until `dir.toggle_hidden`, before `aa/`.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use pathlamp_core::Session;
+use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
+use pathlamp_theme::Theme;
+use pathlamp_tui::view::render_screen;
+use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
+use ratatui::buffer::Cell;
+use ratatui::style::Modifier;
+use serde_json::{Value, json};
+
+const SIZE: Size = Size {
+    width: 40,
+    height: 12,
+};
+
+fn caps() -> Caps {
+    detect(
+        &|_| None,
+        &Overrides {
+            color: Some(ColorDepth::Rgb),
+            synchronized_output: Some(false),
+            mouse: Some(true),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-tui-listing-row-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
+    for dir in ["aa", "bb", "cc"] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        std::fs::write(root.join(dir).join("in.md"), "x\n").unwrap();
+    }
+    for file in ["d.md", "e.md", ".dot"] {
+        std::fs::write(root.join(file), "x\n").unwrap();
+    }
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
+}
+
+fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
+    let (reply, answer) = mpsc::channel();
+    view.sender()
+        .send(Event::Command {
+            method: method.into(),
+            params,
+            reply: Some(reply),
+        })
+        .unwrap();
+    loop {
+        view.turn().unwrap();
+        if let Ok(result) = answer.try_recv() {
+            return result.map_err(|error| serde_json::to_value(error).unwrap());
+        }
+    }
+}
+
+fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
+    dispatch(view, method, params).unwrap()
+}
+
+fn key(view: &mut EventLoop, notation: &str) {
+    view.sender()
+        .send(Event::Key(pathlamp_keymap::parse(notation).unwrap()))
+        .unwrap();
+    view.turn().unwrap();
+}
+
+fn client(size: Size, caps: Caps) -> EventLoop {
+    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    EventLoop::new(session, Client::new_virtual(caps), size)
+}
+
+fn listing_of(root: &Path) -> EventLoop {
+    let mut view = client(SIZE, caps());
+    ok(&mut view, "dir.open", json!({ "path": root }));
+    view.draw().unwrap();
+    view
+}
+
+fn listing() -> (EventLoop, tempfile::TempDir, PathBuf) {
+    let (tmp, root) = tree();
+    (listing_of(&root), tmp, root)
+}
+
+/// A row of the screen, cell by cell.
+type Row = Vec<Cell>;
+
+fn rows(view: &mut EventLoop) -> Vec<Row> {
+    view.draw().unwrap();
+    let screen = render_screen(view.view_mut(), SIZE);
+    (0..SIZE.height)
+        .map(|y| {
+            (0..SIZE.width)
+                .map(|x| screen.buffer[(x, y)].clone())
+                .collect()
+        })
+        .collect()
+}
+
+fn text(row: &Row) -> String {
+    row.iter().map(Cell::symbol).collect()
+}
+
+/// The row that shows `name`, below the breadcrumbs bar.
+fn row(view: &mut EventLoop, name: &str) -> Row {
+    let rows = rows(view);
+    let found = rows[1..].iter().find(|row| text(row).contains(name));
+    found
+        .unwrap_or_else(|| {
+            panic!(
+                "{name:?} is not drawn: {:#?}",
+                rows.iter().map(text).collect::<Vec<_>>()
+            )
+        })
+        .clone()
+}
+
+/// The cells of `name` on its row.
+fn name_cells(view: &mut EventLoop, name: &str) -> Vec<Cell> {
+    let row = row(view, name);
+    let text = text(&row);
+    let at = text[..text.find(name).unwrap()].chars().count();
+    row[at..at + name.chars().count()].to_vec()
+}
+
+fn all(cells: &[Cell], modifier: Modifier) -> bool {
+    cells.iter().all(|cell| cell.modifier.contains(modifier))
+}
+
+/// The text, trimmed, of each row between the breadcrumbs bar and the
+/// status line that has a reversed cell.
+fn reversed(view: &mut EventLoop) -> Vec<String> {
+    let rows = rows(view);
+    rows[1..rows.len() - 1]
+        .iter()
+        .filter(|row| {
+            row.iter()
+                .any(|cell| cell.modifier.contains(Modifier::REVERSED))
+        })
+        .map(|row| text(row).trim().to_owned())
+        .collect()
+}
+
+/// `row` with every cell of `name` reversed and nothing else changed.
+fn with_name_reversed(row: &Row, name: &str) -> Row {
+    let text = text(row);
+    let at = text[..text.find(name).unwrap()].chars().count();
+    let mut row = row.clone();
+    for cell in &mut row[at..at + name.chars().count()] {
+        cell.modifier.insert(Modifier::REVERSED);
+    }
+    row
+}
+
+#[test]
+fn arrow_down_from_a_folder_to_a_folder_moves_the_mark() {
+    let (mut view, _tmp, _root) = listing();
+    assert_eq!(reversed(&mut view), ["aa/"]);
+    let unmarked = row(&mut view, "bb/");
+
+    key(&mut view, "down");
+    assert_eq!(reversed(&mut view), ["bb/"]);
+    assert_eq!(row(&mut view, "bb/"), with_name_reversed(&unmarked, "bb/"));
+
+    key(&mut view, "down");
+    assert_eq!(reversed(&mut view), ["cc/"]);
+    assert_eq!(row(&mut view, "bb/"), unmarked);
+}
+
+#[test]
+fn the_mark_goes_from_a_folder_to_a_file_and_back() {
+    let (mut view, _tmp, _root) = listing();
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    let file = row(&mut view, "d.md");
+
+    key(&mut view, "down");
+    assert_eq!(reversed(&mut view), ["d.md"]);
+    assert_eq!(row(&mut view, "d.md"), with_name_reversed(&file, "d.md"));
+
+    key(&mut view, "up");
+    assert_eq!(reversed(&mut view), ["cc/"]);
+    assert_eq!(row(&mut view, "d.md"), file);
+}
+
+#[test]
+fn a_hidden_entry_and_an_unreadable_one_are_reversed_in_their_colour() {
+    let (mut view, _tmp, root) = listing();
+    ok(&mut view, "dir.toggle_hidden", json!({}));
+    std::fs::remove_dir_all(root.join("bb")).unwrap();
+    let _ = dispatch(&mut view, "dir.expand", json!({"path": root.join("bb")}));
+
+    for name in [".dot", "bb/"] {
+        ok(&mut view, "view.cursor", json!({"line": 5}));
+        let unmarked = name_cells(&mut view, name);
+        let line = if name == ".dot" { 1 } else { 3 };
+        ok(&mut view, "view.cursor", json!({ "line": line }));
+        let marked = name_cells(&mut view, name);
+        assert!(all(&marked, Modifier::REVERSED), "{name}: {marked:?}");
+        assert_eq!(marked[0].fg, unmarked[0].fg, "{name}");
+    }
+}
+
+#[test]
+fn a_theme_sets_the_listing_row_with_cursor_entry() {
+    let (mut view, _tmp, _root) = listing();
+    let theme = Theme::from_toml("[classes.\"cursor.entry\"]\nunderline = \"single\"\n").unwrap();
+    view.view_mut().set_theme(theme);
+    let cells = name_cells(&mut view, "aa/");
+    assert!(all(&cells, Modifier::UNDERLINED), "{cells:?}");
+    assert!(reversed(&mut view).is_empty());
+}
+
+#[test]
+fn a_theme_that_sets_only_cursor_line_keeps_the_reversed_row_of_its_base() {
+    let (mut view, _tmp, _root) = listing();
+    let theme = Theme::from_toml("[classes.\"cursor.line\"]\nitalic = true\n").unwrap();
+    view.view_mut().set_theme(theme);
+    let cells = name_cells(&mut view, "aa/");
+    assert!(all(&cells, Modifier::REVERSED), "{cells:?}");
+    assert!(!all(&cells, Modifier::ITALIC), "{cells:?}");
+}

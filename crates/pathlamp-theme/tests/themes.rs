@@ -333,6 +333,22 @@ fn the_cursor_line_overlay_is_bold_and_changes_no_colour() {
 }
 
 #[test]
+fn the_cursor_entry_overlay_is_reverse_and_changes_no_colour() {
+    for theme in [dark(), light()] {
+        assert!(ELEMENT_CLASSES.contains(&"cursor.entry"));
+        assert_eq!(
+            theme.resolve("cursor.entry"),
+            pathlamp_theme::Style {
+                reverse: true,
+                ..Default::default()
+            },
+            "{}",
+            theme.name()
+        );
+    }
+}
+
+#[test]
 fn the_selection_overlay_is_reverse_and_changes_no_colour() {
     for theme in [dark(), light()] {
         assert!(ELEMENT_CLASSES.contains(&"selection"));
