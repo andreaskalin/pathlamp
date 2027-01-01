@@ -144,6 +144,9 @@ What a user notices in each version of pathlamp, newest first.
   `stdout = "status"` or `"commands"`.
 * **A small markdown file can no longer use up the memory with one very wide table cell.** This is the known fault of
   0.2.2. In such a table the wide cell is wrapped, and the table scrolls sideways.
+* **A small markdown file can no longer take gigabytes of memory because of short lines deep in lists and quotes.** Every
+  row held a copy of every bar and indent before it, so that 300 KB of such lines took over a gigabyte in
+  the viewer and in `pathlamp render`. Now the rows of a block share them, and take about what they take outside a list.
 * **A project can no longer make git wait for ever** with a named pipe in the place of a file that git reads. pathlamp
   ends a git that gets no further for 30 seconds (on Linux and macOS), with error 1005 `git.timeout`, and leaves no git
   behind when it ends itself. A program that git started and left behind does not hold the answer either.

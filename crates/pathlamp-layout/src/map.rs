@@ -26,8 +26,9 @@
 //!   source at all, the rest of the span maps to where alignment
 //!   stopped.
 //!
-//! * a prefix (a list marker, a quote bar, hanging-indent spaces): one
-//!   unit whose cells are not from the source at all.
+//! * the prefixes of a line (list markers, quote bars, hanging-indent
+//!   spaces): one unit for all of them, whose cells are not from the source
+//!   at all.
 //!
 //! # Wrapping
 //!
