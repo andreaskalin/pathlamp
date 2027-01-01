@@ -618,16 +618,27 @@ mod tests {
     /// directory, wherever that is. Nothing outside the project there is opened.
     #[test]
     fn what_a_pipe_gives_is_not_taken_for_a_file_that_leads_away() {
+        let image = include_bytes!("../../../pathlamp-draw/tests/images/colour.jpg");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), image).unwrap();
+        // From the working directory to the top, and down again.
+        let here = std::env::current_dir().unwrap();
+        let up = "../".repeat(here.components().count() - 1);
+        let outside = dir.path().join("a.jpg");
+        let outside = outside.to_str().unwrap().trim_start_matches('/');
+        let outside = format!("{up}{outside}");
+        if cfg!(unix) {
+            assert!(Path::new(&outside).is_file(), "{outside}");
+        }
+
         let sight = Sight::new(Os::Windows, Arc::new(Away));
+        let inside = "../pathlamp-draw/tests/images/colour.jpg";
         let opens = |document: &str| {
             let root = Root::new(document);
-            let opens = |file| move |root: &ImageRoot| root.open(&Disk, file).is_some();
-            (
-                root.get(&sight).map(opens("src/lib.rs")),
-                root.get(&sight).map(opens("/etc/passwd")),
-            )
+            [inside, &outside]
+                .map(|file| (root.get(&sight)).map(|root| root.open(&Disk, file).is_some()))
         };
-        assert_eq!(opens("-"), (Some(true), Some(false)));
-        assert_eq!(opens("Cargo.toml"), (None, None));
+        assert_eq!(opens("-"), [Some(true), Some(false)]);
+        assert_eq!(opens("Cargo.toml"), [None, None]);
     }
 }
