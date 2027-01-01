@@ -694,7 +694,7 @@ fn junction(link: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// The tests that say `PLACE`: the last of them to end says the counts.
-const TESTS_OF_PLACES: usize = 9;
+const TESTS_OF_PLACES: usize = 11;
 
 static SHOWN: AtomicUsize = AtomicUsize::new(0);
 static NOT_SHOWN: AtomicUsize = AtomicUsize::new(0);
@@ -956,6 +956,13 @@ fn the_preview_follows_no_link_that_leads_away() {
 /// How long the viewer has to see that a file has changed.
 const NOTICE: Duration = Duration::from_secs(3);
 
+/// Puts the link in the place of the document.
+fn replace_document(linked: &mut Linked) {
+    fs::remove_file(&linked.document).unwrap();
+    fs::rename(&linked.behind, &linked.document).unwrap();
+    linked.behind = PathBuf::from(&linked.document);
+}
+
 /// The link comes in the place of the document that is open. What comes
 /// after the reload asks for the project of the document.
 #[test]
@@ -966,9 +973,7 @@ fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
         wait(&terminal, "the document", |screen| {
             screen.rows()[1] == "# Title"
         });
-        fs::remove_file(&linked.document).unwrap();
-        fs::rename(&linked.behind, &linked.document).unwrap();
-        linked.behind = PathBuf::from(&linked.document);
+        replace_document(linked);
         thread::sleep(NOTICE);
         ctl(&session, &["doc.reload"]);
         ctl(&session, &["nav.breadcrumbs"]);
@@ -980,6 +985,76 @@ fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
         );
         type_keys(&terminal, "q");
     });
+}
+
+/// Asks for `method` about the open document, no path given, once the link is
+/// in its place. What it answers is printed: nothing else tells an answer that
+/// contacts nobody from a command that was not run.
+fn ask_git_of_a_replaced_document(linked: &mut Linked, method: &str) {
+    let session = session_name();
+    let terminal = start(&["--session", &session, &linked.document], &[], None);
+    wait(&terminal, "the document", |screen| {
+        screen.rows()[1] == "# Title"
+    });
+    replace_document(linked);
+    let output = ctl(&session, &[method, "--wait"]);
+    let said = [output.stderr, output.stdout].concat();
+    let said = String::from_utf8_lossy(&said).into_owned();
+    say(&format!(
+        "{method} answered: {}",
+        said.lines().next().unwrap_or("nothing")
+    ));
+    type_keys(&terminal, "q");
+}
+
+/// The blame reads the file before git is started, so this needs no git.
+#[test]
+fn a_blame_of_a_document_replaced_by_a_link_that_leads_away_does_not_follow_it() {
+    let what = "git.blame of an open file replaced";
+    assert_none_followed(what, &["docs/made"], |linked| {
+        ask_git_of_a_replaced_document(linked, "git.blame");
+    });
+}
+
+/// The diff reads a file that git does not track, which git has to say first.
+#[test]
+fn a_diff_of_a_document_replaced_by_a_link_that_leads_away_does_not_follow_it() {
+    let what = "git.diff of an open file replaced";
+    if let Err(why) = git_sees_a_new_file() {
+        Places::default().not_shown(what, &why);
+        return;
+    }
+    assert_none_followed(what, &["docs/made"], |linked| {
+        git(&linked.dir, &["init", "-q"]).unwrap();
+        ask_git_of_a_replaced_document(linked, "git.diff");
+    });
+}
+
+/// Whether there is a git that tells of a file it does not track, in a
+/// directory of its own with no link in it; the error says why not.
+fn git_sees_a_new_file() -> Result<(), String> {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("new.md"), "# New\n").unwrap();
+    git(temp.path(), &["init", "-q"])?;
+    let told = git(temp.path(), &["status", "--porcelain"])?;
+    match told.contains("?? new.md") {
+        true => Ok(()),
+        false => Err(format!("git status says {told:?} of a new file")),
+    }
+}
+
+/// What git prints in `dir`; the error says why it did not.
+fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("git");
+    command.args(args).current_dir(dir);
+    let output = command
+        .output()
+        .map_err(|e| format!("git cannot be started: {e}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let said = String::from_utf8_lossy(&output.stderr);
+    Err(format!("git {args:?}: {}", said.trim()))
 }
 
 /// The control for the links that stay: a junction, which everybody may
