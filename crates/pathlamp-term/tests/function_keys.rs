@@ -40,7 +40,8 @@ fn ss3_keys() {
     }
 }
 
-/// F1 to F4 with a modifier, from xterm and kitty: `CSI 1 ; m P` to `S`.
+/// F1 to F4 with a modifier, from xterm: `CSI 1 ; m P` to `S`. kitty sends
+/// the same but for F3, which it sends by its number.
 #[test]
 fn csi_f1_to_f4() {
     for (last, n) in [('P', 1), ('Q', 2), ('R', 3), ('S', 4)] {
@@ -54,7 +55,8 @@ fn csi_f1_to_f4() {
 #[test]
 fn function_keys_by_number() {
     for (number, n) in [
-        // F1 to F5: rxvt; the others send these only for F5.
+        // F1 to F5: rxvt. xterm sends only F5 so, and kitty F3 with a
+        // modifier.
         (11, 1),
         (12, 2),
         (13, 3),

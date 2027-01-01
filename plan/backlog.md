@@ -11,6 +11,11 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **In rxvt the key after Shift-Delete and the like is lost.** rxvt sends `ESC [ 3 $` for Shift-Delete, and the same form for
+  the other keys with a number (Insert, Home, End, the pages) with Shift. `$` does not end a sequence by the standard, so the
+  decoder (`crates/pathlamp-term/src/input/decode.rs`, `csi`) waits for more, drops it after the timeout, and drops the next
+  key too if it can be a final byte, as `j` can. To see it: urxvt, Shift-Delete, `j`, `j`: one line down and not two. Seen with
+  the bytes, not in urxvt itself. Found 2027-01-01 by the review of mutants-gaps-in-term; not new.
 * **The rest of an enormous escape sequence from the terminal is taken for keys.** `crates/pathlamp-term/src/input/decode.rs`
   promises that nothing that starts as an escape sequence is ever typed, but what comes after its limits is. Two cases:
   `ESC [`, 303 times `1` and `A` gives 49 keys `1` and an `A` (the limit is 256 bytes); `ESC ] 0`, 65,536 times `x`, then `q`

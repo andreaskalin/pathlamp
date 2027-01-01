@@ -698,44 +698,25 @@ fn panic_after_a_suspend() -> io::Result<()> {
 }
 
 /// Has a `SIGTSTP` wait for standard output, with the lock of the terminal,
-/// and then sends this process `SIGTERM`.
-fn stop_stalled() -> io::Result<()> {
-    let (holds, held) = mpsc::channel();
-    thread::spawn(move || {
-        let _output = io::stdout().lock();
-        let _ = holds.send(());
-        loop {
-            thread::park();
-        }
-    });
-    held.recv().expect("the other thread holds it");
-    signals::send(std::process::id(), Signal::Tstp)?;
-    // Time to handle it: nothing says that it waits.
-    thread::sleep(Duration::from_millis(200));
-    signals::send(std::process::id(), Signal::Term)?;
-    loop {
-        thread::park();
-    }
-}
-
-/// [`stop_stalled`], but the output is taken again soon after the
-/// `SIGTERM`, long before the end gives up waiting for it.
-fn release_stalled() -> io::Result<()> {
+/// and then sends this process `SIGTERM`. With `is_released` the output is
+/// taken again soon after, long before the end gives up waiting for it.
+fn stop_stalled(is_released: bool) -> io::Result<()> {
     let (holds, held) = mpsc::channel();
     let (release, released) = mpsc::channel::<()>();
     thread::spawn(move || {
-        let output = io::stdout().lock();
+        let _output = io::stdout().lock();
         let _ = holds.send(());
         let _ = released.recv();
-        drop(output);
     });
     held.recv().expect("the other thread holds it");
     signals::send(std::process::id(), Signal::Tstp)?;
     // Time to handle it: nothing says that it waits.
     thread::sleep(Duration::from_millis(200));
     signals::send(std::process::id(), Signal::Term)?;
-    thread::sleep(Duration::from_millis(200));
-    let _ = release.send(());
+    if is_released {
+        thread::sleep(Duration::from_millis(200));
+        let _ = release.send(());
+    }
     loop {
         thread::park();
     }
@@ -970,8 +951,8 @@ fn main() -> ExitCode {
                 lifecycle::on_panic(|| thread::sleep(Duration::from_millis(100)));
                 Ok(())
             }
-            "stalled-tstp" => stop_stalled(),
-            "released-tstp" => release_stalled(),
+            "stalled-tstp" => stop_stalled(false),
+            "released-tstp" => stop_stalled(true),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())

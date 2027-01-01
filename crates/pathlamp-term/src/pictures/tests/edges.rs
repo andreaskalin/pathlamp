@@ -56,6 +56,22 @@ fn a_frame_that_erases_the_screen_as_the_pause_ends_does_not_lengthen_it() {
     assert_eq!(count(&sent, "t"), 1, "{sent:?}");
 }
 
+/// Which is not the same as the one that was sent first.
+#[test]
+fn what_was_shown_the_longest_ago_goes_first_when_there_is_no_room() {
+    let mut session = Session::new();
+    // Two of them fit, and three do not.
+    let [first, second, third] = [0, 1, 2].map(|n| placed(&picture(400, 200, 100 + n), 400, 200));
+    for shown in [&first, &second, &first, &third] {
+        session.show(std::slice::from_ref(shown));
+        session.send();
+    }
+    let held = session.engine.ids();
+    assert!(held.contains(&first.picture.id()), "shown after the second");
+    assert!(!held.contains(&second.picture.id()));
+    assert!(held.contains(&third.picture.id()));
+}
+
 /// Each is its own in a hash map or set, which a frame looks its
 /// placements up in.
 #[test]

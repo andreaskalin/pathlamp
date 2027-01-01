@@ -1054,12 +1054,12 @@ mod tests {
             out.clear();
             send_armed(&mut out).unwrap();
             assert_eq!(out, Query::CellSize.bytes());
-            // The input is read until then, for the reply.
-            assert!(deadline().is_some());
         };
         let width = || caps().unwrap().cell_size.unwrap().width;
 
         ask(Duration::from_secs(60));
+        // The input is read until then, for the reply.
+        assert!(deadline().is_some());
         let begun = Instant::now();
         let replying = std::thread::spawn(|| {
             std::thread::sleep(Duration::from_millis(50));
