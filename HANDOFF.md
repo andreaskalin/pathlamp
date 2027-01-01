@@ -28,10 +28,10 @@ The daily run is set for 04:17 UTC, but GitHub starts it when it can: 12:50 on 2
 
 * **Left of release 5 (0.3):**
   * mutants-gaps-in-platform (5) and -fs-and-text (5): the 0.5 session begins the runs 2027-01-02 from 11:00 UTC, some hours; it asks for the turn. -in-term is done.
-  * github-run-is-green (3): the daily run of 2027-01-01 failed in linux-musl and on both Macs; three tests are changed since (the story says which, and what is only supposed). **Open:** `a_stopped_process_that_has_something_left_ends_when_it_is_killed` on both Macs. The cause is found and is ours: on macOS a viewer that is stopped, and killed with `kill %1` at once, reads the terminal from the background and is stopped again. The 0.5 session builds the mend (`rel5-stopped-killed-test`), with a review and a run on both Macs before it is handed over. Tick the story when every job that a publish needs is green. The links test for Windows was changed after Andreas's run and runs there first in GitHub's next run.
+  * github-run-is-green (3): the daily run of 2027-01-01 failed in linux-musl and on both Macs; three tests are changed since (the story says which, and what is only supposed). **Open:** `a_stopped_process_that_has_something_left_ends_when_it_is_killed` on both Macs. The cause is found and is ours: on macOS a viewer that is stopped, and killed with `kill %1` at once, reads the terminal from the background and is stopped again. The mend is built, reviewed, run on both Macs (none of 240 stayed stopped) and joined in `rel5-joint9`, **not in `main` yet**: point 1 under "Next". Tick the story when every job that a publish needs is green. The links test for Windows, changed after Andreas's run, passes on GitHub's Windows (run 53188867041, on `photograph`).
   * daily-ci-only-after-a-change (2): needs to be seen skipping once, after a day without a push.
   * vte-terminals (2; Ptyxis) and continued-without-a-stop (3; zellij): each needs a look by Andreas.
-* **Held until `release-0.3` exists** (0.4 work): `core6-candidate-lookup` is ready. `photograph` is not: f9b309f8a must not be joined, as `main`'s rules for links had to be built into it; its session sends a new head, with new red commits and stress rounds. `not-sent-again` comes after it.
+* **Held until `release-0.3` exists** (0.4 work): `core6-candidate-lookup` is ready. `photograph` 835a4c5b6 (not the older f9b309f8a) is reviewed, its 17 red commits are proven by its session, and its Windows case passes on GitHub (run 53188867041, 4 of 4; junctions to a server cannot be made there). Left: its stress rounds, for which its session asks for the turn, and a full `ci`. `not-sent-again` comes after it.
 * **Then 0.3:** `release-0.3` is made from `main` when the last story is merged (P140, `docs/releasing.md`; ask Andreas before its first push). `CHANGELOG.md` has the section; the notes should name what is still slow with very large files: page down and far jumps in 10 MB of markdown, the first jump to the end of 100,000 results, the reload of a very long changed line.
   **Pull request #1** (agent instructions in `examples/agents/`, by `bernhauser`) is in `main` since 2027-01-01 (cf9514d61). Pull requests are merged with an ordinary merge commit by default, not squashed (Andreas, 2027-01-01, by way of the orchestrator session).
   Before a release from `main` **Andreas publishes `pathlamp-draw` by hand**, a new crate.
@@ -40,11 +40,16 @@ The daily run is set for 04:17 UTC, but GitHub starts it when it can: 12:50 on 2
 
 * **To try:** `untracked/demos-row-in-a-listing-2027-01-01.md` (the row you are on in a directory), `demos-filter-2027-01-01.md` (the filter `&`, the ignore rules), `demos-links-2026-12-31.md` (the chosen link, the help, the empty line), `demos-wheel-2026-12-31.md` (the wheel, the list of panes), `demos-whole-lines-2026-12-31.md` and `demos-click-2026-12-31.md`; of the older ones see `demos-progress-2026-12-30.md`.
 * **To look at:** Ptyxis (vte-terminals), and the viewer in zellij after `ctrl-z` and `fg` (continued-without-a-stop).
-* **To decide:** the bugs to triage.
+* **To decide:**
+  * the bugs to triage (`plan/backlog.md`);
+  * the questions of the row demo: are the search results, the outline and the history to be reversed too, is the whole width to be reversed and not only the name, and is it too strong in your colours;
+  * the four design questions at the end of `plan/release/milestone-6-left-from-0-3/requests-never-hold-the-viewer.md`, with a proposed answer each, before request-waits-beside-the-loop (0.7) is dispatched.
 
 ## Next
 
-1. The points about GitHub's runs above, then what the other sessions hand over: join, one full `ci`, push.
+1. **First thing 2027-01-02:** the full `ci` and the red check of `rel5-joint9` (66dd3ae51, worktree joint6, the macOS mend):
+   `ci_then_red.sh WORKTREE LOGDIR 6063f318f` in `untracked/tools/orchestrator/`, with full paths. Passed: merge it into `main` (which has one handoff commit more, text only), push, rebuild `target/release/pathlamp`, tell the 0.5 session, whose mutation runs start from there at 11:00 UTC. Then read GitHub's daily run of that `main` for github-run-is-green. Notes: `untracked/next-2027-01-01.md`.
+   After that what the other sessions hand over: join, one full `ci`, push.
 2. What Andreas says of the demos (above).
 3. What the 0.5 session hands over: `untracked/next-2027-01-01.md`.
 4. An opus review of the day's merges that had none: nothing is left from 12-31.
