@@ -229,6 +229,8 @@ What a user notices in each version of pathlamp, newest first.
   shows the text.
 * **Closing the file finder at once no longer leaves `walking: N files` on the status line.** When you closed it
   before it had read through the project, the words stayed until another message took their place.
+* **On a Mac `kill %1` ends a viewer that you have just stopped with `ctrl-z`.** When the command was typed within a
+  twentieth of a second after the stop, as a script does, the viewer could stay stopped.
 
 ## 0.2.4 (2027-01-01)
 
