@@ -936,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "clap",
  "clap_complete",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-command"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "proptest",
  "schemars",
@@ -977,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-config"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-command",
  "proptest",
@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-command",
  "pathlamp-config",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-data"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "proptest",
  "serde_json",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-ext"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-command",
  "pathlamp-text",
@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-fs"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ec4rs",
  "globset",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-git"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-model",
  "pathlamp-text",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-highlight"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-model",
  "proptest",
@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-index"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-highlight",
  "pathlamp-model",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-keymap"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-command",
  "proptest",
@@ -1109,7 +1109,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-layout"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-data",
  "pathlamp-markdown",
@@ -1121,7 +1121,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-markdown"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "comrak",
  "pathlamp-model",
@@ -1131,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-model"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-text",
  "proptest",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-nav"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-fs",
  "pathlamp-markdown",
@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-platform"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "libc",
  "pathlamp-ptytest",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-ptytest"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-platform",
  "portable-pty",
@@ -1176,7 +1176,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-rpc"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "libc",
  "pathlamp-command",
@@ -1192,7 +1192,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-search"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-fs",
  "pathlamp-platform",
@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-source"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "csv-core",
  "pathlamp-model",
@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-term"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "crossterm",
  "pathlamp-platform",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-text"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "proptest",
  "schemars",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-theme"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pathlamp-model",
  "proptest",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "pathlamp-tui"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "crossterm",
  "insta",
@@ -2305,7 +2305,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xtask"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde_json",
  "tempfile",
