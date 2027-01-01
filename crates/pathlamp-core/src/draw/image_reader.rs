@@ -114,23 +114,31 @@ impl Root {
         }
     }
 
+    /// `None` too while the document leads away, in `sight`: it, or a directory
+    /// above it, may have been replaced since it was opened, also after it was
+    /// found out.
     fn get(&self, sight: &Sight) -> Option<&ImageRoot> {
-        let found = self.found.get_or_init(|| self.find(sight, home_dir()));
-        found.as_ref()
+        let own = Path::new(&self.of);
+        if !self.is_in_no_file() && sight.leads_by_now(own).away().is_some() {
+            return None;
+        }
+        self.found.get_or_init(|| self.find(home_dir())).as_ref()
+    }
+
+    /// Whether the document is what a pipe gave, which is taken to be in the
+    /// working directory.
+    fn is_in_no_file(&self) -> bool {
+        self.of == STDIN || place_of(Path::new(&self.of)) != Path::new(&self.of)
     }
 
     /// `None` where no directory can be said to be the project's: without a
     /// known home directory one could be taken for it that has all of
-    /// somebody's files. Nor for a document that leads away by now, in `sight`:
-    /// something may have replaced it since it was opened.
-    fn find(&self, sight: &Sight, home: Option<PathBuf>) -> Option<ImageRoot> {
+    /// somebody's files.
+    fn find(&self, home: Option<PathBuf>) -> Option<ImageRoot> {
         let home = home.filter(|home| home.is_absolute())?;
         let (cwd, own) = (std::env::current_dir().ok()?, Path::new(&self.of));
         let place = cwd.join(place_of(own));
-        if sight.leads_by_now(&place).away().is_some() {
-            return None;
-        }
-        if self.of == STDIN || place != cwd.join(own) {
+        if self.is_in_no_file() {
             return ImageRoot::of(&InDirectory(&place), &place, &cwd, Some(&home));
         }
         ImageRoot::of(&Disk, &place, &cwd, Some(&home))
@@ -528,15 +536,9 @@ mod tests {
     #[test]
     fn without_a_known_home_directory_no_file_may_be_opened() {
         let root = Root::new("src/draw.rs");
-        assert!(
-            root.find(&Sight::default(), Some("/nowhere".into()))
-                .is_some()
-        );
-        assert!(root.find(&Sight::default(), None).is_none());
-        assert!(
-            root.find(&Sight::default(), Some("nowhere".into()))
-                .is_none()
-        );
+        assert!(root.find(Some("/nowhere".into())).is_some());
+        assert!(root.find(None).is_none());
+        assert!(root.find(Some("nowhere".into())).is_none());
     }
 
     /// Decoding may take much of the memory there is. One that waits for its
