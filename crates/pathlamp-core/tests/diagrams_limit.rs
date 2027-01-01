@@ -205,6 +205,38 @@ fn a_small_diagram_after_many_large_ones_is_drawn_where_it_is_read() {
     assert!(has(&drawn, "b9"), "the small one is on the screen");
 }
 
+/// One on the screen that does not fit does not keep a smaller one after it on
+/// the screen from being drawn.
+#[test]
+fn a_small_diagram_on_the_screen_with_large_ones_is_drawn() {
+    let unit = unit();
+    let large = all_bytes(&Client::of(vec![big(0)]).finish());
+    let (one, all) = (large * 2, large + unit * 3 / 2);
+    assert!(all < large * 2, "the premise");
+    let mut client = limited(vec![big(1), big(2), small(1)], one, all);
+    client.on_screen = ids(1, 3);
+    let drawn = settled(&mut client, one, all);
+    assert_eq!(drawn_ids(&client, &drawn), ["b1", "b3"]);
+}
+
+/// Beside the screen one that was dropped waits until it is known what those
+/// nearer take, and is not made only to be dropped again.
+#[test]
+fn a_dropped_one_is_not_made_again_before_the_nearer_ones_are_known() {
+    let unit = unit();
+    let (one, all) = (unit * 4, unit * 5 / 2);
+    let mut client = limited(smalls(4), one, all);
+    client.on_screen = ids(1, 1);
+    let drawn = settled(&mut client, one, all);
+    assert_eq!(drawn_ids(&client, &drawn), ["b1", "b2"], "the premise");
+    assert_eq!(client.begun(), 4, "the premise: the others were dropped");
+    // The last of these is one of those dropped.
+    client.reload(vec![small(20), small(21), small(22), small(3)]);
+    let drawn = settled(&mut client, one, all);
+    assert_eq!(drawn_ids(&client, &drawn), ["b1", "b2"]);
+    assert_eq!(client.begun(), 4 + 3, "the new ones are made, and no other");
+}
+
 /// Under the limit all are drawn, wherever the screen is.
 #[test]
 fn what_there_is_room_for_is_all_drawn() {
