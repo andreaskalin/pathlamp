@@ -781,12 +781,15 @@ impl Images {
 mod tests {
     use std::time::Duration;
 
+    use pathlamp_platform::sight::Sight;
+
     use super::*;
 
     const FILE: &str = "a.png";
 
     fn batch(images: &Images, readers: &mut Readers) -> Arc<Batch> {
         let means = Means {
+            sight: Sight::default(),
             hold: None,
             patience: Duration::from_secs(60),
             wake: Arc::new(|| {}),

@@ -278,7 +278,7 @@ pub fn stamp_of(path: &Path) -> Option<Stamp> {
 
 /// [`stamp_of`] the file at `path`, or `None` if it leads away by now: what
 /// is there is not looked at.
-fn stamp_in(sight: &Sight, path: &Path) -> Option<Stamp> {
+pub fn stamp_in(sight: &Sight, path: &Path) -> Option<Stamp> {
     match sight.leads_by_now(path).away() {
         Some(_) => None,
         None => stamp_of(path),

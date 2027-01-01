@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::json;
 
 use pathlamp_nav::{ComparedLines, Found, Heading};
-use pathlamp_platform::fs::{Special, special};
+use pathlamp_platform::fs::{Special, special_at};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
 
@@ -2031,7 +2031,7 @@ pub(super) fn resolve(path: &str) -> Result<String, Error> {
     if names_stdin(path) {
         return Ok(STDIN.to_owned());
     }
-    match special_file(Path::new(path)) {
+    match special_at(Path::new(path)) {
         Some(Special::NamedPipe) => Ok(absolute(path)),
         // One of a file descriptor has no path either.
         Some(Special::Socket) => Err(special_refusal(path, Special::Socket)),
@@ -2248,7 +2248,7 @@ fn decode(path: &str, bytes: &[u8]) -> Decoded {
 /// is a named pipe, a socket or a device: for a target that nobody
 /// typed, which must not hold the program. It is not opened.
 pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
-    match special_file(file) {
+    match special_at(file) {
         Some(what) => Err(special_refusal(path, what)),
         None => Ok(()),
     }
@@ -2257,7 +2257,7 @@ pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
 /// What the file `path` is when [`refuse_special`] refuses it, in the words
 /// of a status line that has the path beside them; `None` when it does not.
 pub(crate) fn file_refusal(path: &str) -> Option<String> {
-    let what = named(special_file(Path::new(path))?);
+    let what = named(special_at(Path::new(path))?);
     Some(format!("the file is a {what} now"))
 }
 
@@ -2266,12 +2266,6 @@ pub(crate) fn file_refusal(path: &str) -> Option<String> {
 pub(crate) fn leased_refusal() -> String {
     let why = Refusal::Unreadable(io::ErrorKind::WouldBlock);
     format!("the file {why}")
-}
-
-/// What special file `path` leads to; `None` for any other and for a
-/// path that cannot be examined. Looks without opening.
-pub(super) fn special_file(path: &Path) -> Option<Special> {
-    special(&std::fs::metadata(path).ok()?)
 }
 
 fn named(what: Special) -> &'static str {

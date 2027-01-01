@@ -9,6 +9,7 @@ use pathlamp_command::{
 };
 use pathlamp_fs::Ask;
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
+use pathlamp_platform::fs::special_at;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec, TextStore};
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::doc::{
     Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
-    long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
+    long_line_threshold, opens_by_name, parse_file, refuse_special, stored_links,
 };
 use super::fs::{
     named_file, project_root_in, resolve_path, resolve_target, resolve_written, target_in,
@@ -457,7 +458,7 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
     let refused = !here
         && resolved.exists
         && !written.by_reader()
-        && special_file(&resolved.path).is_some()
+        && special_at(&resolved.path).is_some()
         && !written.holds(&resolved.path.to_string_lossy());
     let exists = !refused
         && (implicit
@@ -774,7 +775,7 @@ pub(super) fn readable_file(
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
-    if special_file(file).is_some() && open.held(path).is_some() {
+    if special_at(file).is_some() && open.held(path).is_some() {
         return load_noted(open, threshold, path).map(Readable::Document);
     }
     refuse_special(file, path)?;

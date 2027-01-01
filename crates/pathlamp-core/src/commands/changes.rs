@@ -35,7 +35,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
-use pathlamp_fs::{LinePos, stamp_of, target_of};
+use pathlamp_fs::{LinePos, stamp_in, target_of};
 use pathlamp_model::INITIAL_REVISION;
 use pathlamp_platform::regular::with_time_of_its_own;
 use pathlamp_platform::sight::Sight;
@@ -198,13 +198,14 @@ impl Changes {
     /// arrived at `arrived`: any change from before the file was read is in
     /// that text. One that arrived later is in it when the file, which `path`
     /// names, looks as it did at that read, and it is not `reading` again, for
-    /// that text is newer. Where the look of the file was not taken, or cannot
-    /// tell ([`stamp_tells_writes_apart`]), it is the one the reload was for
-    /// when no other was and it arrived not long after. `None` when the change
-    /// is in no reload yet.
+    /// that text is newer; one that leads away by now, in `sight`, is not looked
+    /// at. Where the look of the file was not taken, or cannot tell
+    /// ([`stamp_tells_writes_apart`]), it is the one the reload was for when no
+    /// other was and it arrived not long after. `None` when the change is in no
+    /// reload yet.
     fn line_of(
         &mut self,
-        _sight: &Sight,
+        sight: &Sight,
         path: &str,
         arrived: Instant,
         reading: bool,
@@ -215,7 +216,7 @@ impl Changes {
             let is_in_it = match &noted.read.stamp {
                 Some(stamp) => {
                     let file = Path::new(path);
-                    stamp_of(file).as_ref() == Some(stamp)
+                    stamp_in(sight, file).as_ref() == Some(stamp)
                         && (stamp_tells_writes_apart(file) || is_the_one)
                 }
                 None => is_the_one,
@@ -777,7 +778,7 @@ mod tests {
         let file = dir.path().join("a.md");
         std::fs::write(&file, "text").unwrap();
         let (mut changes, at) = feed();
-        let stamp = stamp_of(&file);
+        let stamp = pathlamp_fs::stamp_of(&file);
         assert!(stamp.is_some());
         let path = file.to_str().unwrap();
         changes.note_reload(path, Some(3), ReadAt { stamp, at });
@@ -787,7 +788,7 @@ mod tests {
         assert_eq!(line(), Some(Some(3)), "the file itself");
 
         let share = r"\\srv\share";
-        std::fs::rename(&file, dir.path().join(share)).unwrap();
+        std::fs::rename(&file, file.with_file_name(share)).unwrap();
         std::os::unix::fs::symlink(share, &file).unwrap();
         assert_eq!(line(), None);
     }

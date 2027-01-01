@@ -26,12 +26,16 @@ pub fn special(metadata: &Metadata) -> Option<Special> {
 }
 
 /// Which special file `path` leads to, links followed; `None` when it cannot
-/// be examined. Looks without opening.
+/// be examined. Looks without opening. On Windows, which has no such files, not
+/// even that: a look there contacts the server that a link leads to.
 pub fn special_at(path: impl AsRef<Path>) -> Option<Special> {
     special_at_on(current_os(), path.as_ref())
 }
 
-fn special_at_on(_os: Os, path: &Path) -> Option<Special> {
+fn special_at_on(os: Os, path: &Path) -> Option<Special> {
+    if os == Os::Windows {
+        return None;
+    }
     special(&std::fs::metadata(path).ok()?)
 }
 

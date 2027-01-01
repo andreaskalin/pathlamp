@@ -32,6 +32,7 @@ use pathlamp_fs::{ImageFile, ImageRoot, ImageShape, image_shape_in};
 use pathlamp_platform::beneath::{Disk, Tree};
 use pathlamp_platform::fs::{Identity, identity_of};
 use pathlamp_platform::links::Node;
+use pathlamp_platform::sight::Sight;
 
 use super::ImageStep;
 use super::images::Room;
@@ -113,17 +114,22 @@ impl Root {
         }
     }
 
-    fn get(&self) -> Option<&ImageRoot> {
-        self.found.get_or_init(|| self.find(home_dir())).as_ref()
+    fn get(&self, sight: &Sight) -> Option<&ImageRoot> {
+        let found = self.found.get_or_init(|| self.find(sight, home_dir()));
+        found.as_ref()
     }
 
     /// `None` where no directory can be said to be the project's: without a
     /// known home directory one could be taken for it that has all of
-    /// somebody's files.
-    fn find(&self, home: Option<PathBuf>) -> Option<ImageRoot> {
+    /// somebody's files. Nor for a document that leads away by now, in `sight`:
+    /// something may have replaced it since it was opened.
+    fn find(&self, sight: &Sight, home: Option<PathBuf>) -> Option<ImageRoot> {
         let home = home.filter(|home| home.is_absolute())?;
         let (cwd, own) = (std::env::current_dir().ok()?, Path::new(&self.of));
         let place = cwd.join(place_of(own));
+        if sight.leads_by_now(&place).away().is_some() {
+            return None;
+        }
         if self.of == STDIN || place != cwd.join(own) {
             return ImageRoot::of(&InDirectory(&place), &place, &cwd, Some(&home));
         }
@@ -241,6 +247,8 @@ impl Readers {
 
 /// What a batch needs of the session.
 pub(super) struct Means {
+    /// By which it is told whether the document leads away by now.
+    pub(super) sight: Sight,
     pub(super) hold: Option<Hold>,
     pub(super) patience: Duration,
     /// Has the loop turn.
@@ -430,7 +438,9 @@ impl Batch {
         };
         // Found out before a file is: a document whose own directory hangs is not
         // to be taken for a file that does.
-        let _ = catch_unwind(AssertUnwindSafe(|| self.root.get().is_some()));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            self.root.get(&self.means.sight).is_some()
+        }));
         for (n, ((file, wanted), found)) in self.files.iter().zip(&self.found).enumerate() {
             let is_enough = n >= self.on_screen.max(1) && begun.elapsed() >= longest;
             if is_enough || self.is_over() {
@@ -455,7 +465,7 @@ impl Batch {
     /// Opens `file`, and has its size from its first bytes; `None` when it
     /// cannot be shown.
     fn look_at(&self, file: &str) -> Option<(File, Seen)> {
-        let ImageFile { path, mut file } = self.root.get()?.open(&Disk, file)?;
+        let ImageFile { path, mut file } = self.root.get(&self.means.sight)?.open(&Disk, file)?;
         let metadata = file.metadata().ok()?;
         if metadata.len() > MAX_IMAGE_BYTES as u64 {
             return None;
@@ -516,9 +526,15 @@ mod tests {
     #[test]
     fn without_a_known_home_directory_no_file_may_be_opened() {
         let root = Root::new("src/draw.rs");
-        assert!(root.find(Some("/nowhere".into())).is_some());
-        assert!(root.find(None).is_none());
-        assert!(root.find(Some("nowhere".into())).is_none());
+        assert!(
+            root.find(&Sight::default(), Some("/nowhere".into()))
+                .is_some()
+        );
+        assert!(root.find(&Sight::default(), None).is_none());
+        assert!(
+            root.find(&Sight::default(), Some("nowhere".into()))
+                .is_none()
+        );
     }
 
     /// Decoding may take much of the memory there is. One that waits for its
@@ -538,6 +554,7 @@ mod tests {
         };
         let room = Frame { cell, rows: 40 }.room(shape.size, 80);
         let means = Means {
+            sight: Sight::default(),
             hold: None,
             patience: PATIENCE,
             wake: Arc::new(|| {}),
@@ -565,7 +582,7 @@ mod tests {
         let opens = |document: &str| {
             let root = Root::new(document);
             let opens = |root: &ImageRoot| root.open(&Disk, "src/lib.rs").is_some();
-            root.get().map(opens)
+            root.get(&Sight::default()).map(opens)
         };
         assert_eq!(opens("-"), Some(true));
         assert_eq!(opens("Cargo.toml"), Some(true));

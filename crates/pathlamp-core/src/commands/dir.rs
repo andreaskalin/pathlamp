@@ -13,13 +13,14 @@ use pathlamp_command::{
 use pathlamp_fs::{EntryError, ListOptions, SortKey};
 use pathlamp_model::{Document, DocumentKind, Location};
 use pathlamp_nav::TreeNode;
+use pathlamp_platform::fs::special_at;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::doc::{long_line_threshold, special_file};
+use super::doc::long_line_threshold;
 use super::nav::{Readable, START, readable_file};
 use super::open::{DirView, Filter, FilterMode, Open};
 
@@ -727,7 +728,7 @@ fn parent_directory(path: &str) -> Option<String> {
 fn opens(entry: &pathlamp_fs::Entry) -> bool {
     !entry.is_dir_like
         && !pathlamp_fs::is_image(&entry.path)
-        && special_file(&entry.path).is_none()
+        && special_at(&entry.path).is_none()
         && pathlamp_fs::classify(&entry.path).is_ok_and(|class| class.is_text())
 }
 
