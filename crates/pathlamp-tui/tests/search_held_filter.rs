@@ -332,3 +332,42 @@ fn a_search_in_progress_over_a_reload_goes_first() {
     assert!(!view.shows("searching…"), "{:#?}", view.screen());
     assert_eq!(view.seen(), twin.seen());
 }
+
+/// The search in progress and the filter are not asked for in turns, each
+/// giving up what the other looks for.
+#[test]
+fn a_waiting_filter_and_the_search_in_progress_ask_once() {
+    let mut view = Viewer::held(TEXT);
+    let command = "search.filter_lines pattern=beta";
+    let params = json!({ "keys": "Q", "command": command, "context": "document" });
+    view.run("keys.bind", params);
+    view.run("search.start", json!({ "pattern": "al" }));
+    view.settle();
+    let before = view.gate().arrived();
+    view.close();
+    view.reload(&format!("zzz\n{TEXT}"));
+    view.key("Q");
+    view.gate().wait_arrived(before + 1);
+    for _ in 0..10 {
+        view.pump();
+        // A search begun in this turn has the time to arrive.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(view.gate().arrived(), before + 1);
+    view.release();
+    assert!(!view.shows("searching…"), "{:#?}", view.screen());
+}
+
+/// It is not opened again either.
+#[test]
+fn a_pattern_that_does_not_compile_leaves_a_closed_document_and_the_focus() {
+    let (mut view, _) = twins();
+    focus_pane(&mut view);
+    close(&mut view);
+    let open = view.run("doc.list", json!({}));
+    filter(&mut view, "be(");
+    view.settle();
+    let panes = view.run("pane.list", json!({}));
+    assert_eq!(panes["focus"], "dir", "{panes}");
+    assert_eq!(view.run("doc.list", json!({})), open);
+}

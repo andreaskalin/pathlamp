@@ -36,6 +36,9 @@ fn a_file_that_is_not_open_is_answered_to_a_key() {
     let command = format!("search.filter_lines pattern=beta path={}", other(&view));
     let params = json!({ "keys": "Q", "command": command, "context": "document" });
     view.run("keys.bind", params);
+    // No worker is waited for.
+    view.settle();
+    view.close();
     view.key("Q");
     wait_for_its_list(&mut view);
 }
