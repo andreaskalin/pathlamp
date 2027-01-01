@@ -14,9 +14,9 @@ so that moving about in a directory reaches nobody's server.
 
 ## Acceptance criteria
 
-- [ ] A listing shows such a link as a link that says where it leads, without following it; the preview, the next file and Tab do not follow it.
-- [ ] Enter on it opens it, as before. Links that stay on this computer are as before.
-- [ ] A listing makes one more look for each link and none for other entries (counted).
+- [x] A listing shows such a link as a link that says where it leads, without following it; the preview, the next file and Tab do not follow it.
+- [x] Enter on it opens it, as before. Links that stay on this computer are as before.
+- [x] A listing makes one more look for each link and none for other entries (counted).
 
 ## Execution notes
 

@@ -32,11 +32,11 @@ impl Sight { pub fn leads(&self, path: &Path, base: &Path) -> Leads }
 
 ## Acceptance criteria
 
-- [ ] `leads_on` is right for a link to a share in each way of writing it, a device, a relative link, a chain, a loop, a link in the middle, a volume, a mapped drive and the server that `base` lies on; it asks for nothing behind a link that leads away (property test), and off Windows it makes no look.
-- [ ] Opening a document, and each new revision of it, looks through no such link at `.git`, `.editorconfig`, `.ignore`, `.gitignore`, `.git/info/exclude`, nor on the way to a path in its text; `doc.links check` says `unchecked`.
-- [ ] The same holds for `tags` and the files that it names.
-- [ ] Links and junctions that stay on this computer work as before, and a link that the reader follows opens as before.
-- [ ] The reader is told of a settings file that was left out for this.
+- [x] `leads_on` is right for a link to a share in each way of writing it, a device, a relative link, a chain, a loop, a link in the middle, a volume, a mapped drive and the server that `base` lies on; it asks for nothing behind a link that leads away (property test), and off Windows it makes no look.
+- [x] Opening a document, and each new revision of it, looks through no such link at `.git`, `.editorconfig`, `.ignore`, `.gitignore`, `.git/info/exclude`, nor on the way to a path in its text; `doc.links check` says `unchecked`.
+- [x] The same holds for `tags` and the files that it names.
+- [x] Links and junctions that stay on this computer work as before, and a link that the reader follows opens as before.
+- [x] The reader is told of a settings file that was left out for this.
 
 ## Execution notes
 
@@ -44,3 +44,10 @@ impl Sight { pub fn leads(&self, path: &Path, base: &Path) -> Leads }
 * **Tests:** the pure part has a double that fails the test when it is asked for anything behind a link that leads away. On Linux a link may hold the text `\\evil\share`, which is a valid local name there too: a real directory of that name beside the link shows whether the code followed it, with `Sight::new(Os::Windows, …)`. On Windows: `crates/pathlamp/tests/windows_no_contact.rs`, whose traps are named pipes of this computer.
 * **Not on GitHub before the version with it is released.**
 * **Points:** 5. **Model:** opus (security).
+
+## Done (2027-01-01)
+
+* Built for 0.2.4 first and carried over to `main`'s code. Reviewed twice there and three times here; each review found something, and all of it is mended but for the list below.
+* **More than the three stories said:** git.blame, git.diff and the change marks of an open file that has become such a link; on `main` also the images of a document, the look for special files, and the stamp of a changed file.
+* **Not proven red here:** the Windows cases (`windows_no_contact.rs`), which only run on Windows. The image tests need the feature `pictures`.
+* **Left, for triage:** a directory or file that is swapped for such a link while it is open is still followed by what hands the file to another program (`open_with`, `editor.open`), and by git.status and `fs.root` when a directory above was swapped. Each needs somebody who may write in the folder at that moment.

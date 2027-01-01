@@ -11,9 +11,9 @@ so that neither reaches somebody's server.
 
 ## Acceptance criteria
 
-- [ ] git is not started where `.git` leads away: the error that there is no repository, with the reason.
-- [ ] A watched directory or an open file that is replaced by such a link is not followed, and the reader is told as when a file is gone.
-- [ ] `docs/configuration.md` says that links inside `.git` are git's own matter.
+- [x] git is not started where `.git` leads away: the error that there is no repository, with the reason.
+- [x] A watched directory or an open file that is replaced by such a link is not followed, and the reader is told as when a file is gone.
+- [x] `docs/configuration.md` says that links inside `.git` are git's own matter.
 
 ## Execution notes
 
