@@ -11,7 +11,7 @@ The 0.2 line was cut from tags and never merged into `main`: its mends are carri
 
 **Andreas's principles are in `CLAUDE.md` (P147): read them first.** The current release goes first; a small bug goes to "Bugs to triage" in `plan/backlog.md`, without a mend.
 
-**`main` is pushed.** Last full `ci`: 026012f62, 2027-01-01 07:03 UTC, 15,449 passed; after it only files of the plan and this one.
+**`main` is pushed.** Last full `ci`: e35c39005, 2027-01-01 09:21 UTC, 15,511 passed; after it only this file.
 
 **Four sessions work here**; names and addresses: `ListAgents`.
 * **"pathlamp 0.3"** (this one): the orchestrator of 0.3. It alone merges to `main` and pushes it, and makes releases.
@@ -27,9 +27,8 @@ The daily run is at 04:17 UTC.
 ## Now
 
 * **Left of release 5 (0.3):**
-  * The 0.4 session's: diagrams-take-little-memory (`rel5-diagrams`) and filter-beside-the-loop (`rel5-filter`; `&` in the less profile), both expected on 01-01.
   * mutants-gaps-in-term (8; its 51 known survivors are done, 8 parts and the run over the changed lines are left), -platform (5), -fs-and-text (5): the 0.5 session; platform after no-contact-through-links, fs and text can begin.
-  * github-run-is-green (3): the next run is the daily one of 2027-01-01, with the mends for both Macs and Windows. Two tests of the Intel Mac have no known cause, and one random test expects the wrong thing (`search_far_hit_layouts.rs`): the story file has all three, with what to do. Tick it when every job that a publish needs is green. `the_message_says_how_the_place_was_found` (`large_again_reading.rs`), which did not end there in one run, passed in the next.
+  * github-run-is-green (3): the next run is the daily one of 2027-01-01, with the mends for both Macs and Windows. Three tests of the Intel Mac failed in the run before and are changed in `main`: if `sessions_that_write_at_once_lose_nothing` fails there again, writes are really lost, and that is serious; `a_stopped_process_that_has_something_left_ends_when_it_is_killed` has no known cause, and tells more now. Tick it when every job that a publish needs is green. `the_message_says_how_the_place_was_found` (`large_again_reading.rs`), which did not end there in one run, passed in the next.
   * daily-ci-only-after-a-change (2): needs to be seen skipping once, after a day without a push.
   * vte-terminals (2; Ptyxis) and continued-without-a-stop (3; zellij): each needs a look by Andreas.
 * **Left of term 6:** no-contact-through-links.
@@ -45,7 +44,7 @@ The daily run is at 04:17 UTC.
 
 ## Next
 
-1. The points about GitHub's runs above (the random test first), then what the other sessions hand over: join, one full `ci`, push.
+1. The points about GitHub's runs above, then what the other sessions hand over: join, one full `ci`, push.
 2. What Andreas says of the demos (above).
 3. What the 0.5 session hands over: `untracked/next-2027-01-01.md`.
 4. An opus review of the day's merges that had none: nothing is left from 12-31.
