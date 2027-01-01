@@ -12,6 +12,11 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2027-01-01, all day, the 0.3 session. 0.2.4, and four joint rounds.** 0.2.4 is published: on Windows a link or a junction in a folder no longer makes pathlamp contact another server before you open it. Andreas ran its test on the laptop in three builds (before, between, after), and only the last contacted nobody; a junction to a server is not proven, as `mklink` makes none. Nothing of it was in `main` or on GitHub before the tag, and the merge for `main` lay tested beside it. The arm64 Mac ran into its limit of 75 minutes in the tag run and says nothing.
+The first pull request from outside is in (agent instructions, by bernhauser), with an ordinary merge commit.
+`main` got the filter `&`, the ignore rules as git reads them, diagrams that take little memory, the row you are on in a directory (found by Andreas in the morning's test and merged the same evening), and the end of the mutation tests of pathlamp-term: 139 survivors and timeouts settled, no fault that needed a story. The last full `ci` had 15,676 tests.
+GitHub's daily run failed in musl and on both Macs. `sessions_that_write_at_once_lose_nothing` passed there with a long wait, so no write is lost but by the short limit. Three failures were faults of tests. The fourth, a stopped process that is not ended by `kill %1`, was explained twice and both times too soon; it is open.
+
 **2026-12-31, all day, the 0.3 session. A release, four joint rounds, and the reader's place.** 0.2.3 is published: `pathlamp *` in a folder that others made took file names for options or commands. It was found by looking at what a file name can do, and its review widened the mend from options to subcommands. It was the first patch
 of a line that was never merged into `main`, so the mend was carried over as a difference between tags.
 Twenty-odd stories went to `main` in four rounds, each with one full `ci` (15,132, 15,266, 15,282 and 15,395 tests); one more `ci` failed in three tests that held the old behaviour. The first joint branch was committed over an unresolved conflict; `join.sh` came of it, and later the same mistake was made once more by a line that did not depend on the one before it, and seen by the next build.
