@@ -722,6 +722,8 @@ mod tests {
     use crate::{Caps, Images, Overrides, detect};
     use pathlamp_theme::Style;
 
+    mod edges;
+
     /// An engine and what it has written, for cells of 10 by 20 pixels.
     struct Session {
         engine: Engine,

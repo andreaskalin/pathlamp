@@ -134,7 +134,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [A typed line number and a jump go to the same row for a blank line](milestone-5-after-0-2/one-row-for-a-blank-line.md) — 1 pts (found 2026-12-28 by blank-last-line-after-reload; older)
 * [x] [The last tests known to race a job hold it](milestone-5-after-0-2/last-tests-that-race-a-job.md) — 1 pts (found 2026-12-28 by asked-before-it-is-indexed)
 * [ ] [The full run on GitHub is green again](milestone-5-after-0-2/github-run-is-green.md) — 3 pts (found 2026-12-28 by the first run on GitHub after the push; tests and time limits, perhaps a fault on macOS)
-* [ ] [The mutation test of pathlamp-term leaves no real gap](milestone-5-after-0-2/mutants-gaps-in-term.md) — 8 pts (Andreas, 2026-12-31: before 0.3)
+* [x] [The mutation test of pathlamp-term leaves no real gap](milestone-5-after-0-2/mutants-gaps-in-term.md) — 8 pts (Andreas, 2026-12-31: before 0.3)
 * [ ] [The mutation test of pathlamp-platform leaves no real gap](milestone-5-after-0-2/mutants-gaps-in-platform.md) — 5 pts (Andreas, 2026-12-31: before 0.3; the run after the stories that change the crate)
 * [ ] [The mutation test of pathlamp-fs and pathlamp-text leaves no real gap](milestone-5-after-0-2/mutants-gaps-in-fs-and-text.md) — 5 pts (Andreas, 2026-12-31: before 0.3; the run after the stories that change the crates)
 * [x] [A file that changes while its links are looked for gets its new links](milestone-5-after-0-2/links-after-a-reload-while-looked-for.md) — 2 pts (found 2026-12-28 by the tests of document-shared-with-the-view; older; split roles)

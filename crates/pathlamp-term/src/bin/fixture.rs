@@ -70,6 +70,7 @@
 //! returns, and `slow-clean-up` has each panic take a while after the
 //! terminal is given back. `stalled-tstp` holds standard output, sends this
 //! process `SIGTSTP`, and `SIGTERM` once that one waits for the output.
+//! `released-tstp` does the same and then lets the output go.
 //! `failed-resume` gives the terminal back as a suspend does and resumes
 //! twice: first without a file descriptor to be had, which raw mode needs
 //! when standard input is not the terminal, and then with one.
@@ -697,21 +698,25 @@ fn panic_after_a_suspend() -> io::Result<()> {
 }
 
 /// Has a `SIGTSTP` wait for standard output, with the lock of the terminal,
-/// and then sends this process `SIGTERM`.
-fn stop_stalled() -> io::Result<()> {
+/// and then sends this process `SIGTERM`. With `is_released` the output is
+/// taken again soon after, long before the end gives up waiting for it.
+fn stop_stalled(is_released: bool) -> io::Result<()> {
     let (holds, held) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
     thread::spawn(move || {
         let _output = io::stdout().lock();
         let _ = holds.send(());
-        loop {
-            thread::park();
-        }
+        let _ = released.recv();
     });
     held.recv().expect("the other thread holds it");
     signals::send(std::process::id(), Signal::Tstp)?;
     // Time to handle it: nothing says that it waits.
     thread::sleep(Duration::from_millis(200));
     signals::send(std::process::id(), Signal::Term)?;
+    if is_released {
+        thread::sleep(Duration::from_millis(200));
+        let _ = release.send(());
+    }
     loop {
         thread::park();
     }
@@ -946,7 +951,8 @@ fn main() -> ExitCode {
                 lifecycle::on_panic(|| thread::sleep(Duration::from_millis(100)));
                 Ok(())
             }
-            "stalled-tstp" => stop_stalled(),
+            "stalled-tstp" => stop_stalled(false),
+            "released-tstp" => stop_stalled(true),
             "caught-frame-panic" => {
                 catch_a_panic_in_a_frame();
                 Ok(())
@@ -1026,7 +1032,7 @@ fn main() -> ExitCode {
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|term-in-a-turn|tstp-in-a-turn|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|two-stops|panic-beside-a-stalled-resume|stalled-enter|failed-resume|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|limit=MS|stuck-frame|held-frame=MS|held-output=MS|slow-end|cell=WxH|text-frame|picture|half-picture|term-in-a-turn|tstp-in-a-turn|clean-up|frame-panic|cut-frame-panic|caught-frame-panic|panic-beside-a-frame|panic-beside-a-stuck-frame|panic-beside-a-late-frame|signal-in-panic|panic-in-the-end|suspended-panic|panic-beside-a-resume|pid|stopped-frame|stops=N|two-stops|panic-beside-a-stalled-resume|stalled-enter|failed-resume|released-tstp|panic-limit=MS|frame-worker-panic|turn-panic=BYTES|turn-worker-panic=BYTES|show|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

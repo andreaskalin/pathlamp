@@ -1058,6 +1058,8 @@ mod tests {
         let width = || caps().unwrap().cell_size.unwrap().width;
 
         ask(Duration::from_secs(60));
+        // The input is read until then, for the reply.
+        assert!(deadline().is_some());
         let begun = Instant::now();
         let replying = std::thread::spawn(|| {
             std::thread::sleep(Duration::from_millis(50));
@@ -1075,5 +1077,16 @@ mod tests {
         assert!(begun.elapsed() >= timeout);
         assert!(!answer(cells(12)), "too late");
         assert_eq!(width(), 9);
+
+        // The colour of text, once the terminal has told it.
+        let asked = vec![Query::Color(ColorSlot::Foreground)];
+        arm(xterm(&Overrides::default()), asked, Duration::from_secs(60));
+        assert_eq!(foreground(), None);
+        send_armed(&mut Vec::new()).unwrap();
+        answer(Reply::Color {
+            slot: ColorSlot::Foreground,
+            rgb: DARK,
+        });
+        assert_eq!(foreground(), Some(DARK));
     }
 }

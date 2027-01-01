@@ -331,3 +331,18 @@ pub fn resume() -> io::Result<()> {
         None => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A request that waited for answers stops the process only if no
+    /// other has suspended since it was made, which this number tells.
+    #[test]
+    fn each_giving_back_counts_so_that_a_request_made_before_it_can_tell() {
+        let made = lifecycle::lock().suspends;
+        give_back_only().unwrap();
+        give_back_only().unwrap();
+        assert_eq!(lifecycle::lock().suspends, made + 2);
+    }
+}

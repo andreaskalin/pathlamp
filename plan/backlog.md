@@ -11,6 +11,17 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **In rxvt the key after Shift-Delete and the like is lost.** rxvt sends `ESC [ 3 $` for Shift-Delete, and the same form for
+  the other keys with a number (Insert, Home, End, the pages) with Shift. `$` does not end a sequence by the standard, so the
+  decoder (`crates/pathlamp-term/src/input/decode.rs`, `csi`) waits for more, drops it after the timeout, and drops the next
+  key too if it can be a final byte, as `j` can. To see it: urxvt, Shift-Delete, `j`, `j`: one line down and not two. Seen with
+  the bytes, not in urxvt itself. Found 2027-01-01 by the review of mutants-gaps-in-term; not new.
+* **The rest of an enormous escape sequence from the terminal is taken for keys.** `crates/pathlamp-term/src/input/decode.rs`
+  promises that nothing that starts as an escape sequence is ever typed, but what comes after its limits is. Two cases:
+  `ESC [`, 303 times `1` and `A` gives 49 keys `1` and an `A` (the limit is 256 bytes); `ESC ] 0`, 65,536 times `x`, then `q`
+  and BEL gives `q`, which quits, and Ctrl-G (the limit is 64 KiB, and has to be: an unended string would otherwise swallow
+  every key). No terminal known to us sends either, and a viewed file cannot bring it about, since its content is sanitised.
+  Found 2027-01-01 by the work on mutants-gaps-in-term; not new.
 * **A UTF-16 file is shown with `^@` between the characters.** Seen on an `.ini` file in `C:\Users\All Users`.
   `docs/configuration.md` says that UTF-16 is not read, so this is a known limit, but the reader is not told why the text
   looks so. Found 2027-01-01 by Andreas on Windows; older.

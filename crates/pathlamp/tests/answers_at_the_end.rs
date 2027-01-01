@@ -351,3 +351,23 @@ fn a_q_typed_after_ctrl_z_does_not_quit_the_viewer_after_fg() {
     viewer.wait_until_stopped();
     stays_after_fg(&viewer);
 }
+
+/// Whoever continues the process has taken the stop back: the terminal is
+/// not to be given away, or nobody would take it again.
+#[test]
+fn a_sigcont_while_a_sigtstp_waits_for_an_answer_leaves_the_viewer_there() {
+    let viewer = Viewer::start();
+    let harness = &viewer.harness;
+    viewer.asks(60, 18);
+    harness.signal_foreground(Signal::Tstp).unwrap();
+    sleep(ON_ITS_WAY);
+    harness.signal_foreground(Signal::Cont).unwrap();
+    // Longer than it waits for the answer.
+    sleep(Duration::from_millis(1500));
+    let screen = harness.screen().to_string();
+    assert!(
+        screen.contains("Paragraph") || screen.contains("The end."),
+        "the viewer is not on the screen:\n{screen}"
+    );
+    assert_eq!(count(&harness.output(), b"Stopped"), 0, "{screen}");
+}
