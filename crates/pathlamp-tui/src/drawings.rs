@@ -19,6 +19,11 @@
 //! the next turn, which the present of this one asks for. So a key is
 //! shown in the next frame however many diagrams there are.
 //!
+//! **What the reader does, and what the drawings do.** A new layout with other
+//! drawings has others on the screen, and no reader has moved. The core is told
+//! which it is ([`AskedFrom`]), since a diagram that was dropped for want of room
+//! waits for the reader.
+//!
 //! A drawing is of one text at one width: a view that shows another text
 //! ([`crate::view::follow`]) or has another width
 //! ([`DocView::lay_out`]) has none until it has asked again.
@@ -44,11 +49,12 @@
 
 use std::ops::Range;
 
-use pathlamp_core::{Document, Drawable, Session};
+use pathlamp_core::{Document, Drawable, Edition, Session};
 use pathlamp_layout::{Drawing, Drawings, DrawnId, Line};
 use serde_json::json;
 
 use crate::column::block_at;
+use crate::held::Anchor;
 use crate::mouse::markup_only;
 use crate::view::{DocView, ViewState, line_width, run_width, view_state};
 
@@ -71,6 +77,17 @@ impl Paced {
     pub(crate) fn next(&mut self) -> bool {
         std::mem::take(self).left
     }
+}
+
+/// Where the reader was when the core was asked for drawings: the text, where
+/// the view stood in it, and the columns and rows it had. What a layout with
+/// other drawings changes of it is no move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AskedFrom {
+    edition: Option<Edition>,
+    anchor: Anchor,
+    width: usize,
+    rows: usize,
 }
 
 /// Shows the drawings there are of the document the area shows, and has
@@ -114,7 +131,10 @@ pub(crate) fn refresh(session: &mut Session) {
         session.known_drawings(&document, width, measured, glyphs)
     } else {
         let on_screen = view.drawn_on_screen();
-        let (drawings, taken) = session.drawings_at(&document, width, measured, glyphs, &on_screen);
+        let from = Some(view.asks_from());
+        let has_moved = std::mem::replace(&mut view.asked_from, from) != from;
+        let (drawings, taken) =
+            session.drawings_at(&document, width, measured, glyphs, &on_screen, has_moved);
         view_state(session).paced.taken = taken;
         drawings
     };
@@ -168,6 +188,17 @@ pub(crate) fn drawable_at(
 }
 
 impl ViewState {
+    /// Where the reader is now.
+    pub(crate) fn asks_from(&self) -> AskedFrom {
+        let area = self.area();
+        AskedFrom {
+            edition: area.edition(),
+            anchor: area.anchor(),
+            width: area.text_width,
+            rows: self.doc_rows().unwrap_or(0),
+        }
+    }
+
     /// What has a row on the screen: all that may be drawn, and for a row with
     /// nothing of that the place it begins at. A paragraph can be far longer
     /// than the screen, so it is not named as a whole.

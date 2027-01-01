@@ -1637,6 +1637,8 @@ pub struct ViewState {
     pub(crate) format_auto: Option<crate::format::Auto>,
     /// What this turn has done for drawings ([`crate::drawings`]).
     pub(crate) paced: crate::drawings::Paced,
+    /// Where the reader was when the core was asked for drawings last.
+    pub(crate) asked_from: Option<crate::drawings::AskedFrom>,
     /// The rooms of a document, by its id, that a test gave it.
     rooms: (Option<String>, Vec<Room>),
     /// The pictures of the formulas ([`crate::formulas`]).
@@ -1721,6 +1723,7 @@ impl Default for ViewState {
             choices: crate::format::Choices::default(),
             format_auto: None,
             paced: crate::drawings::Paced::default(),
+            asked_from: None,
             rooms: (None, Vec::new()),
             formulas: crate::formulas::Formulas::default(),
         }

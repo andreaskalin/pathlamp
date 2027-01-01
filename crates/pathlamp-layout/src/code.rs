@@ -281,7 +281,8 @@ fn draw(
     let cells = |row: &Vec<pathlamp_draw::Run>| -> usize {
         row.iter().map(|run| width_of(&run.text, options)).sum()
     };
-    let widest = drawing.rows.iter().map(cells).max().unwrap_or(0);
+    let widths = drawing.rows.iter().map(cells).enumerate();
+    let (at, widest) = widths.max_by_key(|&(_, cells)| cells).unwrap_or((0, 0));
     let glyphs = b.glyphs();
     let side = width_of(frame_glyphs(glyphs).vertical, options);
     let width = width.max(widest + 2 * side + 2).max(MIN_FRAME);
@@ -290,7 +291,14 @@ fn draw(
 
     let label = label_of(b, lang);
     frame_line(b, id, width, glyphs, Some(&label), fenced.0, fences.0);
-    for row in &drawing.rows {
+    let rows = if b.only_heights && !drawing.rows.is_empty() {
+        b.rows_left_out
+            .push((b.lines.len(), drawing.rows.len() - 1));
+        &drawing.rows[at..=at]
+    } else {
+        &drawing.rows[..]
+    };
+    for row in rows {
         let mut runs = vec![run(vertical.to_string(), FRAME), run(" ".to_string(), CODE)];
         runs.extend(row.iter().map(|part| {
             let class = match part.role {

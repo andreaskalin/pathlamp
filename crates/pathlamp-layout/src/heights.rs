@@ -46,7 +46,9 @@
 //! indent leaves (see the `format` module). A table is measured by its
 //! columns, from the text of its cells, and lines are counted only in
 //! cells wider than their column (see the `table` module); one in a list or
-//! a quote is a part of that block. Every other block is laid out by the block builder, as the layout does, and only its lines'
+//! a quote is a part of that block. Of a drawing of a diagram, at any depth,
+//! only the widest row is laid out, and the others are counted. Every other
+//! block is laid out by the block builder, as the layout does, and only its lines'
 //! counts and widths are kept: the runs, the units and the position map
 //! are dropped with the builder.
 
@@ -57,8 +59,8 @@ use crate::builder::{Builder, collect, shown};
 use crate::table::Planned;
 use crate::wrap::HardRows;
 use crate::{
-    BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, block_builder, build_block, fallback,
-    format, line_width, pieces, spacing,
+    BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, block_builder, fallback, fill_block, format,
+    line_width, pieces, spacing,
 };
 use pathlamp_model::{BlockKind, Document};
 use pathlamp_text::{LineUnit, graphemes, is_printable_ascii, line_units, row_width, width_of};
@@ -186,8 +188,26 @@ pub(crate) fn measure(
             return measure_rows(document, index, &b, &planned, 0..block.rows.len());
         }
     }
-    let b = build_block(document, index, width, options, glyphs);
-    summarise(&b.lines, options)
+    let mut b = block_builder(document, index, width, options, glyphs);
+    b.only_heights = true;
+    fill_block(&mut b, document, index);
+    let mut measured = summarise(&b.lines, options);
+    add_left_out(&mut measured, &b.rows_left_out);
+    measured
+}
+
+/// Has `measured` the rows of drawings that its builder left out
+/// ([`Builder::rows_left_out`]): each has text, and comes after the top of its
+/// frame, so the first line with text is where it was.
+fn add_left_out(measured: &mut BlockHeight, left_out: &[(usize, usize)]) {
+    let rows_to = |line: usize| -> usize {
+        let before = left_out.iter().filter(|(after, _)| *after <= line);
+        before.map(|(_, rows)| rows).sum()
+    };
+    for start in &mut measured.heading_starts {
+        *start += rows_to(*start);
+    }
+    measured.height += rows_to(measured.height);
 }
 
 /// The measure of the rows `rows` of the top-level table at `index`,
@@ -407,6 +427,7 @@ impl<'t> Wrapped<'t, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build_block;
     use pathlamp_model::Document;
     use pathlamp_text::{AmbiguousWidth, TextStore, WidthOptions};
     use proptest::prelude::*;

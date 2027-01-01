@@ -355,6 +355,26 @@ impl Screen {
         let after = (nth + 1).saturating_sub(self.range.end);
         before.max(after).max(1)
     }
+
+    /// The places of a document that has `count`: those on the screen, then the
+    /// others from there outwards.
+    pub(super) fn outwards(&self, count: usize) -> impl Iterator<Item = usize> {
+        let mut on: Vec<usize> = self.on.iter().copied().collect();
+        on.sort_unstable();
+        let between = self.range.clone().filter(|nth| !self.on.contains(nth));
+        let mut above = (0..self.range.start).rev();
+        let mut below = self.range.end..count;
+        let mut is_below = false;
+        let beside = std::iter::from_fn(move || {
+            is_below = !is_below;
+            if is_below {
+                below.next().or_else(|| above.next())
+            } else {
+                above.next().or_else(|| below.next())
+            }
+        });
+        on.into_iter().chain(between).chain(beside)
+    }
 }
 
 /// Those `missing`, which are in document order, that are above the `screen`,

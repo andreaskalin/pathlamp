@@ -22,6 +22,12 @@
 //! was started for, so two blocks have two jobs; they share the
 //! [`OnceLock`] of the answer, and the drawing is made once.
 //!
+//! **What a job tells.** That of a command tells the rows as JSON, which take
+//! many times the memory of the drawing. A client's own names its block and no
+//! more: the client takes its drawing from the answer. So no command is given such a job: while one is
+//! under way, a command has a job of its own, which waits for the same answer
+//! and tells it. Which of the two a job is, is settled when it is started.
+//!
 //! **What a client starts.** At most one drawing of a text is under way,
 //! whoever started it, and [`MAX_RUNNING`] of all: a drawing cannot be
 //! stopped halfway, so of the widths a window is dragged over only the
@@ -32,6 +38,10 @@
 //! and cancels its jobs; a reload does so to the texts that are gone. A
 //! text keeps the answers of the last [`KEPT`] sizes it was asked for at,
 //! as many for each of its blocks.
+//!
+//! **A limit in bytes.** The drawings that are kept of a document have one, and
+//! each of them has one ([`limit`]). A block whose drawing is dropped for it is
+//! its source, for the client; a command has it drawn again.
 //!
 //! **Made once for all who ask.** The drawings that a client is given are the
 //! same ones until something in them changes ([`kept`]).
@@ -49,9 +59,10 @@ mod formulas;
 mod image_reader;
 mod images;
 mod kept;
+mod limit;
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -72,6 +83,7 @@ use self::formulas::{Formulas, Screen};
 use self::image_reader::{Hanging, Means, Readers};
 use self::images::{Frame, Images, MOST_IMAGES};
 use self::kept::Kept;
+use self::limit::{Limits, bytes};
 use crate::commands::Open;
 use crate::config_files::ConfigLoad;
 use crate::jobs::{Handle, Jobs, State, Work, number};
@@ -161,6 +173,34 @@ struct Begin {
 /// A drawing, or why there is none.
 type Answer = Result<Arc<TextDrawing>, NotDrawn>;
 
+/// What is kept of an answer.
+enum Known {
+    Drawn {
+        drawing: Arc<TextDrawing>,
+        /// What it takes ([`bytes`]).
+        bytes: usize,
+    },
+    /// A drawing of so many bytes that was dropped for the [`Limits`].
+    Dropped {
+        bytes: usize,
+        /// Whether it is left so until the reader moves.
+        rests: bool,
+    },
+    Not(NotDrawn),
+}
+
+impl From<Answer> for Known {
+    fn from(answer: Answer) -> Known {
+        match answer {
+            Ok(drawing) => Known::Drawn {
+                bytes: bytes(&drawing),
+                drawing,
+            },
+            Err(why) => Known::Not(why),
+        }
+    }
+}
+
 /// What a block is drawn at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Size {
@@ -189,7 +229,7 @@ struct Text {
     /// How many blocks have it.
     blocks: usize,
     /// The answer asked for last at the end.
-    answers: Vec<(Size, Answer)>,
+    answers: Vec<(Size, Known)>,
     /// The sizes the client looked for last: those answers are not pushed
     /// out by what commands ask for.
     looked_for: Vec<Size>,
@@ -203,7 +243,11 @@ pub(crate) enum Wanted<'a> {
     Known,
     /// Also what has come since, with what is missing started: that of these,
     /// which are on the screen, first ([`Formulas::screen`]).
-    Started(&'a [DrawnId]),
+    Started {
+        on_screen: &'a [DrawnId],
+        /// Whether the reader has moved since the client asked last.
+        has_moved: bool,
+    },
     /// The same, but no pictures: for a caller that shows text.
     StartedText,
 }
@@ -235,11 +279,13 @@ pub(crate) struct Diagrams {
     revision: u64,
     /// Each block in document order, and the place in `texts` of its
     /// source.
-    blocks: Vec<(BlockId, usize)>,
+    blocks: Vec<(DrawnId, usize)>,
     texts: Vec<Text>,
     formulas: Formulas,
     images: Images,
     rooms: Option<Rooms>,
+    /// What was on the screen when the client asked last.
+    on_screen: Vec<DrawnId>,
     /// Whether a drawing was not started, for [`MAX_RUNNING`]: a diagram, or a
     /// formula on the screen.
     put_off: bool,
@@ -269,6 +315,8 @@ pub(crate) struct Drawings {
     most_pictures: Option<usize>,
     /// The same of [`MOST_IMAGE_BYTES`].
     most_images: Option<usize>,
+    /// Those of the drawings of diagrams.
+    limits: Limits,
     /// Held by every worker for as long as its thread draws.
     threads: Arc<()>,
     /// How often a bitmap was asked for.
@@ -308,18 +356,31 @@ impl Drawings {
         wanted: Wanted,
     ) -> (layout::Drawings, bool) {
         if !Self::are_wanted(registry) || document.kind != DocumentKind::Markdown {
+            // The client says it once, so it is noted though nothing is drawn.
+            if let Wanted::Started {
+                has_moved: true, ..
+            } = wanted
+                && let Some(drawings) = registry.state_mut::<Drawings>()
+                && let Some(known) = drawings.of.get_mut(&document.path)
+            {
+                known.let_dropped_return();
+            }
             return Default::default();
         }
         let has_images = Self::images_are_wanted(registry);
         Self::with(registry, |drawings, jobs| {
             drawings.has_images = has_images;
-            let on_screen = match wanted {
-                Wanted::Known => None,
-                Wanted::Started(on_screen) => Some(on_screen),
-                Wanted::StartedText => Some(&[][..]),
+            let (on_screen, has_moved) = match wanted {
+                Wanted::Known => (None, false),
+                Wanted::Started {
+                    on_screen,
+                    has_moved,
+                } => (Some(on_screen), has_moved),
+                // With no screen nothing shifts.
+                Wanted::StartedText => (Some(&[][..]), true),
             };
             // Not collected here: whoever turns the session has done it.
-            let came = on_screen.is_some() && drawings.settle(jobs);
+            let came = on_screen.is_some() && drawings.settle(jobs, Some(&document.path));
             let text_only = matches!(wanted, Wanted::StartedText);
             let look = drawings.formulas_look().filter(|_| !text_only);
             let asked = Asked {
@@ -335,6 +396,7 @@ impl Drawings {
                 images: frame.is_some() && !text_only,
             };
             let blocked = drawings.hanging.of(&document.path);
+            let limits = drawings.limits;
             let known = drawings.diagrams(document, jobs);
             if !known.images.are_for(frame, &blocked)
                 && let Some(stopped) = known.change().images.set(frame, blocked)
@@ -347,6 +409,12 @@ impl Drawings {
             let Some(on_screen) = on_screen else {
                 return (drawings.make(document, text_only), false);
             };
+            known.is_seen_at(on_screen);
+            known.keep_within(limits);
+            // After that: what is dropped for the move itself may come back.
+            if has_moved {
+                known.let_dropped_return();
+            }
             let screen = known.formulas.screen(on_screen);
             if look.is_some() {
                 drawings.drop_over(document, &screen);
@@ -437,10 +505,10 @@ impl Drawings {
         let texts: HashMap<&str, &Text> = known.texts.iter().map(|t| (&*t.source, t)).collect();
         for (id, at) in &now.blocks {
             let text = texts.get(&*now.texts[*at].source);
-            let size = rooms.get(id).map(|&width| Size { width, glyphs });
+            let size = rooms.get(&id.block).map(|&width| Size { width, glyphs });
             let drawing = text.zip(size).and_then(|(text, size)| text.known(size));
             if let Some(drawing) = drawing {
-                drawn.insert(id.clone().into(), drawing.into());
+                drawn.insert(id.clone(), drawing.into());
             }
         }
         if formulas {
@@ -486,7 +554,7 @@ impl Drawings {
     ) -> Option<Handle> {
         Self::with(registry, |drawings, jobs| {
             jobs.collect();
-            drawings.settle(jobs);
+            drawings.settle(jobs, None);
             let begin = drawings.begin();
             if !open {
                 let source = source_of(document, block).into();
@@ -496,14 +564,14 @@ impl Drawings {
             }
             let (diagrams, _) = drawings.diagrams(document, jobs).beside();
             let mut blocks = diagrams.blocks.iter();
-            let (_, at) = blocks.find(|(id, _)| *id == block.id)?;
+            let (_, at) = blocks.find(|(id, _)| id.block == block.id)?;
             let text = &mut diagrams.texts[*at];
             let same = || text.running.iter().filter(|r| r.size == size);
-            if let Some(running) = same().find(|r| r.block == block.id) {
-                jobs.hand_out(running.number);
+            if let Some(running) = same().find(|r| r.block == block.id && !r.for_view) {
                 return Some(running.job.clone());
             }
-            // The job of another block with this text draws it for both.
+            // The job of the client, or of another block with this text, draws
+            // it for both.
             let shared = same().next().map(|r| Arc::clone(&r.answer));
             let answer = shared.unwrap_or_else(|| {
                 let known = text.answer(size).map(OnceLock::from);
@@ -537,6 +605,15 @@ impl Drawings {
     /// The most bytes of the bitmaps of images beside those on the screen.
     fn most_images(&self) -> usize {
         self.most_images.unwrap_or(MOST_IMAGE_BYTES)
+    }
+
+    /// Sets the most bytes of the drawings of diagrams, of `one` and of `all` of
+    /// a document.
+    pub(crate) fn limit_diagrams(&mut self, one: usize, all: usize) {
+        self.limits = Limits { one, all };
+        for known in self.of.values_mut() {
+            known.change().drop_larger_than(one);
+        }
     }
 
     /// Sets the most bytes of pictures beside those on the screen.
@@ -671,12 +748,16 @@ impl Drawings {
             return self.frame().is_none() || known.is_some_and(cannot);
         }
         known.is_some_and(|known| {
-            let block = known.blocks.iter().find(|(of, _)| *of == id.block);
+            let block = known.blocks.iter().find(|(of, _)| of.block == id.block);
             let mut answers = block
                 .into_iter()
                 .flat_map(|(_, at)| &known.texts[*at].answers);
-            answers
-                .any(|(_, answer)| matches!(answer, Err(NotDrawn::Invalid | NotDrawn::Unsupported)))
+            answers.any(|(_, answer)| {
+                matches!(
+                    answer,
+                    Known::Not(NotDrawn::Invalid | NotDrawn::Unsupported)
+                )
+            }) || known.is_too_large(id, self.limits.one)
         })
     }
 
@@ -718,16 +799,21 @@ impl Drawings {
         made
     }
 
-    /// Takes the answers of the jobs that have ended. Whether one had.
-    fn settle(&mut self, jobs: &Jobs) -> bool {
+    /// Takes the answers of the jobs that have ended, and drops the drawings
+    /// there is no room for, but of the document `asking`: its client says what
+    /// is on the screen now. Whether a job had ended.
+    fn settle(&mut self, jobs: &Jobs, asking: Option<&str>) -> bool {
         let state = |job| jobs.table().state(job);
         let hanging = self.readers.hanging();
         let mut came = hanging != self.hanging;
         self.hanging = hanging;
-        for known in self.of.values_mut() {
+        for (path, known) in &mut self.of {
             if known.has_ended(state) {
-                known.change().settle(state);
+                known.change().settle(state, self.limits.one);
                 came = true;
+                if asking != Some(path) {
+                    known.keep_within(self.limits);
+                }
             }
         }
         came
@@ -780,9 +866,9 @@ impl Drawings {
 
     /// Starts the jobs of what is missing of the drawings made of `document`,
     /// as far as there are threads for them: the formulas on the `screen`,
-    /// which are one job, then the diagrams, those `on_screen` first, then the
-    /// other formulas. Formulas are drawn for `look`, or not at all. Whether it
-    /// started one.
+    /// which are one job, then the diagrams there is room for, those `on_screen`
+    /// first, then the other formulas. Formulas are drawn for `look`, or not at
+    /// all. Whether it started one.
     fn begin_missing(
         &mut self,
         document: &Document,
@@ -791,13 +877,16 @@ impl Drawings {
         look: Option<PictureLook>,
         jobs: &mut Jobs,
     ) -> bool {
-        let whole = on_screen.iter().filter(|id| id.span.is_none());
-        let whole: HashSet<&BlockId> = whole.map(|id| &id.block).collect();
         let begin = self.begin();
         // The slot's own and the one just taken are no thread's.
         let under_way = Arc::strong_count(&self.threads) - 2;
         let mut free = MAX_RUNNING.saturating_sub(under_way);
-        let known = self.of.get_mut(&document.path).map(Kept::beside);
+        let limits = self.limits;
+        let known = self.of.get_mut(&document.path);
+        let known = known.map(|known| {
+            known.plan_within(limits);
+            known.beside()
+        });
         let Some((diagrams, Some(made))) = known else {
             return false;
         };
@@ -812,12 +901,9 @@ impl Drawings {
         } else if look.is_some() && free == 0 {
             diagrams.put_off = Formulas::is_one_on_screen(&missing.formulas, screen);
         }
-        let whole = &whole;
-        let those = |seen: bool| {
-            let all = missing.diagrams.iter();
-            all.filter(move |(id, ..)| whole.contains(id) == seen)
-        };
-        for (id, at, size) in those(true).chain(those(false)) {
+        let to_make = made.plan.iter().flat_map(|plan| &plan.to_make);
+        for (nth, at, size) in to_make {
+            let (id, _) = &diagrams.blocks[*nth];
             let text = &mut diagrams.texts[*at];
             if !text.running.is_empty() {
                 continue;
@@ -827,7 +913,7 @@ impl Drawings {
                 break;
             }
             let (begin, answer) = (begin.clone(), Arc::default());
-            let running = spawn(jobs, begin, id, &text.source, *size, answer, true);
+            let running = spawn(jobs, begin, &id.block, &text.source, *size, answer, true);
             text.running.push(running);
             free -= 1;
             begun = true;
@@ -915,7 +1001,7 @@ impl Diagrams {
                 texts.len() - 1
             });
             texts[at].blocks += 1;
-            (block.id.clone(), at)
+            (block.id.as_str().into(), at)
         });
         let blocks = blocks.collect();
         Diagrams {
@@ -925,6 +1011,7 @@ impl Diagrams {
             formulas: Formulas::of(formulas),
             images: Images::of(&document.path, images),
             rooms: None,
+            on_screen: Vec::new(),
             put_off: false,
         }
     }
@@ -935,6 +1022,7 @@ impl Diagrams {
     fn take_over(&mut self, before: Diagrams, (formulas, images): (usize, usize)) -> Vec<u64> {
         let mut gone = self.formulas.take_over(before.formulas, formulas);
         gone.extend(self.images.take_over(before.images, images));
+        self.on_screen = before.on_screen;
         let texts = before.texts.into_iter();
         let mut known: HashMap<Arc<str>, Text> =
             texts.map(|text| (Arc::clone(&text.source), text)).collect();
@@ -968,11 +1056,11 @@ impl Diagrams {
         all.any(|job| state(job) != Some(State::Running)) || self.images.has_late()
     }
 
-    /// Whether a job draws one, or is to be started for one of those `missing`.
-    fn is_under_way(&self, missing: Option<&Missing>) -> bool {
-        let to_start = |missing: &Missing| {
-            !missing.diagrams.is_empty() || self.formulas.are_to_be_drawn(&missing.formulas)
-        };
+    /// Whether a job draws one, or is to be started for one of those `missing`;
+    /// `to_make` is whether there is room for a diagram among them.
+    fn is_under_way(&self, missing: Option<&Missing>, to_make: bool) -> bool {
+        let to_start =
+            |missing: &Missing| to_make || self.formulas.are_to_be_drawn(&missing.formulas);
         self.put_off
             || self.texts.iter().any(|text| !text.running.is_empty())
             || self.formulas.jobs().next().is_some()
@@ -980,8 +1068,9 @@ impl Diagrams {
             || missing.is_some_and(to_start)
     }
 
-    /// Takes the answers of the jobs that have ended; `state` is that of a job.
-    fn settle(&mut self, state: impl Fn(u64) -> Option<State>) {
+    /// Takes the answers of the jobs that have ended; `state` is that of a job. A
+    /// drawing of more than `one` may take leaves its size only.
+    fn settle(&mut self, state: impl Fn(u64) -> Option<State>, one: usize) {
         self.formulas.settle(&state);
         self.images.settle(&state);
         for text in &mut self.texts {
@@ -1002,6 +1091,7 @@ impl Diagrams {
                 text.keep(running.size, answer);
             }
         }
+        self.drop_larger_than(one);
     }
 
     /// Drops the pictures over `limit`, for the rooms measured.
@@ -1045,7 +1135,7 @@ impl Diagrams {
             width: asked.measured,
             ..LayoutOptions::default()
         };
-        let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.clone()).collect();
+        let mut ids: Vec<BlockId> = self.blocks.iter().map(|(id, _)| id.block.clone()).collect();
         if shows.formulas {
             let in_rooms = self.formulas.those(Place::Room);
             ids.extend(in_rooms.map(|(id, _)| id.block.clone()));
@@ -1070,15 +1160,15 @@ impl Diagrams {
         }
         let glyphs = drawn_with(rooms.glyphs, rooms.measured);
         for (id, at) in &self.blocks {
-            let Some(&width) = rooms.cells.get(id) else {
+            let Some(&width) = rooms.cells.get(&id.block) else {
                 continue;
             };
             match self.texts[*at].shown(Size { width, glyphs }) {
                 Ok(Some(drawing)) => {
-                    drawn.push((id.clone().into(), drawing.into()));
+                    drawn.push((id.clone(), drawing.into()));
                 }
                 Ok(None) => {}
-                Err(size) => missing.diagrams.push((id.clone(), *at, size)),
+                Err(_) => missing.has_diagram = true,
             }
         }
         if rooms.shows.formulas {
@@ -1096,9 +1186,8 @@ impl Diagrams {
 /// What is not drawn, in document order.
 #[derive(Default)]
 struct Missing {
-    /// Of each diagram its block, the place of its text, and the size it is
-    /// wanted at.
-    diagrams: Vec<(BlockId, usize, Size)>,
+    /// Whether there is a diagram among them; [`Diagrams::plan`] says which.
+    has_diagram: bool,
     formulas: Vec<formulas::Missing>,
     images: Vec<images::Missing>,
 }
@@ -1114,11 +1203,35 @@ impl Text {
         }
     }
 
-    /// The answer at `size`, now the one asked for last.
+    /// The answer at `size`, now the one asked for last. None when its drawing
+    /// was dropped.
     fn answer(&mut self, size: Size) -> Option<Answer> {
         let at = self.answers.iter().position(|(of, _)| *of == size)?;
         self.answers[at..].rotate_left(1);
-        self.answers.last().map(|(_, answer)| answer.clone())
+        match &self.answers.last()?.1 {
+            Known::Drawn { drawing, .. } => Some(Ok(Arc::clone(drawing))),
+            Known::Not(why) => Some(Err(*why)),
+            Known::Dropped { .. } => None,
+        }
+    }
+
+    /// What is known of the answer at `size`. Nothing is noted of that it was
+    /// asked.
+    fn at(&self, size: Size) -> Option<&Known> {
+        let known = self.answers.iter().find(|(of, _)| *of == size);
+        known.map(|(_, known)| known)
+    }
+
+    /// The size that a frame with room for `size` is drawn at, as far as it is
+    /// known: one that needs more is drawn at the width it needs.
+    fn room(&self, size: Size) -> Size {
+        match self.at(size) {
+            Some(Known::Not(NotDrawn::TooNarrow { needs })) => Size {
+                width: *needs,
+                ..size
+            },
+            _ => size,
+        }
     }
 
     /// Keeps `answer`, and no more than [`KEPT`] for each block: they may
@@ -1126,10 +1239,10 @@ impl Text {
     /// What the client looks for stays, at most two sizes for each block.
     fn keep(&mut self, size: Size, answer: Answer) {
         self.answers.retain(|(of, _)| *of != size);
-        self.answers.push((size, answer));
+        self.answers.push((size, answer.into()));
         let most = KEPT * self.blocks.max(1);
         while self.answers.len() > most {
-            let unseen = |(of, _): &(Size, Answer)| !self.looked_for.contains(of);
+            let unseen = |(of, _): &(Size, Known)| !self.looked_for.contains(of);
             let oldest = self.answers.iter().position(unseen).unwrap_or(0);
             let _ = self.answers.remove(oldest);
         }
@@ -1137,7 +1250,7 @@ impl Text {
 
     /// What a frame with room for `size` shows: the drawing, which may be
     /// wider, or nothing when it cannot be drawn. The size to draw it at
-    /// when that is not known.
+    /// when that is not known, or was dropped.
     fn shown(&mut self, size: Size) -> Result<Option<Arc<TextDrawing>>, Size> {
         self.looked_for.push(size);
         let needs = match self.answer(size) {
@@ -1155,18 +1268,16 @@ impl Text {
     /// The drawing that a frame with room for `size` shows, if it is known, as
     /// [`shown`](Text::shown) finds it. Nothing is noted of that it was asked.
     fn known(&self, size: Size) -> Option<Arc<TextDrawing>> {
-        let at = |size: Size| self.answers.iter().find(|(of, _)| *of == size);
-        let (_, mut answer) = at(size)?.clone();
-        if let Err(NotDrawn::TooNarrow { needs }) = answer {
-            let width = needs;
-            answer = at(Size { width, ..size })?.1.clone();
+        match self.at(self.room(size))? {
+            Known::Drawn { drawing, .. } => Some(Arc::clone(drawing)),
+            Known::Dropped { .. } | Known::Not(_) => None,
         }
-        answer.ok()
     }
 }
 
-/// Starts a job that tells of `block` what `answer` holds; when that is
-/// nothing yet, it draws `source` first, or waits for the job that does.
+/// Starts a job that tells of `block` what `answer` holds, or only names it when
+/// it is `for_view`. While the answer holds nothing, the job draws `source` first,
+/// or waits for the job that does.
 fn spawn(
     jobs: &mut Jobs,
     begin: Begin,
@@ -1188,7 +1299,11 @@ fn spawn(
                 }
                 mermaid_text(&source, size.width, size.glyphs).map(Arc::new)
             });
-            Ok(told(&block, answer))
+            Ok(if for_view {
+                json!({"block": block})
+            } else {
+                told(&block, answer)
+            })
         })
     };
     let job = if for_view {
