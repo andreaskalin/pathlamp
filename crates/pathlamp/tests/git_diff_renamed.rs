@@ -339,7 +339,9 @@ fn long_names_with_blanks_do_not_hold_the_answer_up() {
     let session = Session::start(&sandbox);
     let root = renamed(&sandbox, "r");
     let part = format!("a{}a", " ".repeat(240));
-    let deep = [part.as_str(); 8].join("/");
+    // macOS takes no path of more than 1024 bytes.
+    let levels = if cfg!(target_os = "macos") { 3 } else { 8 };
+    let deep = vec![part.as_str(); levels].join("/");
     let files: Vec<String> = (0..20).map(|n| format!("old/{deep}/{n}")).collect();
     let files: Vec<&[u8]> = files.iter().map(String::as_bytes).collect();
     stage(&sandbox, &root, &files);

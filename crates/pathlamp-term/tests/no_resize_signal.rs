@@ -10,6 +10,9 @@ use pathlamp_ptytest::{Harness, Options, Size};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+/// `EMFILE`: glibc and musl word it differently.
+const TOO_MANY_OPEN_FILES: &str = "(os error 24)";
+
 #[test]
 fn a_reader_that_cannot_listen_for_resizes_is_an_error() {
     let fixture = env!("CARGO_BIN_EXE_pathlamp-term-fixture");
@@ -24,9 +27,9 @@ fn a_reader_that_cannot_listen_for_resizes_is_an_error() {
     let harness = Harness::spawn(shell, &arguments, size, options).unwrap();
     let screen = harness
         .wait_for(
-            |s| s.contains("Too many open files") || s.contains("ready"),
+            |s| s.contains(TOO_MANY_OPEN_FILES) || s.contains("ready"),
             TIMEOUT,
         )
         .unwrap();
-    assert!(screen.contains("Too many open files"), "{screen}");
+    assert!(screen.contains(TOO_MANY_OPEN_FILES), "{screen}");
 }

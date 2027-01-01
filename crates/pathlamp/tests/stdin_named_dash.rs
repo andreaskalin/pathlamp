@@ -11,6 +11,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pathlamp_platform::ipc::Stream;
@@ -62,6 +63,15 @@ fn command(base: &Path, args: &[&str]) -> Command {
     command
 }
 
+/// Starts `command`, one at a time over all tests here. On macOS a pipe is
+/// made first and closed to other programs after: one started in between by
+/// another test would hold this one's input open for as long as it runs.
+fn spawn(command: &mut Command) -> Child {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    command.spawn().unwrap()
+}
+
 /// The exit status of `child`, killed and reaped when it has not ended
 /// within `TIMEOUT`. What it prints here is smaller than a pipe holds.
 fn finish(mut child: Child, what: &[&str]) -> (Option<i32>, String) {
@@ -107,12 +117,12 @@ struct Rig {
 impl Rig {
     fn start(named: Named) -> Rig {
         let (dir, base) = work_tree(named);
-        let mut child = command(&base, &["serve", "--headless"])
-            .args(["--session", "t1", "--size", "100x30"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
+        let mut child = spawn(
+            command(&base, &["serve", "--headless"])
+                .args(["--session", "t1", "--size", "100x30"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null()),
+        );
         let producer = child.stdin.take();
         let rig = Rig {
             base,
@@ -131,13 +141,13 @@ impl Rig {
 
     /// A `ctl` call: its result, or its error object.
     fn ask(&self, args: &[&str]) -> Result<Value, Value> {
-        let child = command(&self.base, &["ctl", "--session", "t1"])
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let child = spawn(
+            command(&self.base, &["ctl", "--session", "t1"])
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        );
         let (status, said) = finish(child, args);
         let value = serde_json::from_str(&said)
             .unwrap_or_else(|e| panic!("{args:?} said `{said}` ({status:?}): {e}"));
@@ -308,12 +318,12 @@ fn sym_at_a_position_in_dash_reads_standard_input_beside_a_file_or_directory_nam
 /// printed, on standard output or else on standard error.
 fn piped(named: Named, args: &[&str]) -> (Option<i32>, String) {
     let (_dir, base) = work_tree(named);
-    let mut child = command(&base, args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = spawn(
+        command(&base, args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    );
     // A command that reads a file does not read its input.
     let _ = child.stdin.take().unwrap().write_all(PIPED.as_bytes());
     let (status, said) = finish(child, args);
