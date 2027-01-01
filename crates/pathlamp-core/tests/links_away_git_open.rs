@@ -177,6 +177,83 @@ fn nor_where_their_project_is_known_from_before() {
     assert_eq!(marked(&mut session), [beside, inner]);
 }
 
+/// A repository with files in `docs/in`, which are open in the session and
+/// were replaced with `docs`, and a file beside them, whose `git.status` has
+/// let the marks be asked for.
+fn all_replaced(files: usize) -> (Repo, Session, Arc<Watched>) {
+    let mut repo = repository("many");
+    let names: Vec<String> = (0..files).map(|n| format!("docs/in/{n}.txt")).collect();
+    for name in &names {
+        repo.write(name, b"before\n");
+    }
+    repo.write("beside.txt", b"beside\n");
+    repo.commit("Add more");
+    let link = repo.root().join("docs");
+    let watched = Arc::new(Watched::new(&[&link]));
+    let mut session = Session::new();
+    session.set_sight(watched.sight());
+    for name in &names {
+        call(&mut session, "doc.open", json!({"path": repo.path(name)})).unwrap();
+    }
+    replace(&link, &repo.root().join(&names[0]));
+    let beside = repo.path("beside.txt");
+    call(&mut session, "doc.open", json!({"path": beside})).unwrap();
+    call(&mut session, "git.status", json!({})).unwrap();
+    assert_eq!(marked(&mut session), [beside]);
+    (repo, session, watched)
+}
+
+/// Each look is made on the loop that draws the screen, and on a share it may
+/// be a question to the server.
+#[test]
+fn a_file_that_leads_away_by_now_is_asked_about_once_and_not_at_every_turn() {
+    let (repo, mut session, watched) = all_replaced(20);
+    watched.asked();
+    let turns = |session: &mut Session| {
+        for _ in 0..5 {
+            call(session, "job.list", json!({})).unwrap();
+        }
+        watched.asked().len()
+    };
+    assert_eq!(turns(&mut session), 0, "looks in five turns");
+
+    // Git has succeeded there, and each is asked about once more.
+    call(&mut session, "git.status", json!({})).unwrap();
+    let link = repo.root().join("docs");
+    let asked = watched.asked();
+    assert_eq!(asked.iter().filter(|path| **path == link).count(), 20);
+    assert_eq!(turns(&mut session), 0, "looks in five turns after git");
+}
+
+/// As it was, with the text that `file` has now.
+fn put_back(repo: &Repo, file: &str, text: &str) {
+    let docs = repo.root().join("docs");
+    let before = repo.root().join("before");
+    fs::rename(docs.with_file_name(links_away::SHARE), &before).unwrap();
+    fs::remove_file(&docs).unwrap();
+    fs::rename(&before, &docs).unwrap();
+    repo.write(file, text.as_bytes());
+}
+
+/// By a new revision, by the reader's git, or by the file being opened anew.
+#[test]
+fn guard_a_file_that_is_one_again_has_its_marks_looked_for() {
+    for way in ["doc.reload", "git.status", "doc.close"] {
+        let (repo, mut session, _) = all_replaced(1);
+        let (file, beside) = (repo.path("docs/in/0.txt"), repo.path("beside.txt"));
+        put_back(&repo, "docs/in/0.txt", "after\n");
+        let params = match way {
+            "git.status" => json!({}),
+            _ => json!({"path": file}),
+        };
+        call(&mut session, way, params).unwrap();
+        if way == "doc.close" {
+            call(&mut session, "doc.open", json!({"path": file})).unwrap();
+        }
+        assert_eq!(marked(&mut session), [beside, file], "{way}");
+    }
+}
+
 /// The path is the reader's own, also where it is that of an open document.
 #[test]
 fn guard_a_link_that_the_reader_names_is_followed() {
