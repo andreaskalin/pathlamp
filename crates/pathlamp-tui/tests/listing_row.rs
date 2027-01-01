@@ -536,3 +536,64 @@ fn a_theme_sets_the_row_of_the_directory_pane_with_cursor_entry() {
     // Of the pane only its title is reversed.
     assert_eq!(reversed(&mut view).len(), 1);
 }
+
+#[test]
+fn without_colours_the_row_is_still_reversed() {
+    let (_tmp, root) = tree();
+    let no_colour = detect(
+        &|name| (name == "NO_COLOR").then(|| "1".into()),
+        &Overrides::default(),
+    )
+    .caps;
+    let mut view = client(SIZE, no_colour);
+    ok(&mut view, "dir.open", json!({ "path": root }));
+    view.draw().unwrap();
+    let front = view.front_end();
+    let style = |y| front.style_at(0, y).unwrap();
+    assert!(style(1).reverse && style(1).fg.is_none(), "{:?}", style(1));
+    assert!(!style(2).reverse);
+}
+
+/// A name wider than the screen.
+const LONG: &str = "a-name-that-is-a-good-deal-wider-than-the-screen-is.md";
+
+#[test]
+fn a_name_that_is_cut_or_wrapped_has_the_mark() {
+    let (_tmp, root) = tree();
+    std::fs::write(root.join(LONG), "x\n").unwrap();
+    let mut view = listing_of(&root);
+    ok(&mut view, "view.cursor", json!({"line": 4}));
+    for _ in 0..2 {
+        let marked = reversed(&mut view);
+        assert_eq!(marked.len(), 1, "{marked:?}");
+        assert!(marked[0].starts_with("a-name-that"), "{marked:?}");
+        ok(&mut view, "view.wrap", json!({}));
+    }
+}
+
+#[test]
+fn an_empty_listing_has_nothing_reversed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut view = listing_of(&std::fs::canonicalize(tmp.path()).unwrap());
+    assert_eq!(reversed(&mut view), [""; 0]);
+}
+
+#[test]
+fn an_ordinary_document_the_outline_and_the_history_are_not_reversed_on_the_cursor_row() {
+    let (tmp, root) = tree();
+    let file = root.join("doc.md");
+    std::fs::write(&file, "# One\n\ntext\n\n# Two\n").unwrap();
+    let mut view = client(SIZE, caps());
+    view.open(file.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    assert_eq!(reversed(&mut view), [""; 0]);
+    assert!(all(&name_cells(&mut view, "One"), Modifier::BOLD));
+
+    for pane in ["toc", "history"] {
+        ok(&mut view, "pane.toggle", json!({ "name": pane }));
+        // Of the pane only its title is reversed.
+        let marked = reversed(&mut view);
+        assert_eq!(marked.len(), 1, "{pane}: {marked:?}");
+        ok(&mut view, "pane.toggle", json!({ "name": pane }));
+    }
+    drop(tmp);
+}
