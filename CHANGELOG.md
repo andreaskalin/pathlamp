@@ -19,7 +19,8 @@ made, such as an unpacked archive or a shared disk, update. Linux and macOS do n
   told; the same goes for a link of which pathlamp cannot tell where it leads. Links that stay on your computer, or on
   the server that the project is on, work as before. Not covered is what git itself follows once you have asked
   pathlamp about a project's git: links and names inside a `.git` directory, and the `.git` of folders below the
-  project. See `docs/configuration.md`.
+  project. Nor is, in every case, a file or a folder that somebody replaces with such a link while you have it open.
+  See `docs/configuration.md`.
 
 ## 0.2.3 (2026-12-31)
 
