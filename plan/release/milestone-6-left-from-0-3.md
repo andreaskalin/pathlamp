@@ -14,6 +14,9 @@ earlier if that comes out.
 
 Demo: a record taller than the screen is scrolled, and its formulas are drawn.
 
+⚠️ request-waits-beside-the-loop changes the contract: the orchestrator settles the
+questions at the end of its [design](milestone-6-left-from-0-3/requests-never-hold-the-viewer.md) first.
+
 **New findings do not go here any more** (P147): one that is not serious
 goes to "Bugs to triage" in the [backlog](../backlog.md), a serious one to
 0.3 ([milestone 5](milestone-5-after-0-2.md)).
@@ -43,6 +46,11 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [Back goes to the row left also when the file changed above it](milestone-6-left-from-0-3/back-to-the-row-in-a-changed-file.md) — 3 pts (found 2026-12-24 by the review of resize-keeps-match; partly older; split roles)
 * [ ] [The record view marks a changed field](milestone-6-left-from-0-3/marks-in-the-record-view.md) — 2 pts (found by the test writer of record-of-empty-cells 2026-12-30)
 * [ ] [`search.matches` has a limit and says so](milestone-6-left-from-0-3/search-matches-limit.md) — 2 pts (split from search-does-not-freeze, 2026-12-24; after 0.2.0; split roles)
+* [ ] [A request that searches lets others go on](milestone-6-left-from-0-3/request-waits-beside-the-loop.md) — 5 pts (split 2027-01-01 from requests-never-hold-the-viewer, as the four after it; older; after filter-beside-the-loop; split roles)
+* [ ] [A script that searches a whole file lets others go on](milestone-6-left-from-0-3/file-searches-beside-the-loop.md) — 5 pts (older; after the one before; split roles)
+* [ ] [An array of requests and the lines of a command go on where they stopped](milestone-6-left-from-0-3/arrays-and-lines-go-on.md) — 5 pts (older; after request-waits-beside-the-loop; split roles)
+* [ ] [Keys fed by a script go on where they stopped](milestone-6-left-from-0-3/fed-keys-go-on.md) — 3 pts (older; after the one before; split roles)
+* [ ] [`pathlamp +/pattern` shows the file first](milestone-6-left-from-0-3/pattern-at-start-after-the-file.md) — 2 pts (older; after request-waits-beside-the-loop)
 * [ ] [The check `opened-files` sees the rest of the ways to open a file](milestone-6-left-from-0-3/opened-files-more-forms.md) — 2 pts (found 2026-12-27 by the same review; after tags-and-ignores-in-bounds; split roles)
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-6-left-from-0-3/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles); first criterion done 2026-12-26
 * [ ] [A program that codegraph leaves behind does not hold the answer](milestone-6-left-from-0-3/codegraph-output-kept-open.md) — 1 pts (found 2026-12-31 by the review of the system before 0.3; older)
@@ -51,4 +59,4 @@ More from the [backlog](../backlog.md) may be added; Andreas chooses it later.
 * [ ] [Tall formulas and extreme widths cost in proportion](milestone-6-left-from-0-3/extremes-of-drawings-and-widths.md) — 2 pts (found 2026-12-31 by the review of hostile files; low)
 * [ ] [A selection that a script made keeps its end when a key moves the cursor](milestone-6-left-from-0-3/scripted-selection-keeps-its-end.md) — 1 pts (found 2026-12-31 by the second review of wheel-leaves-a-selection; older)
 
-Total: 69 pts
+Total: 89 pts

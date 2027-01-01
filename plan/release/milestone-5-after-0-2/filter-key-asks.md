@@ -42,7 +42,7 @@ so that I can filter a file without writing a command.
 * The test over every binding of every shipped profile (`crates/pathlamp/tests/shipped_bindings.rs`)
   found no other fault. Its list of aliases is prompt-open-says-its-words.
 * Neither vi nor emacs has a key for this; `:prompt.open kind=lines` works there.
-* The filter runs on the main loop, as before: requests-never-hold-the-viewer.
+* The filter runs on the main loop, as before: filter-beside-the-loop.
 
 **Verified** 2026-12-26 by the orchestrator: `xtask red` 8 of 8, `ci --affected` passed. The opus
 review before the merge compared 1,555 random sequences with the same done from `:`, and found that
