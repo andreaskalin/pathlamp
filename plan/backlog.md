@@ -22,6 +22,11 @@ Those found before 2026-12-31 are stories in release 6 and term 7.
   and BEL gives `q`, which quits, and Ctrl-G (the limit is 64 KiB, and has to be: an unended string would otherwise swallow
   every key). No terminal known to us sends either, and a viewed file cannot bring it about, since its content is sanitised.
   Found 2027-01-01 by the work on mutants-gaps-in-term; not new.
+* **On Windows the watch may look through a link put in a deleted directory's place.** When a watched directory is
+  deleted, the crate notify (8.2.2, `src/windows.rs`, `handle_event`) asks by its path whether it still exists. A link to
+  another server that stands there at that moment would be followed. It needs somebody who can replace directories on the
+  reader's disk; `docs/configuration.md` says that a directory replaced while it is open is not covered in every case.
+  Found 2027-01-01 by reading, not tried on Windows; in 0.2.4 too. Andreas chose triage the same day.
 * **A UTF-16 file is shown with `^@` between the characters.** Seen on an `.ini` file in `C:\Users\All Users`.
   `docs/configuration.md` says that UTF-16 is not read, so this is a known limit, but the reader is not told why the text
   looks so. Found 2027-01-01 by Andreas on Windows; older.
