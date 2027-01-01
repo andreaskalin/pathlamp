@@ -16,11 +16,19 @@ so that the viewer goes on whatever the project's ignore files hold.
 
 ## Acceptance criteria
 
-- [ ] While `fs.list` with `ignore=true` lists a directory whose ignore files are at the limits, or leased, the main loop
+- [x] While `fs.list` with `ignore=true` lists a directory whose ignore files are at the limits, or leased, the main loop
       answers other requests within a frame or two.
-- [ ] What it lists is as before.
+- [x] What it lists is as before.
 
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-fs. **Split roles** (P100). After tags-and-ignores-in-bounds.
 * **Points:** 2. **Model:** opus.
+
+## As built (2026-12-31)
+
+* `fs.list` with `ignore=true` is a job with the result `{entries}`; an error of `path` comes at once, and without `ignore` nothing changed (contract).
+* The walk of a project is our own now (`Entries` in `crates/pathlamp-fs/src/walk.rs`) and asks at every entry whether to go on, also at those left out. It holds no directory open.
+* `red` proven for f78cd606a, d174af3ef, 2e3677b2c and eb24b4af0.
+* **Verified:** a fresh review compared the walk with the crate's on 3,500 random trees and stopped 38,000 walks at random places; the same files in the same order, and the time as before. While a list was held, other commands were answered in some 25 ms. Its finding, a line on files left out that was said again and again, is mended.
+* **Known limits:** one ignore file is read and made ready to its end before the job looks whether it is cancelled. The walk was not run on Windows or macOS here.

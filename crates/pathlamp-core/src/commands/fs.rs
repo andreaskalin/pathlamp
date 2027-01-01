@@ -4,16 +4,19 @@
 use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_fs::{Ask, Resolved, target_of};
+use pathlamp_fs::{Ask, ListOptions, Resolved, target_of};
 use pathlamp_model::{Document, Link};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::open::{Open, Origin, Written};
+use crate::jobs::{Handle, Jobs, Worker};
 use crate::stream::{STDIN, names_stdin, place_of};
 
 /// The environment variable that names the project root when the
@@ -296,7 +299,7 @@ struct ListParams {
     /// Include dotfiles.
     #[serde(default)]
     hidden: bool,
-    /// Leave out what `.gitignore` rules match.
+    /// Leave out what `.gitignore` rules match. The command is a job then.
     #[serde(default)]
     ignore: bool,
     /// The sort key after directories; natural, case-insensitive name
@@ -381,8 +384,60 @@ fn io_error(path: &str, e: &io::Error) -> Error {
     error.with_data("path", path.into())
 }
 
+/// What `fs.list` gives: at once without the ignore rules, and as a job
+/// with them, since the ignore files of a project may cost much to read
+/// and to match.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+enum Listed {
+    Now(ListResult),
+    Job(Handle),
+}
+
+/// A hook the worker calls at each entry; a test holds it.
+type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// The lists by the ignore rules.
+#[derive(Default)]
+struct Lists {
+    hold: Option<Hold>,
+}
+
+fn entries_of(entries: Vec<pathlamp_fs::Entry>) -> ListResult {
+    ListResult {
+        entries: entries.into_iter().map(Entry::from).collect(),
+    }
+}
+
+/// The job that lists `path`, which has been looked at.
+fn list_by_the_rules(
+    worker: &Worker,
+    path: &str,
+    options: ListOptions,
+    hold: Option<&Hold>,
+) -> Result<Value, Error> {
+    let keep_going = || {
+        if let Some(hold) = hold {
+            hold();
+        }
+        !worker.is_cancelled()
+    };
+    let entries = pathlamp_fs::list_while(Path::new(path), options, keep_going)
+        .map_err(|e| io_error(path, &e))?;
+    Ok(serde_json::to_value(entries_of(entries)).expect("a result serialises"))
+}
+
+/// See [`crate::Session::hold_list`].
+pub(crate) fn hold_list(registry: &mut Registry, hook: impl Fn() + Send + Sync + 'static) {
+    registry
+        .state_mut::<Lists>()
+        .expect("the lists slot is inserted at registration")
+        .hold = Some(Arc::new(hook));
+}
+
 fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register(
+    registry.insert_state(Lists::default())?;
+    registry.register_with_context(
         CommandSpec::new(
             "fs.list",
             Layer::Primitive,
@@ -394,10 +449,13 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
              applied only with `ignore`. An entry whose metadata cannot be \
              read, such as a broken symbolic link, is listed with `error` \
              set. A `path` that does not exist is error 1001, one that \
-             cannot be read is error 1003.",
+             cannot be read is error 1003, with `ignore` too. With `ignore` \
+             it is a job, for any directory, since the ignore files of the \
+             directory and of all above it are read: the answer is the \
+             job's handle, and the job's result is `entries`.",
         ),
-        |p: ListParams| {
-            let options = pathlamp_fs::ListOptions {
+        |context: &mut Context<'_, Lists>, p: ListParams| {
+            let options = ListOptions {
                 hidden: p.hidden,
                 ignore: p.ignore,
                 sort: match p.sort {
@@ -407,11 +465,24 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
                     Sort::Kind => pathlamp_fs::SortKey::Kind,
                 },
             };
-            let entries = pathlamp_fs::list(Path::new(&p.path), options)
-                .map_err(|e| io_error(&p.path, &e))?;
-            Ok::<ListResult, Error>(ListResult {
-                entries: entries.into_iter().map(Entry::from).collect(),
-            })
+            if !p.ignore {
+                let entries = pathlamp_fs::list(Path::new(&p.path), options)
+                    .map_err(|e| io_error(&p.path, &e))?;
+                return Ok(Listed::Now(entries_of(entries)));
+            }
+            // An error of the path is the command's own.
+            let dir = paths::literal(Path::new(&p.path));
+            std::fs::read_dir(dir).map_err(|e| io_error(&p.path, &e))?;
+            let hold = context.state_mut().hold.clone();
+            let jobs = context
+                .other_state::<Jobs>()
+                .expect("the jobs slot is inserted at registration");
+            Ok(Listed::Job(jobs.spawn(
+                "fs.list",
+                Box::new(move |worker: &Worker| {
+                    list_by_the_rules(worker, &p.path, options, hold.as_ref())
+                }),
+            )))
         },
     )?;
     registry.register(

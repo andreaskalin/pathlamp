@@ -85,7 +85,7 @@ fn finder(project: &Project) -> (Vec<String>, Ended) {
 /// which is empty or ends with a slash, relative to the project.
 fn listed(project: &Project, dir: &str) -> (Vec<String>, Ended) {
     let path = format!("path={}", project.root.join(dir).display());
-    let ended = project.pathlamp(&["run", "fs.list", &path, "ignore=true"], "");
+    let ended = project.pathlamp(&["run", "--wait", "fs.list", &path, "ignore=true"], "");
     let mut names: Vec<String> = ended.result()["entries"]
         .as_array()
         .unwrap()
@@ -207,9 +207,9 @@ fn the_message_comes_once_in_a_session_and_not_for_each_list() {
         let path = project.root.join(dir);
         ("fs.list", json!({"path": path, "ignore": true}))
     };
-    let (answers, ended) = project.batch(&[list(""), list("sub"), list("")]);
+    let (answers, ended) = project.batch_with_jobs(&[list(""), list("sub"), list("")]);
     for answer in &answers {
-        assert!(answer["error"].is_null(), "{answer}");
+        assert!(answer["entries"].is_array(), "{answer}");
     }
     project.assert_no_pipe_was_opened();
     ended.assert_names_once(&path);

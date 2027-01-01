@@ -29,7 +29,9 @@ pub use image::{
 pub use image_file::{ImageFile, ImageRoot};
 pub use kept::{Kept, LOCK_PATIENCE, NotWritten, lock_kept, read_kept, write_kept};
 pub use left_out::{LeftOut, Untold, leave_out};
-pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use list::{
+    Entry, EntryError, Kind, ListOptions, SortKey, list, list_while, natural_cmp, sort, stat,
+};
 pub use pathlamp_platform::private::Lock;
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};

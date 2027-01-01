@@ -306,3 +306,44 @@ fn a_git_file_that_leads_to_a_pipe_does_not_hold_a_walk_or_a_listing() {
     let found = done.recv_timeout(std::time::Duration::from_secs(20));
     assert_eq!(found, Ok((vec!["a.md".to_owned()], 1)));
 }
+
+/// A tree with `count` files and as many directories that the ignore rules
+/// leave out, and one file that they do not.
+fn left_out(count: usize) -> (TempDir, PathBuf) {
+    let (temp, root) = dir("left-out");
+    write(&root, ".gitignore", b"left*\n");
+    for n in 0..count {
+        write(&root, &format!("left{n}.md"), b"x\n");
+        write(&root, &format!("left{n}/a.md"), b"x\n");
+    }
+    write(&root, "z.md", b"x\n");
+    (temp, root)
+}
+
+#[test]
+fn a_walk_asks_whether_to_go_on_at_every_entry_also_those_left_out() {
+    let (_temp, root) = left_out(20);
+    let mut asked = 0;
+    let found: Vec<PathBuf> = walk_while(&root, WalkOptions::default(), || {
+        asked += 1;
+        true
+    })
+    .collect();
+    assert_eq!(found, [root.join("z.md")]);
+    // The root, its ignore file, both of each number and the last file.
+    assert_eq!(asked, 1 + 1 + 40 + 1);
+}
+
+#[test]
+fn a_walk_told_to_stop_among_what_is_left_out_looks_at_no_more() {
+    let (_temp, root) = left_out(20);
+    let mut asked = 0;
+    let mut files = walk_while(&root, WalkOptions::default(), || {
+        asked += 1;
+        asked < 5
+    });
+    assert_eq!(files.next(), None);
+    assert_eq!(files.next(), None);
+    drop(files);
+    assert_eq!(asked, 5);
+}

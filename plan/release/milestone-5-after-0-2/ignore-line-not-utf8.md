@@ -14,11 +14,17 @@ so that what the project leaves out is left out.
 
 ## Acceptance criteria
 
-- [ ] The rules before and after a line that is not UTF-8 hold, in each of the ignore files, for `search.tree`,
+- [x] The rules before and after a line that is not UTF-8 hold, in each of the ignore files, for `search.tree`,
       `search.files`, `fs.list` and the ignored directory of a document.
-- [ ] A rule that is left out for its encoding is said.
+- [x] A rule that is left out for its encoding is said.
 
 ## Execution notes
 
 * **Crates:** pathlamp-fs. **Split roles** (P100). After tags-and-ignores-in-bounds.
 * **Points:** 1. **Model:** opus.
+
+## As built (2026-12-31)
+
+* An ignore file is read as bytes. A line that is not UTF-8 is a rule like the others and holds for the names in its encoding, so that no rule is left out for that and nothing needs to be said.
+* `red` proven for eb5570ba9 and f3e9ae7d6.
+* **Verified:** with ignore-rules-as-git-reads-them.

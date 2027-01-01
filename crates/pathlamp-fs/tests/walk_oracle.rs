@@ -1,9 +1,11 @@
 //! Which files a walk and a listing give is what the `ignore` crate
 //! finds when it reads the ignore files itself, for any tree and any
-//! ignore files. The crate is the oracle, asked directly here with the
-//! options that pathlamp used while the crate read the files, so that
-//! pathlamp may read them in its place (story
-//! project-files-looked-at-first) without a file found more or less.
+//! ignore files whose rules mean the same to the crate as to git. The
+//! crate is the oracle for which files apply and in what order, asked
+//! directly here with the options that pathlamp used while the crate read
+//! the files, so that pathlamp may read them in its place (story
+//! project-files-looked-at-first) without a file found more or less. What
+//! a rule means has git for its oracle, in `ignore_as_git.rs`.
 //! On Windows the two write the paths in different forms.
 #![cfg(unix)]
 
@@ -104,20 +106,18 @@ const FILES: [&str; 5] = ["a.rs", "b.rs", "x y.md", ".d.rs", "b.txt"];
 
 const IGNORE_FILES: [&str; 3] = [".gitignore", ".ignore", ".git/info/exclude"];
 
-/// One line of an ignore file: of every form that the syntax has, and
-/// some that it has not.
+/// One line of an ignore file, of the forms that the crate reads as git
+/// does.
 fn line() -> impl Strategy<Value = String> {
     let part = prop::sample::select(vec![
         "a", "b", "r", "a.rs", "b.rs", "b.txt", "*", "*.rs", "*.txt", "A.rs", "*.TXT", "?.rs",
-        "[ab].rs", "[!a].rs", "**", "x y.md", "x\\ y.md", ".d.rs", ".h", "{a,b}.rs", "\\a.rs", "[",
+        "[ab].rs", "[!a].rs", "**", "x y.md", "x\\ y.md", ".d.rs", ".h", "\\a.rs",
     ]);
     let pattern = (
         prop::sample::select(vec!["", "", "", "!", "\\!", "\\#"]),
         prop::sample::select(vec!["", "", "/", "**/", "./"]),
         prop::collection::vec(part, 1..4),
-        prop::sample::select(vec![
-            "", "", "", "/", "/**", "/*", " ", "  ", "\\ ", "\t", "\r",
-        ]),
+        prop::sample::select(vec!["", "", "", "/", "/**", "/*", " ", "  ", "\\ "]),
     )
         .prop_map(|(sign, start, parts, end)| format!("{sign}{start}{}{end}", parts.join("/")));
     prop_oneof![
@@ -125,8 +125,6 @@ fn line() -> impl Strategy<Value = String> {
         1 => Just(String::new()),
         1 => Just("# a comment".to_owned()),
         1 => Just(" # no comment".to_owned()),
-        1 => Just("!".to_owned()),
-        1 => Just("/".to_owned()),
     ]
 }
 
@@ -136,18 +134,12 @@ fn ignore_file() -> impl Strategy<Value = Vec<u8>> {
     (
         prop::collection::vec(line(), 0..6),
         prop::sample::select(vec!["\n", "\n", "\r\n"]),
-        prop::sample::select(vec!["", "", "", "\u{feff}", "\u{feff}\u{feff}"]),
+        prop::sample::select(vec!["", "", "", "\u{feff}"]),
         any::<bool>(),
-        // A line that is not UTF-8, and where.
-        prop::option::weighted(0.15, 0_usize..6),
     )
-        .prop_map(|(lines, newline, start, ends, broken)| {
-            let mut lines: Vec<Vec<u8>> = lines.into_iter().map(String::into_bytes).collect();
-            if let Some(at) = broken {
-                lines.insert(at.min(lines.len()), b"b\xff.rs".to_vec());
-            }
+        .prop_map(|(lines, newline, start, ends)| {
             let mut text = start.as_bytes().to_vec();
-            text.extend(lines.join(newline.as_bytes()));
+            text.extend(lines.join(newline).as_bytes());
             if ends {
                 text.extend(newline.as_bytes());
             }

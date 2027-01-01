@@ -59,11 +59,6 @@ pub const EXCEPTIONS: &[Exception] = &[
          one refused for its size would never be written again",
     ),
     (
-        "crates/pathlamp-fs/src/walk.rs",
-        "let mut walker = ignore::WalkBuilder::new(root);",
-        "a walk with every filter of the crate off, which then opens directories only",
-    ),
-    (
         "crates/pathlamp-index/src/cache.rs",
         "let bytes = fs::read(file(cache, root)).ok()?;",
         "pathlamp's own file in the reader's cache directory, which no project can write",
