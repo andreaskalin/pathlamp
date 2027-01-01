@@ -27,9 +27,11 @@ fn first_turn(rest: usize, x: u16) -> usize {
 fn a_turn_may_write_the_whole_of_its_64_kib() {
     // The lengths go by four, as base64 does, and the column's digits fill
     // in between.
-    let exact = (1..CHUNK)
-        .step_by(3)
-        .any(|rest| [0, 10, 100, 1000].iter().any(|x| first_turn(rest, *x) == TURN_BYTES));
+    let exact = (1..CHUNK).step_by(3).any(|rest| {
+        [0, 10, 100, 1000]
+            .iter()
+            .any(|x| first_turn(rest, *x) == TURN_BYTES)
+    });
     assert!(exact, "no turn of just {TURN_BYTES} bytes");
 }
 
