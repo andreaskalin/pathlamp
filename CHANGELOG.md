@@ -173,6 +173,8 @@ What a user notices in each version of pathlamp, newest first.
 * **Following goes on to the last of two quick writes.** When a file was written twice in quick succession,
   `user.follow` could stay at the first change, or go on to line 1 a second later, and the list of changes said the
   same. Both now have the line of the last text.
+* **Following a large source file that is written often no longer fills the memory.** After each write the colouring of
+  the text before went on to its end; it stops at once now.
 * **A batch of `pathlamp run --batch` can wait for a job.** `job.wait` for a job that is running was error 1004
   there; now it waits and answers with the result, and keeps `timeout_ms`. So `search.tree` and `job.wait` in one batch
   give the result every time.
