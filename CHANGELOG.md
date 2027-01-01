@@ -2,7 +2,7 @@
 
 What a user notices in each version of pathlamp, newest first.
 
-## 0.2.4 (not released)
+## 0.2.4 (2027-01-01)
 
 A security fix for Windows. All versions before have the fault. If you use pathlamp on Windows in folders that others
 made, such as an unpacked archive or a shared disk, update. Linux and macOS do not have it.
