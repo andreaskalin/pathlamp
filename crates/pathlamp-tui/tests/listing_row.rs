@@ -12,6 +12,7 @@ use std::sync::mpsc;
 
 use pathlamp_core::Session;
 use pathlamp_core::runtime::{Mouse, MouseButton};
+use pathlamp_layout::Glyphs;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_theme::Theme;
 use pathlamp_tui::view::render_screen;
@@ -476,4 +477,62 @@ fn with_a_selection_and_the_focus_on_another_row_no_row_is_underlined() {
 
     key(&mut view, "enter");
     assert_eq!(at(&mut view), root.join("cc").to_str().unwrap());
+}
+
+/// A viewer on `d.md` with the directory pane open and focused, the
+/// cursor on `aa/`.
+fn pane() -> (EventLoop, tempfile::TempDir, PathBuf) {
+    let (tmp, root) = tree();
+    let mut view = client(SIZE, caps());
+    view.open(root.join("d.md").to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 1}),
+    );
+    (view, tmp, root)
+}
+
+/// The pane's part of the row that shows `name`: all but its divider.
+fn pane_row(view: &mut EventLoop, name: &str) -> Row {
+    let row = row(view, name);
+    let divider = row.iter().position(|cell| cell.symbol() == "│");
+    row[..divider.expect("the pane has a divider")].to_vec()
+}
+
+#[test]
+fn the_row_of_the_directory_pane_is_reversed_whole() {
+    let (mut view, _tmp, _root) = pane();
+    assert!(all(&pane_row(&mut view, "aa/"), Modifier::REVERSED));
+    let unmarked = pane_row(&mut view, "bb/");
+    assert!(
+        !unmarked
+            .iter()
+            .any(|c| c.modifier.contains(Modifier::REVERSED))
+    );
+
+    key(&mut view, "down");
+    assert!(all(&pane_row(&mut view, "bb/"), Modifier::REVERSED));
+    // The pane's title, reversed as it has the focus, and the row.
+    assert_eq!(reversed(&mut view).len(), 2);
+}
+
+#[test]
+fn the_directory_pane_without_the_focus_has_no_reversed_row() {
+    let (mut view, _tmp, _root) = pane();
+    ok(&mut view, "pane.focus", json!({"name": "document"}));
+    assert_eq!(reversed(&mut view), [""; 0]);
+    assert!(all(&name_cells(&mut view, "aa/"), Modifier::BOLD));
+}
+
+#[test]
+fn a_theme_sets_the_row_of_the_directory_pane_with_cursor_entry() {
+    let (mut view, _tmp, _root) = pane();
+    let theme = Theme::from_toml("[classes.\"cursor.entry\"]\nunderline = \"single\"\n").unwrap();
+    view.view_mut().set_theme(theme);
+    assert!(all(&pane_row(&mut view, "aa/"), Modifier::UNDERLINED));
+    // Of the pane only its title is reversed.
+    assert_eq!(reversed(&mut view).len(), 1);
 }
