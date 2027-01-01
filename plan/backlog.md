@@ -11,6 +11,10 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **A key can wait 0.2 to 0.4 s when very large diagrams arrive.** Eight sequence diagrams of 50 participants and 900 messages:
+  each time some of them come or go, the one on the screen is laid out whole, 2,710 rows, and probably twice (not traced; that
+  may be a cheap gain). The full cure is to lay out only the part that is shown. Ordinary diagrams take under 10 ms. Found
+  2026-12-31 by the review of diagrams-take-little-memory; new in 0.3, as diagrams are.
 * **Scripts that wait for a slow diagram keep others from being drawn.** Five `doc.draw` commands that wait for the same
   slow diagram take all four places for drawing, and no other diagram on the screen is begun until it is done. Found
   2026-12-31 by the review of diagrams-take-little-memory; older in part, by reading; new in 0.3, as diagrams are.
