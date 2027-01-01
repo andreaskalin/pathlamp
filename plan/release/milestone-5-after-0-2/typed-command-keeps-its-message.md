@@ -14,10 +14,10 @@ so that I know that it was done.
 
 ## Acceptance criteria
 
-- [ ] `:view.follow` on an external link, with each value of `nav.external_open`, shows what `enter` shows.
-- [ ] `:view.follow` on an image, and `:sel.yank target=line`, show what their keys show.
-- [ ] The next key clears it; a typed command that says nothing leaves no older message.
-- [ ] The error of a typed command is shown as before.
+- [x] `:view.follow` on an external link, with each value of `nav.external_open`, shows what `enter` shows.
+- [x] `:view.follow` on an image, and `:sel.yank target=line`, show what their keys show.
+- [x] The next key clears it; a typed command that says nothing leaves no older message.
+- [x] The error of a typed command is shown as before.
 
 ## Execution notes
 
@@ -27,3 +27,7 @@ so that I know that it was done.
 * **Points:** 1.
 * **One implementer**, test-first (P129).
 * **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Red `6737b000c`. Reviewed: errors, commands that say nothing, typed commands that open a prompt, and lines fed by a script are as before.

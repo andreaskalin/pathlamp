@@ -280,7 +280,7 @@ impl DocView {
             return None;
         }
         let frame = line.runs.iter().position(|run| run.class == "code.frame")?;
-        let left = line.runs[..frame].iter().map(run_width).sum();
+        let left = line.runs.iter().take(frame).map(run_width).sum();
         Some((left..line_width(line), line.source.end.offset))
     }
 

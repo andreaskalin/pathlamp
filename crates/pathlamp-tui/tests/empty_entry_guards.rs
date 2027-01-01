@@ -51,16 +51,23 @@ fn a_click_right_of_the_one_cell_of_an_empty_row_follows_nothing() {
 }
 
 #[test]
-fn an_empty_row_without_the_focus_is_blank_and_plain() {
+fn an_empty_row_without_the_focus_is_blank_and_plain_but_for_the_cursor_line() {
     let (mut view, _dir) = list();
     let assert_plain = |view: &mut pathlamp_tui::EventLoop, when: &str| {
         let rows = screen(view);
         for entry in EMPTY {
             let row = row_of(entry);
             assert_eq!(rows[usize::from(row) - 1].trim(), "", "{when}: {entry}");
+            // The cursor line on a row that draws nothing is one cell.
+            let at_cursor = cursor(view) == u64::try_from(entry).unwrap();
             for col in 1..=WIDTH {
                 let style = style(view, col, row);
-                assert!(!reversed(style), "{when}: entry {entry}, column {col}");
+                let marked = at_cursor && col == 1;
+                assert_eq!(
+                    reversed(style),
+                    marked,
+                    "{when}: entry {entry}, column {col}"
+                );
                 assert!(!underlined(style), "{when}: entry {entry}, column {col}");
             }
         }

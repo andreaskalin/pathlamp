@@ -362,9 +362,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let focus = &mut context.state_mut().active_mut().focus;
             let before = focus.replace(link.clone());
             let result = crate::link::follow_from_here(context, &link);
-            if result.is_err() {
-                context.state_mut().active_mut().focus = before;
-            }
+            // A link that opened something is left behind with its layout;
+            // one that opened nothing moved the reader nowhere.
+            context.state_mut().active_mut().focus = before;
             result
         },
     )?;

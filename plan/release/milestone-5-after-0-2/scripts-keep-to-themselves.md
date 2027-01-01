@@ -14,10 +14,17 @@ so that my list of visited files has only what I have opened.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask scripts` writes nothing under the HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME it was started
+- [x] `cargo xtask scripts` writes nothing under the HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME it was started
       with (test on a script that writes there).
 
 ## Execution notes
 
 * **Crates:** xtask. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-31)
+
+* Each script gets a HOME and XDG directories of its own, removed afterwards; one that cannot be removed is named on standard error.
+* `red` proven for ab18baa22 and 7364b8b04.
+* **Verified:** a fresh review: all six scripts pass and write nothing under a stand-in home, where `main` writes `visited` and `search-history`.
+* `cargo xtask docs` and `smoke` still use the developer's home: see "Bugs to triage".

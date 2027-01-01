@@ -419,6 +419,8 @@ Layout { lines: [Line], map: PositionMap }
 Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId, picture? }
 ```
 
+- The rows of a block share the runs that its containers draw before them;
+  `Line::runs` is read as one list.
 - A `line` block of a source or text document is laid out as the rows
   of formatted data when the options carry a plan
   (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
@@ -646,14 +648,28 @@ Platforms:
   the screen, or the entry on the cursor's line of a `results` or
   `directory` document; P121). `toc`, `dir`, `results`, `help`, `select`,
   `cursor`, `record` and `link` fall through to `document`,
-  so motions work in them; `prompt`, `hints` and `ask` (a yes/no
-  question is open; P44) fall through nowhere.
+  so motions work in them; `select` right above `record` or `help` falls
+  through to that one first, so that its keys still work while something
+  is selected. `prompt`, `hints` and `ask` (a yes/no question is open;
+  P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the
   context in effect first, and its fallback is asked only for a key
   sequence that the nearer context neither binds nor begins. So in
   `cursor`, `f` begins `f <char>` and waits for the character; the
   `f` of `document` is not a candidate there.
+- **A bound `esc` that also begins sequences of a shipped profile** (the
+  document of the less profile) runs at once when pressed and stays
+  their start. A key after it that goes on with none of them is resolved
+  anew, from the start (P134). Where only the user's own sequences begin
+  with it, it waits for the key timeout as any such key.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
+- **A shipped key that is new gives way to a sequence of the user's.** A
+  profile lists such keys per context (`give_way`). Where the `user`
+  layer binds a longer sequence that begins with a listed key and says
+  nothing about the key itself, the shipped binding of that key alone
+  gives way, and the sequence is waited for without a time limit. The
+  lists hold the keys first bound after 0.2.2, `esc` excepted. Every
+  other key runs after the key timeout.
 - Profiles are data: TOML files in `crates/pathlamp-keymap/profiles/`,
   embedded in the binary.
 - A binding may end in the pseudo-key `<char>`, which matches any

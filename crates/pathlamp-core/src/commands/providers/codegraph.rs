@@ -146,7 +146,7 @@ impl Codegraph {
     fn run(&self, args: Vec<String>) -> Result<String, String> {
         let mut running = spawn::run(RunSpec {
             program: self.program.clone(),
-            args,
+            args: args.into_iter().map(OsString::from).collect(),
             env: child_environment(),
             stdin: Input::Closed,
             stdout: Output::Capture,

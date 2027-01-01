@@ -24,15 +24,22 @@ so that I need not type `reset`.
 
 ## Acceptance criteria
 
-- [ ] An error after raw mode is taken, injected: the modes are back when the viewer has
+- [x] An error after raw mode is taken, injected: the modes are back when the viewer has
       ended, and the error is said.
-- [ ] A `leave` after one that failed tries again; a `leave` after one that did not does
+- [x] A `leave` after one that failed tries again; a `leave` after one that did not does
       nothing.
-- [ ] A pseudo-terminal that is not read, SIGCONT, then SIGTERM: once it is read again, the
+- [x] A pseudo-terminal that is not read, SIGCONT, then SIGTERM: once it is read again, the
       terminal is given back and the process ends with 143.
-- [ ] `suspend()` followed at once by a panic, repeated: the modes are back each time.
+- [x] `suspend()` followed at once by a panic, repeated: the modes are back each time.
 
 ## Execution notes
 
 * **Crates:** pathlamp-term, pathlamp. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet.
+
+## Verification
+
+* 2026-12-31. Of the four faults the first two were still there; the last two had been mended by other stories and got guards. Red `ccfafbfbf`, `e6f6a6a7d`, and after a review `2ce998af3`, `9a4ab4757`.
+* The first mend's new try ran in the background too: after a failed giving back `kill %1` left the process stopped, and all sequences were written again after the shell's prompt. Now only what failed is tried again, and only in the foreground.
+* A normal start, Ctrl-Z, `fg` and quit write byte for byte what they wrote before (compared by the reviewer in pseudo-terminals).
+* Left as it is: raw mode that failed to go off, an end forced past a held lock, and the background, all three at once, can stop the process.

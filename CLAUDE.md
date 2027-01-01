@@ -16,6 +16,69 @@ through one command API. See `plan/README.md` for the project plan and
   has a key or a widget.
 * Read-only, always. Editing is a handoff to an external program.
 
+## Principles
+
+Andreas's principles (P147). Use them to decide what the rules below do
+not settle. When two of them pull apart, or one would change a contract,
+say so and recommend; do not choose in silence.
+
+**Finish before starting.**
+
+* The current release goes first: its stories, and serious bugs in the
+  released version. Before starting anything else, ask whether it moves
+  the current release forward.
+* Work on a later release only with capacity that the current one cannot
+  use: its remaining work is blocked, or more hands would only wait for
+  each other. Pause the later work when it takes machine time, reviews
+  or files that the current release needs.
+
+**One theme per release.**
+
+* Each phase has a theme (`plan/README.md`). A new story belongs in it
+  only if it serves that theme. If it does not, propose a later phase or
+  the backlog, also when it is small and also when Andreas suggested it.
+* New code is clean when it is merged. Do not add technical debt to
+  finish sooner: make the scope smaller instead.
+
+**Where a bug goes.** Serious means: a security fault, lost data, a
+crash, a freeze in normal use, or something broken that worked in the
+last release.
+
+| Bug | What to do |
+|---|---|
+| Caused by the story in work | Mend it in that story, serious or not |
+| Serious, in the released version | Mend it on the release branch, for the next patch version |
+| Serious, only in unreleased code | A story in the current release |
+| Not serious | An entry under "Bugs to triage" in `plan/backlog.md`: what happens, how to see it, where it was found. No story, no mend. Andreas chooses |
+
+**Releases.**
+
+* `main` is always stable and could be shipped: whole stories only, with
+  all checks passed. Unfinished work stays on its branch.
+* In x.y.z, z is for security fixes and serious bugs only. They are made
+  on the branch `release-x.y` and merged into `main` as you go, not
+  gathered up. The exception is a security fix, which reaches `main`
+  when it is released (`docs/releasing.md`).
+* When x.y is released, the version before it gets no more patches.
+
+**Code is a toolbox; behaviour is chosen from outside.**
+
+* Build a capability as a general tool, and let commands and
+  configuration decide when and how it is used. Inner code never decides
+  policy for outer code: it takes the choice as a parameter. This is the
+  idea of dependency injection, and the reason for building inside-out.
+* When about to write a key, a limit, an order or a "when X, do Y" into
+  the code, first ask whether it can be a parameter of a command, an
+  option, or a row in a profile or a table, with today's behaviour as
+  the default.
+* Each piece of knowledge has one owner, at least within a bounded
+  context. Look for what exists before adding a second way.
+* Limits: this guides new design and code that a story changes anyway.
+  It is no reason to rewrite code that works, to add an option nobody
+  has asked for, or to widen a story. The hard rules and safety limits
+  below are not configurable. A larger step, such as the TOML files as a
+  small language, waits for the study that begins 0.6 (P145).
+
 ## Where things live, and what may refer to what
 
 * `docs/` holds stable documentation: it stays true and readable if

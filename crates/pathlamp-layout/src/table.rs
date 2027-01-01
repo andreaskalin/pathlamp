@@ -1182,9 +1182,9 @@ fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<
     sb.lines
         .into_iter()
         .zip(sb.units)
-        .map(|(line, units)| Rendered {
+        .map(|(mut line, units)| Rendered {
             width: units.last().map_or(0, |u| u.col + u.width),
-            runs: line.runs,
+            runs: line.runs.take_own(),
             units,
             inline: line.inline.into_vec(),
         })

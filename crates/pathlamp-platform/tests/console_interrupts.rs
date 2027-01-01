@@ -129,7 +129,7 @@ fn child_holds() {
     }
     let program = RunSpec {
         program: std::env::current_exe().unwrap(),
-        args: arguments("child_program").to_vec(),
+        args: arguments("child_program").map(Into::into).to_vec(),
         env: Vec::new(),
         stdin: Input::Terminal,
         stdout: Output::Inherit,

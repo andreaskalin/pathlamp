@@ -326,7 +326,7 @@ impl Session {
 
     /// Whether a job that walks a project is running.
     fn is_walking(&self) -> bool {
-        let walks = ["search.files", "search.tree", "sym.index"];
+        let walks = ["fs.list", "search.files", "search.tree", "sym.index"];
         self.jobs_as_known().iter().any(|(_, command, state)| {
             *state == State::Running && walks.contains(&command.as_str())
         })
@@ -950,11 +950,19 @@ impl Session {
         self.settle(false);
     }
 
+    /// Takes in what jobs have reported by now, without waiting for any,
+    /// and tells the teller of the files left out. Runs no follow-up: for
+    /// an owner that takes no more requests, at the end of `run --batch`.
+    pub fn take_last_reports(&mut self) {
+        self.jobs().collect();
+        self.tell_left_out();
+    }
+
     /// Waits on this thread until job `job` finishes, for at most
     /// `timeout` (`None`: no limit), and returns what `job.wait` would:
     /// its result, its error, or 1005 when it was cancelled or time ran
     /// out; 1001 for an unknown job. Only for an owner with no loop to
-    /// keep serving, such as `pathlamp run --wait`.
+    /// keep serving, such as `pathlamp run --wait` and `run --batch`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
         let deadline = timeout.map(|t| Instant::now() + t);
         let outcome = loop {
@@ -1199,6 +1207,14 @@ impl Session {
     #[doc(hidden)]
     pub fn hold_tree_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         commands::hold_tree_search(&mut self.registry, hook);
+    }
+
+    /// Sets a hook that every `fs.list` job's worker calls, on its own
+    /// thread, at each entry it comes to, before it looks whether it was
+    /// cancelled. A test holds a job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_list(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_list(&mut self.registry, hook);
     }
 
     /// Sets how long a turn waits for the search worker; `None`, which a
@@ -1620,6 +1636,23 @@ mod tests {
         let open = session.registry.state_mut::<Open>().unwrap();
         open.jump_derived(list(&["//evil/proj/a.md:3"]));
         assert_eq!(unchecked(&mut session), [true]);
+    }
+
+    /// The targets of a list the reader named are the reader's still
+    /// when the list is narrowed.
+    #[test]
+    fn a_narrowed_list_of_files_the_reader_named_is_the_readers() {
+        let mut session = Session::new();
+        session.set_sight(Sight::new(Os::Windows, Arc::new(Everything)));
+        let target = "//evil/proj/a.md:3".to_owned();
+        session.open_list("results:list", &[("a.md".to_owned(), target)]);
+        let params = json!({"pattern": "a"});
+        session.dispatch("search.filter_lines", params).unwrap();
+        let result = session
+            .dispatch("doc.links", json!({"check": true}))
+            .unwrap();
+        assert_eq!(result["links"][0]["broken"], false, "{result}");
+        assert!(result["links"][0].get("unchecked").is_none(), "{result}");
     }
 
     #[test]

@@ -73,9 +73,10 @@ pane, press Ctrl-Z and quit, and nothing is left on the screen.
 * [x] [The core has the images of a document](milestone-6-diagrams-maths-images/images-in-the-core.md) — 5 pts
 * [x] [Images are shown where the terminal can](milestone-6-diagrams-maths-images/images-in-the-terminal.md) — 5 pts
 * [ ] [An image that changes is drawn again](milestone-6-diagrams-maths-images/changed-image-drawn-again.md) — 5 pts
+* [ ] [A document whose directory is made again is still followed](milestone-6-diagrams-maths-images/document-in-a-directory-made-again.md) — 2 pts (from release 5, Andreas 2026-12-31; low priority)
 * [ ] [A large image comes also while the reader scrolls](milestone-6-diagrams-maths-images/photograph-comes-while-scrolling.md) — 5 pts
 * [ ] [A picture that the terminal has is not sent again](milestone-6-diagrams-maths-images/picture-is-not-sent-again.md) — 3 pts
 * [x] [Enter on an image says what it is](milestone-6-diagrams-maths-images/enter-on-an-image-says-what-it-is.md) — 1 pts
 * [ ] [Scrolling a picture in zellij shows the right part of it](milestone-6-diagrams-maths-images/pictures-in-zellij-by-rows.md) — 3 pts (found 2026-12-31; a trial first)
 
-Total: 146 pts
+Total: 148 pts

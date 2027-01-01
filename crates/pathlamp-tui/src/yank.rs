@@ -50,6 +50,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::ops::Range;
 use std::path::Path;
 
 use crate::selection::{Shown, no_document, none, range_text, shown, taken_text};
@@ -93,6 +94,33 @@ fn active(view: &mut ViewState) -> Result<&DocView, Error> {
     Ok(active)
 }
 
+/// The source of the line the cursor is on, and the rows that show it while the
+/// document is shown formatted.
+fn cursor_line(view: &mut ViewState) -> Result<(Range<usize>, Option<String>), Error> {
+    let view = active(view)?;
+    let source = view.text.as_ref().expect("active checked");
+    if let Some(row) = view.cursor_row_source() {
+        let as_shown = view.formatted_text(&row);
+        return Ok((row, as_shown));
+    }
+    // The first row of a drawing may begin on a line before its own.
+    let range = view.drawn_source(view.cursor).or_else(|| {
+        let line = view.cursor_source_line()?;
+        source.line_text(line)
+    });
+    let range = range.ok_or_else(no_document)?;
+    // A formula that goes on in another line is no reason to copy that.
+    let line = range.clone();
+    let range = view.with_drawings(range, |drawing, in_line| {
+        if in_line {
+            line.clone()
+        } else {
+            source.lines_around(&drawing)
+        }
+    });
+    Ok((range, None))
+}
+
 /// The text `target` names now.
 fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resolved, Error> {
     match target {
@@ -107,32 +135,11 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
             Ok(Resolved { text, lines: true })
         }
         Target::Line => {
-            let view = active(context.state_mut())?;
-            let source = view.text.as_ref().expect("active checked");
-            if let Some(row) = view.cursor_row_source() {
-                let as_shown = view.formatted_text(&row);
-                let text = match as_shown {
-                    Some(rows) if copies_shown(context) => rows,
-                    _ => range_text(context, Shown::Active, &row)?,
-                };
-                return Ok(Resolved { text, lines: true });
-            }
-            // The first row of a drawing may begin on a line before its own.
-            let range = view.drawn_source(view.cursor).or_else(|| {
-                let line = view.cursor_source_line()?;
-                source.line_text(line)
-            });
-            let range = range.ok_or_else(no_document)?;
-            // A formula that goes on in another line is no reason to copy that.
-            let line = range.clone();
-            let range = view.with_drawings(range, |drawing, in_line| {
-                if in_line {
-                    line.clone()
-                } else {
-                    source.lines_around(&drawing)
-                }
-            });
-            let text = range_text(context, Shown::Active, &range)?;
+            let (range, as_shown) = context.state_mut().at_place(cursor_line)?;
+            let text = match as_shown {
+                Some(rows) if copies_shown(context) => rows,
+                _ => range_text(context, Shown::Active, &range)?,
+            };
             Ok(Resolved { text, lines: true })
         }
         Target::Link => Ok(Resolved {
@@ -262,6 +269,7 @@ fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, E
     let text = checked(resolve(context, target)?)?;
     let sent = hand_over(context, text)?;
     if target == Target::Selection {
+        context.state_mut().go_back();
         if context.state_mut().go_to_selection_start() {
             // Before the mode ends: that is no motion, and tells no place.
             let _ = crate::link::tell_place(context);

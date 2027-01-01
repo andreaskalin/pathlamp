@@ -382,7 +382,11 @@ fn a_character_without_a_cell_at_the_start_of_a_run_keeps_the_formula_s_class() 
     let md = "## a $x 1$\n";
     let mut plain = lay(&doc(md));
     let line = &mut plain.lines[0];
-    let run = line.runs.iter_mut().find(|r| r.text.starts_with('$'));
+    let run = line
+        .runs
+        .own_mut()
+        .iter_mut()
+        .find(|r| r.text.starts_with('$'));
     run.unwrap().text.insert(0, '\u{200b}');
     let tokens = tokens(md, &[("1", NUMBER)]);
     let mut layout = plain.clone();

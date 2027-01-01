@@ -583,6 +583,10 @@ impl ViewState {
     /// The place shown, which the session has at `pos`, to be shown again
     /// ([`Self::show_place_of`]).
     pub(crate) fn place_shown(&mut self, pos: Pos) -> Option<Origin> {
+        self.at_place(|view| view.place_taken(pos))
+    }
+
+    fn place_taken(&mut self, pos: Pos) -> Option<Origin> {
         let line = self.session_line_now()?;
         let rows = self.active_rows().ok()?;
         let shown = self.active_mut();

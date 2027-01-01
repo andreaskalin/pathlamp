@@ -151,7 +151,14 @@ fn a_cancel_is_not_told_and_the_text_stays() {
     assert_eq!(state, State::Running);
     ok(&mut view, "job.cancel", json!({ "job": job }));
     let row = status(&mut view);
-    let words = |row: &str| -> Vec<String> { row.split_whitespace().map(str::to_owned).collect() };
+    // What is right of the path: how much of the path's beginning is cut
+    // depends on where the temporary directory is, and on the word.
+    let words = |row: &str| -> Vec<String> {
+        let (_path, rest) = row
+            .split_once("big.csv")
+            .expect("the row has the file's name");
+        rest.split_whitespace().map(str::to_owned).collect()
+    };
     let mut expected = words(&before);
     expected.retain(|word| word != WORD);
     assert_eq!(words(&row), expected, "nothing but the word is gone");

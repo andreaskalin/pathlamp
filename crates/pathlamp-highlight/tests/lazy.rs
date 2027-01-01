@@ -108,6 +108,36 @@ fn state_carries_across_a_checkpoint() {
 }
 
 #[test]
+fn a_line_far_down_is_approached_an_interval_at_a_time() {
+    let text = lines(1700);
+    let text = refs(&text);
+    let mut cache = Checkpointed::new(rust());
+    for known in 1..=2 {
+        assert!(cache.approach(&Counting, &text, 1200));
+        assert_eq!(cache.checkpoints(), known);
+        assert_eq!(cache.replayed(), known * 500);
+    }
+    assert!(
+        !cache.approach(&Counting, &text, 1200),
+        "1200 is near enough"
+    );
+    assert_eq!(cache.replayed(), 1000);
+    let out = cache.highlight(&Counting, &text, 1200..1201);
+    assert_eq!(out.len(), 1);
+    assert_eq!(cache.replayed(), 1200, "from the checkpoint at 1000");
+}
+
+#[test]
+fn there_is_nothing_to_approach_past_the_end() {
+    let text = lines(700);
+    let text = refs(&text);
+    let mut cache = Checkpointed::new(rust());
+    assert!(cache.approach(&Counting, &text, 5000));
+    assert!(!cache.approach(&Counting, &text, 5000), "the text has 700");
+    assert_eq!(cache.checkpoints(), 1);
+}
+
+#[test]
 fn a_range_past_the_end_is_clamped() {
     let text = lines(5);
     let mut cache = Checkpointed::new(rust());

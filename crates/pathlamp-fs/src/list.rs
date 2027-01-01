@@ -12,7 +12,7 @@ use pathlamp_platform::paths;
 use pathlamp_platform::regular::Patience;
 
 use crate::rules::Filter;
-use crate::walk::unfiltered;
+use crate::walk::Entries;
 
 /// What a directory entry is. A symbolic link is a `Symlink` whatever it
 /// points at.
@@ -83,9 +83,20 @@ pub struct ListOptions {
 /// canonical `dir` the paths of the entries have the canonical form
 /// ([`paths::canonicalize`]).
 pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
+    list_while(dir, options, || true)
+}
+
+/// Lists `dir` as [`list`] does, for a caller that may stop: `keep_going`
+/// is asked at every entry, left out or not, and what it says no to ends
+/// the list, which is not whole then.
+pub fn list_while(
+    dir: &Path,
+    options: ListOptions,
+    mut keep_going: impl FnMut() -> bool,
+) -> io::Result<Vec<Entry>> {
     let dir = paths::literal(dir);
     let found: Vec<PathBuf> = if options.ignore {
-        ignored_filtered(&dir)?
+        ignored_filtered(&dir, &mut keep_going)?
     } else {
         std::fs::read_dir(&dir)?
             .filter_map(|e| e.ok().map(|e| e.path()))
@@ -94,24 +105,24 @@ pub fn list(dir: &Path, options: ListOptions) -> io::Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = found
         .into_iter()
         .filter(|p| options.hidden || !is_hidden(p))
+        .take_while(|_| keep_going())
         .map(|p| stat(&paths::plain(p)))
         .collect();
     sort(&mut entries, options.sort);
     Ok(entries)
 }
 
-fn ignored_filtered(dir: &Path) -> io::Result<Vec<PathBuf>> {
+fn ignored_filtered(dir: &Path, keep_going: impl FnMut() -> bool) -> io::Result<Vec<PathBuf>> {
     // Fail like the plain listing does when the directory is unreadable.
     std::fs::read_dir(dir)?;
     let filter = Filter::new(dir, true, false, None, &Patience::default());
-    let walk = unfiltered(dir)
-        .max_depth(Some(1))
-        .filter_entry(move |entry| filter.keeps(entry))
-        .build();
-    Ok(walk
+    let entries = Entries::new(dir.to_path_buf(), filter, keep_going)
+        .of_the_root()
+        .with_git();
+    Ok(entries
         .filter_map(Result::ok)
-        .filter(|e| e.depth() == 1)
-        .map(ignore::DirEntry::into_path)
+        .filter(|entry| entry.depth == 1)
+        .map(|entry| entry.path)
         .collect())
 }
 

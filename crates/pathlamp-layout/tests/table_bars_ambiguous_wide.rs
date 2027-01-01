@@ -265,11 +265,13 @@ fn field<'a>(line: &'a Line, o: &LayoutOptions) -> (usize, Vec<&'a str>) {
         .iter()
         .position(|r| r.class == "table.border")
         .expect("a bar");
-    let before: usize = line.runs[..bar]
+    let before: usize = line
+        .runs
         .iter()
+        .take(bar)
         .map(|r| width_of(&r.text, o.width))
         .sum();
-    let value = line.runs[bar + 2..].iter().map(|r| r.text.as_str());
+    let value = line.runs.iter().skip(bar + 2).map(|r| r.text.as_str());
     (before - 1, value.collect())
 }
 

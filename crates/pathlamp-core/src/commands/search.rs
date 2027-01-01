@@ -71,7 +71,8 @@ struct FilterParams {
 #[derive(Serialize, JsonSchema)]
 struct Filtered {
     /// The `results` document: one `line` block per matching line, each
-    /// with a link to that line of the source.
+    /// with a link to that line of the source; of a `results` document,
+    /// with the link the line has there, when it has one.
     document: Arc<Document>,
 }
 
@@ -279,7 +280,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              highlighting off until the next `search.start`, `search.update`, \
              `search.next` or `search.prev`; the cursor, the view, and a search in \
              progress are left as they are, and `search.next` and \
-             `search.prev` still use the last pattern. Unlike \
+             `search.prev` still use the last pattern. The viewer also \
+             ends the choice of a link (`view.goto target=link`). Unlike \
              `search.abort`, which also restores where the search \
              started. Nothing to clear is not an error.",
         ),
@@ -298,9 +300,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a document of kind `results` with one `line` block per \
              matching line, in source order, over text of those lines. \
              Each block has a link span to that line of the file, \
-             which `nav.follow` opens. In a list made of such a \
-             list the links are that list's own, so they still lead to \
-             what was filtered first. `mode`, `case` and `word` \
+             which `nav.follow` opens. Of a `results` document (a \
+             search's hits, `git.status`, a list made by this command) \
+             each line keeps the link it had, and a line without one has \
+             none. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
              a search in progress on the file (`mode=regex` for that of \
              an open search prompt), else the defaults. The \
@@ -682,13 +685,14 @@ fn resolve_ranges(
 const FILTERED: &str = "results:filter_lines:";
 
 /// The targets of the links of `document`, line by line, when it is a
-/// filtered list: a list of its lines links where they do.
+/// `results` document: a list of its lines links where they do, and a
+/// line without a link has none.
 fn listed_targets(document: &Document) -> Option<Vec<Option<String>>> {
     let target = |block: &Block| {
         let link = block.spans.iter().find_map(|span| span.link.as_ref());
         link.map(|link| link.target.clone())
     };
-    let listed = document.path.starts_with(FILTERED);
+    let listed = document.kind == DocumentKind::Results;
     listed.then(|| document.blocks.iter().map(target).collect())
 }
 
@@ -736,9 +740,13 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
         })
         .collect();
     let document = results_document(format!("{FILTERED}{path}"), &entries);
-    // The lines of a generated document are those of what it was made for.
+    // The lines of a generated document are those of what it was made for,
+    // and the links kept from a list are the words of whoever made that.
+    let source = open.get(&path).filter(|_| targets.is_some());
+    let by_reader = source.is_some_and(|source| open.written(source).by_reader());
     let project = open.project_of(&path).or_else(|| Path::new(&path).parent());
     match project.map(Path::to_path_buf) {
+        _ if by_reader => open.jump_named(document),
         Some(project) => open.jump_derived_for(document, &project),
         None => open.jump_derived(document),
     };

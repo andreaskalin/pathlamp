@@ -1850,9 +1850,9 @@ mod tests {
         session
             .dispatch("view.goto", json!({"target": "link", "direction": "next"}))
             .unwrap();
-        session
-            .dispatch("view.scroll", json!({"unit": "page", "count": 4}))
-            .unwrap();
+        // As by the wheel: a motion would end the choice.
+        let away = json!({"unit": "page", "count": 4, "keep_selection": true});
+        session.dispatch("view.scroll", away).unwrap();
         let focus = view(&mut session).area().focus.clone();
         assert!(focus.is_some(), "the link is focused");
         session.dispatch("doc.open", json!({"path": path})).unwrap();

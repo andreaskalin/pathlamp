@@ -18,7 +18,7 @@ const COMMANDS: [&[&str]; 4] = [
     &["run", "--wait", "search.tree", "pattern=main"],
     &["run", "--wait", "search.files", "pattern="],
     &["run", "--wait", "sym.index"],
-    &["run", "fs.list", "path=.", "ignore=true"],
+    &["run", "--wait", "fs.list", "path=.", "ignore=true"],
 ];
 
 /// The file or directory at the path has other permissions until dropped,

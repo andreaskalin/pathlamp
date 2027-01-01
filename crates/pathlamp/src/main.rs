@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use pathlamp_command::MAX_REQUEST_LINE;
 use pathlamp_core::Session;
 use pathlamp_core::jobs::handle_job;
-use pathlamp_core::wire::{encode, handle_line};
+use pathlamp_core::wire::{encode, handle_line_waiting};
 use pathlamp_layout::Glyphs;
 use pathlamp_platform::signals::{Signal, before_an_end_by, is_ending, wait_for_an_end};
 use pathlamp_platform::spawn::end_listed;
@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 mod clip_commands;
 mod ctl;
 mod generate;
+mod names;
 mod opening;
 mod render;
 mod request;
@@ -140,8 +141,9 @@ struct Cli {
     /// render FILE` for each FILE in turn, a file that fails reported
     /// on standard error and the status 1 at the end, and the place is
     /// ignored. `-` is the document on standard input, and so is no FILE
-    /// with standard input not a terminal; a document from standard
-    /// input cannot be reloaded, and `-` cannot be one of several FILEs.
+    /// with standard input not a terminal; it is read once, so
+    /// `doc.reload` shows only what has arrived since, and `-` cannot be
+    /// one of several FILEs.
     #[arg(value_name = "[+LINE | +G | +/PATTERN] FILE[:LINE[:COL]]...")]
     file: Vec<String>,
 }
@@ -215,6 +217,18 @@ enum Mode {
     /// exit.
     #[command(after_help = ctl::HELP)]
     Ctl(ctl::CtlArgs),
+}
+
+impl Mode {
+    /// The word of the mode and the command to run, for a mode that runs
+    /// one.
+    fn command(&self) -> Option<(&'static str, &str)> {
+        match self {
+            Mode::Run(args) => Some(("run", args.command.as_deref()?)),
+            Mode::Ctl(args) => Some(("ctl", args.command.as_deref()?)),
+            Mode::Caps | Mode::Render(_) | Mode::Serve(_) => None,
+        }
+    }
 }
 
 #[derive(clap::Args)]
@@ -410,6 +424,11 @@ pub fn before_a_signal_ends_us() {
 fn main() -> ExitCode {
     let _at_the_end = AtTheEnd;
     lifecycle::caught_panics(|| pathlamp_markdown::is_parsing() || pathlamp_draw::is_drawing());
+    // Before all that reads something: nothing is read for an option that
+    // nobody gave.
+    if let Err(message) = names::refuse_options(std::env::args_os().skip(1)) {
+        return exit_code(usage_error(&message));
+    }
     #[cfg(debug_assertions)]
     if let Some(code) = debug_hooks::run() {
         return code;
@@ -430,6 +449,11 @@ fn main() -> ExitCode {
             return exit_code(written.map(|()| error.exit_code()));
         }
     };
+    if let Some((mode, command)) = cli.mode.as_ref().and_then(Mode::command)
+        && let Err(message) = names::refuse_command(mode, command)
+    {
+        return exit_code(usage_error(&message));
+    }
     let Cli {
         no_query,
         query_timeout,
@@ -873,7 +897,10 @@ fn batch() -> io::Result<i32> {
     let mut line = Vec::new();
     loop {
         match read_bounded_line(&mut stdin, &mut line, MAX_REQUEST_LINE)? {
-            Line::Eof => return Ok(0),
+            Line::Eof => {
+                session.take_last_reports();
+                return Ok(0);
+            }
             Line::TooLong => {
                 writeln!(stdout, "{}", request_too_large_response())?;
                 stdout.flush()?;
@@ -887,7 +914,7 @@ fn batch() -> io::Result<i32> {
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        if let Some(response) = handle_line(&mut session, &line) {
+        if let Some(response) = handle_line_waiting(&mut session, &line) {
             writeln!(stdout, "{response}")?;
             stdout.flush()?;
         }

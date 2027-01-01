@@ -43,7 +43,9 @@
 //!   in the history pane. It selects and opens nothing.
 //! * **A wheel tick** is `j` or `k` on what is under the pointer:
 //!   `view.scroll unit=line` over the document, and the focused pane's
-//!   own motion over that pane. It never moves the focus.
+//!   own motion over that pane. It never moves the focus. Over the
+//!   document with a selection it only scrolls ([`crate::ends`]):
+//!   `view.scroll` with `keep_selection`.
 //! * **A drag with the left button** that starts in the document area
 //!   selects: every motion of the pointer is `sel.set` on the range
 //!   between the press cell and the pointer ([`drag_range`]), and the
@@ -684,6 +686,10 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
         client.last_click = None;
         return None;
     }
+    if matches!(gesture, Mouse::Click { .. }) && clicked != Effect::Nothing {
+        // Where the cursor goes is the click's to say.
+        view_of(session).area_mut().forget_place();
+    }
     let mut run = Gesture {
         client,
         session,
@@ -713,7 +719,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
                 Effect::Leaves => true,
                 // The cursor of the mode goes where the click was made.
                 Effect::Ends => run.view().area().column.is_some(),
-                Effect::Nothing => false,
+                Effect::Nothing | Effect::Stays => false,
             };
             if goes_on {
                 click(&mut run, col, row);
@@ -732,7 +738,7 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
             });
         }
         Mouse::Drag { from, to, .. } => {
-            let mode = run.view().area().column.is_some();
+            let mode = run.view().area().in_cursor_mode();
             let kept = press.filter(|press| press.kept && press.cell == from);
             if let Some(dragged) = select(&mut run, from, to, kept, lines) {
                 if copies_on_select(run.session) {
@@ -861,6 +867,8 @@ fn multi_click(run: &mut Gesture<'_>, at: (u16, u16), count: u8) {
     let Some(range) = click_range(run.view(), at, count) else {
         return;
     };
+    // The first click has forgotten it only where it had an effect.
+    run.view().area_mut().forget_place();
     if run.view().area().column.is_some() {
         // The cursor goes to the end of the range first, so that the
         // selection stands with the cursor where its free end is.
@@ -1122,6 +1130,8 @@ fn select(
     if lines {
         dragged.range = run.view().area().rows_of(dragged.range);
     }
+    // Where the cursor goes is the drag's to say.
+    run.view().area_mut().forget_place();
     set_selection(run, &dragged.range, lines).then_some(dragged)
 }
 
@@ -1184,15 +1194,21 @@ fn copy_selection(run: &mut Gesture<'_>) {
 fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     let view = run.view();
     let listing = view.dir_shown();
-    let line = json!({ "unit": "line", "count": if down { 1 } else { -1 } });
+    // The wheel leaves what is chosen: the selection, and the choice of a
+    // link.
+    let line = |count: i64| json!({ "unit": "line", "count": count, "keep_selection": true });
     let direction = if down { "next" } else { "prev" };
     match hit(view, col, row) {
         Hit::Document(_) if !listing => {
+            let count = if down { 1 } else { -1 };
+            let selected = view.area().wheel_leaves();
+            let keep = effect(Did::Wheel, selected, false) == Effect::Stays;
             // In the record view a line is a table row, as for `j`.
-            run.run(
-                "view.record_step",
-                json!({ "count": if down { 1 } else { -1 } }),
-            );
+            if view.area().record_view().is_some() && !keep {
+                run.run("view.record_step", json!({ "count": count }));
+            } else {
+                run.run("view.scroll", line(count));
+            }
         }
         Hit::Pane {
             name,
@@ -1202,7 +1218,7 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
             // The focused directory pane shows the current directory:
             // its cursor is the session's.
             dir_pane::NAME => {
-                run.run("view.scroll", line);
+                run.run("view.scroll", line(if down { 1 } else { -1 }));
             }
             "toc" => {
                 let heading = json!({ "target": "heading", "direction": direction });

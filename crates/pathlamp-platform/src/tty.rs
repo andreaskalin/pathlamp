@@ -63,6 +63,15 @@ impl Drop for OutputSequences {
     }
 }
 
+/// Whether another process group than this one is the terminal's foreground
+/// group, as for a job that a shell has stopped or runs in the background.
+/// Setting the terminal's modes then stops the process (`SIGTTOU`), and
+/// what is written lands on what the shell shows. Not so without a
+/// controlling terminal, and never on Windows.
+pub fn in_background() -> bool {
+    imp::in_background()
+}
+
 /// Standard output past the lock and the buffer of [`io::stdout`], for
 /// one who cannot wait for whoever holds that lock.
 pub fn unlocked_output() -> io::Result<File> {
@@ -487,6 +496,17 @@ mod imp {
         }
     }
 
+    pub fn in_background() -> bool {
+        // `/dev/tty` is the controlling terminal, whatever the streams are.
+        let Ok(terminal) = File::open(INPUT_DEVICE) else {
+            return false;
+        };
+        // SAFETY: tcgetpgrp(3) and getpgrp(2) have no memory-safety
+        // preconditions.
+        let (foreground, own) = unsafe { (libc::tcgetpgrp(terminal.as_raw_fd()), libc::getpgrp()) };
+        foreground >= 0 && foreground != own
+    }
+
     pub fn size() -> io::Result<Size> {
         let mut size = MaybeUninit::<libc::winsize>::zeroed();
         // SAFETY: TIOCGWINSZ writes one `winsize` through the pointer.
@@ -786,6 +806,10 @@ mod imp {
             io::ErrorKind::Unsupported,
             "a Windows console has no such thing",
         )
+    }
+
+    pub fn in_background() -> bool {
+        false
     }
 
     pub fn size() -> io::Result<Size> {

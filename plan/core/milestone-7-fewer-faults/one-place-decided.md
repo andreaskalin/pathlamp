@@ -16,6 +16,9 @@ so that the core and the view cannot disagree on where the reader is.
   assumes no rows and columns.
 * **No code of the product in this story.** A trial on a branch is thrown away.
 
+* **Size and time are decided** (Andreas, 2026-12-31, P143): three steps now, in this milestone; the rest is core 8. The draft in [notes](notes.md) has
+  the list of the copies and the trial on paper, so what is left here is the proposal in `docs/architecture.md`: 1 point, not 3.
+
 ## Acceptance criteria
 
 - [ ] Every copy of a place in the core and the view is listed, with who changes it and when.
@@ -30,4 +33,4 @@ so that the core and the view cannot disagree on where the reader is.
 
 * **Crates:** none (docs)
 * **Depends on:** one-walk-through-the-viewer
-* **Points:** 3. **Model:** opus (ambiguous design); the architect if two designs are equal
+* **Points:** 1. **Model:** opus (ambiguous design); the architect if two designs are equal

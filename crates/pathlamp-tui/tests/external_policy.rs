@@ -533,3 +533,107 @@ fn nav_external_open_accepts_the_three_values_and_nothing_else() {
         );
     }
 }
+
+// A command typed at the `:` prompt says what its key says.
+
+/// A key as the terminal delivers it: the message line is seen to after
+/// it, which `keys.feed` does not do.
+fn press(view: &mut EventLoop, notation: &str) {
+    view.sender()
+        .send(Event::Key(pathlamp_keymap::parse(notation).unwrap()))
+        .unwrap();
+    view.turn().unwrap();
+}
+
+/// `line` typed at the `:` prompt and run with Enter.
+fn typed(view: &mut EventLoop, line: &str) {
+    ok(view, "prompt.open", json!({ "kind": "command" }));
+    ok(
+        view,
+        "prompt.edit",
+        json!({ "action": "insert", "text": line }),
+    );
+    press(view, "enter");
+}
+
+/// The status line, after the path, when the only link of a viewer with `policy` was
+/// followed by `how`; the path differs from one viewer to the next.
+fn followed_under(policy: &str, how: fn(&mut EventLoop)) -> String {
+    let (mut view, _tmp) = viewing(URL);
+    set(&mut view, "nav.external_open", policy);
+    set(
+        &mut view,
+        "nav.external_command",
+        "pathlamp-no-such-program",
+    );
+    press(&mut view, "tab");
+    how(&mut view);
+    let line = status(&mut view);
+    // The question of `ask` stands in place of the status line.
+    line.split_once("start.md")
+        .map_or(line.clone(), |(_, rest)| rest.to_owned())
+}
+
+#[test]
+fn a_typed_view_follow_says_what_enter_says_under_every_policy() {
+    for (policy, said) in [
+        ("copy", "copied: https://example.org"),
+        ("command", "pathlamp-no-such-program"),
+        ("ask", "copy https://example.org"),
+    ] {
+        let entered = followed_under(policy, |view| press(view, "enter"));
+        assert!(entered.contains(said), "{policy}: {entered:?}");
+        let written = followed_under(policy, |view| typed(view, "view.follow"));
+        assert_eq!(written, entered, "{policy}");
+    }
+}
+
+#[test]
+fn the_question_of_a_typed_follow_is_answered_by_the_next_key() {
+    let (mut view, _tmp) = viewing(URL);
+    set(&mut view, "nav.external_open", "ask");
+    press(&mut view, "tab");
+    typed(&mut view, "view.follow");
+    press(&mut view, "y");
+    assert_eq!(copied(), [URL]);
+    let line = status(&mut view);
+    assert!(line.contains(&format!("copied: {URL}")), "{line:?}");
+}
+
+#[test]
+fn a_typed_yank_says_how_much_it_copied_until_the_next_key() {
+    let (mut view, _tmp) = viewing(URL);
+    typed(&mut view, "sel.yank target=line");
+    let bytes = copied()[0].len();
+    let line = status(&mut view);
+    assert!(line.contains(&format!("copied {bytes} bytes")), "{line:?}");
+    press(&mut view, "j");
+    let line = status(&mut view);
+    assert!(!line.contains("copied"), "{line:?}");
+}
+
+#[test]
+fn a_typed_toggle_says_the_option_and_its_value() {
+    let (mut view, _tmp) = viewing(URL);
+    typed(&mut view, "config.toggle name=\"view.line_numbers\"");
+    let line = status(&mut view);
+    assert!(line.contains("view.line_numbers: on"), "{line:?}");
+}
+
+#[test]
+fn a_typed_command_that_says_nothing_leaves_no_older_message() {
+    let (mut view, _tmp) = viewing(URL);
+    typed(&mut view, "sel.yank target=line");
+    assert!(status(&mut view).contains("copied"), "the premise");
+    typed(&mut view, "view.info");
+    let line = status(&mut view);
+    assert!(!line.contains("copied"), "{line:?}");
+}
+
+#[test]
+fn the_error_of_a_typed_command_is_shown() {
+    let (mut view, _tmp) = viewing(URL);
+    typed(&mut view, "view.follow");
+    let shown = lines(&mut view).join("\n");
+    assert!(shown.contains("no link is focused"), "{shown}");
+}

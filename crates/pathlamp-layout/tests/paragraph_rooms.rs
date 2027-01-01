@@ -11,7 +11,7 @@ mod picture_common;
 
 use common::{doc, text, texts, width};
 use inline_common::within_lines;
-use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, PictureRow, Run, layout};
+use pathlamp_layout::{Cell, Glyphs, Layout, LayoutOptions, Line, PictureRow, Run, Runs, layout};
 use pathlamp_model::Document;
 use pathlamp_text::width_of;
 use picture_common::Piece::{Formula, Text};
@@ -330,7 +330,7 @@ fn formula() -> impl Strategy<Value = String> {
 
 /// The runs of a row, the column, the width and the offset of its units, and
 /// the column and the width of the pictures within it.
-type Row = (Vec<Run>, Vec<(usize, usize, usize)>, Vec<(usize, usize)>);
+type Row = (Runs, Vec<(usize, usize, usize)>, Vec<(usize, usize)>);
 
 /// `options` with a picture one row high, of `cols` columns, for each formula
 /// of `d` that is within a line.
@@ -386,7 +386,7 @@ proptest! {
             md.push_str(formula);
             sizes.push((*cols, *rows));
             let cells = usize::from(*cols) + 2;
-            expected.extend((0..*rows).map(|_| (Vec::new(), vec![(0, cells, at)], Vec::new())));
+            expected.extend((0..*rows).map(|_| (Runs::default(), vec![(0, cells, at)], Vec::new())));
         }
         add(&mut md, &end, &mut expected);
 
@@ -409,7 +409,7 @@ proptest! {
             prop_assert_eq!(inline(line), pictures, "{:?}: row {}", md, n);
             if line.picture.is_none() {
                 // The ids of links are counted through the document.
-                let shown = |runs: &[Run]| -> Vec<_> {
+                let shown = |runs: &Runs| -> Vec<_> {
                     let one = |r: &Run| (r.text.clone(), r.class.clone(), r.link.is_some());
                     runs.iter().map(one).collect()
                 };

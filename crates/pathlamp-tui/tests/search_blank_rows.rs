@@ -20,6 +20,9 @@ fn marked(view: &mut pathlamp_tui::EventLoop) -> Vec<(String, usize)> {
         "search.start",
         json!({ "pattern": "^$", "mode": "regex" }),
     );
+    ok(view, "search.accept", json!({}));
+    // The cursor line on an empty row has a cell of its own.
+    ok(view, "view.cursor", json!({ "line": 1 }));
     let mut cells = highlight(view, WIDTH, HEIGHT);
     cells.retain(|cell| cell.1 < HEIGHT - 1);
     let rows = screen(view);

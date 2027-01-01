@@ -9,6 +9,15 @@
 # the pseudo-key `<char>`, and `{char}` in its command stands for the
 # key typed there. Rows keep their order; a sequence given twice in one
 # context is reported by the lint, and the later row wins.
+#
+# A file may also have `give_way`, a table of context to single keys
+# that it or a layer under it binds there. Where a reader's own file
+# begins a sequence with such a key in that context, and does not bind
+# the key itself, its binding here gives way, so that the sequence is
+# waited for without a time limit. A key that was bound before is not
+# listed: it runs after the key timeout, as it did beside such a
+# sequence. A key that is new here goes on the list, `esc` excepted,
+# whose binding runs at once and stays the start of its sequences.
 
 document = [
     ["up", "view.scroll unit=line count=-1"],

@@ -50,6 +50,8 @@
 //! * `history`: the history pane, with a cursor of its own.
 //! * `place`: the place of a history entry, told to the session and shown
 //!   again.
+//! * `remembered`: the place that the wheel took the screen from, while
+//!   something is selected.
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
@@ -113,6 +115,7 @@ mod reading;
 mod record;
 mod redraw;
 mod reload;
+mod remembered;
 mod repeats;
 mod resize;
 mod results;

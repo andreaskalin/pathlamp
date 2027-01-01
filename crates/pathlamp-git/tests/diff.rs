@@ -17,9 +17,9 @@
 //! ... differ`, `\ No newline at end of file`) is one span classed
 //! `diff.meta`; an `@@` line one span classed `diff.hunk`.
 
-use pathlamp_git::call::diff_call;
+use pathlamp_git::call::{diff_call, parse_prefix};
 use pathlamp_git::diff::{
-    Hunk, HunkLine, LineKind, diff_document, diff_document_added, parse, sections,
+    Hunk, HunkLine, LineKind, diff_document, diff_document_added, parse, patch_without, sections,
 };
 use pathlamp_model::{BlockKind, Document, DocumentKind, SpanKind};
 use proptest::prelude::*;
@@ -661,7 +661,8 @@ fn a_new_file_without_a_final_newline_has_git_s_no_newline_line() {
 }
 
 // The call: `diff --no-color --no-ext-diff --no-textconv
-// --ignore-submodules=dirty -M HEAD --` and the path, or the old and the
+// --ignore-submodules=dirty -M --patch-with-raw -z HEAD --` and the path,
+// which has git name the files before the patch, or the old and the
 // new path of a rename.
 
 #[test]
@@ -675,6 +676,8 @@ fn diff_call_diffs_head_against_the_work_tree_for_the_one_path() {
             "--no-textconv",
             "--ignore-submodules=dirty",
             "-M",
+            "--patch-with-raw",
+            "-z",
             "HEAD",
             "--",
             "src/main.rs",
@@ -693,6 +696,8 @@ fn diff_call_of_a_rename_names_the_old_path_then_the_new() {
             "--no-textconv",
             "--ignore-submodules=dirty",
             "-M",
+            "--patch-with-raw",
+            "-z",
             "HEAD",
             "--",
             "old.rs",
@@ -859,4 +864,102 @@ proptest! {
             .collect();
         prop_assert_eq!(code, expected);
     }
+}
+
+/// One raw entry of git's answer: the status and the path, or the old
+/// and the new one.
+fn entry(status: &str, paths: &[&[u8]]) -> Vec<u8> {
+    let mut entry = format!(":100644 100644 1111111 0000000 {status}\0").into_bytes();
+    for path in paths {
+        entry.extend_from_slice(path);
+        entry.push(0);
+    }
+    entry
+}
+
+/// git's answer of `entries` and the sections of `patch`.
+fn answer(entries: &[Vec<u8>], patch: &[&str]) -> Vec<u8> {
+    let mut answer = entries.concat();
+    answer.push(0);
+    answer.extend_from_slice(patch.concat().as_bytes());
+    answer
+}
+
+/// The patch of `answer` without the sections of the files `others`.
+fn without(answer: &[u8], others: &[&[u8]]) -> String {
+    let patch = patch_without(answer, |changed| others.contains(&changed.path));
+    String::from_utf8_lossy(&patch).into_owned()
+}
+
+const MINE: &str = "diff --git a/new b/new\n@@ -1 +1 @@\n-a\n+diff --git a/x b/x\n";
+const OTHER: &str = "diff --git a/o b/o\nnew file mode 100644\n";
+
+#[test]
+fn sections_are_told_apart_by_the_order_of_the_entries() {
+    // A binary file, a submodule, a conflict's two forms and a rename
+    // that git names by its new path.
+    let others = [
+        "diff --git a/b b/b\nBinary files a/b and b/b differ\n",
+        "diff --git a/s b/s\n@@ -0,0 +1 @@\n+Subproject commit 1\n",
+        "diff --cc c\n",
+        "* Unmerged path u\n",
+        "diff --git a/f b/g\nrename from f\nrename to g\n",
+    ];
+    let entries = [
+        entry("M", &[b"b"]),
+        entry("A", &[b"s"]),
+        entry("M", &[b"c"]),
+        entry("U", &[b"u"]),
+        entry("M", &[b"new"]),
+        entry("R090", &[b"f", b"g"]),
+    ];
+    let mut patch = others[..4].to_vec();
+    patch.extend([MINE, others[4]]);
+    let names: [&[u8]; 5] = [b"b", b"s", b"c", b"u", b"g"];
+    assert_eq!(without(&answer(&entries, &patch), &names), MINE);
+}
+
+#[test]
+fn a_change_of_the_type_is_one_entry_and_two_sections() {
+    let gone = "diff --git a/t b/t\ndeleted file mode 100644\n";
+    let made = "diff --git a/t b/t\nnew file mode 120000\n";
+    let given = answer(
+        &[entry("T", &[b"t"]), entry("M", &[b"new"])],
+        &[gone, made, MINE],
+    );
+    assert_eq!(without(&given, &[b"t"]), MINE);
+    assert_eq!(without(&given, &[b"new"]), format!("{gone}{made}"));
+}
+
+#[test]
+fn a_name_that_is_not_text_is_compared_by_its_bytes() {
+    let given = answer(
+        &[entry("A", &[b"o\xff\n"]), entry("M", &[b"new"])],
+        &[OTHER, MINE],
+    );
+    assert_eq!(without(&given, &[b"o\xff\n"]), MINE);
+}
+
+#[test]
+fn entries_and_sections_that_do_not_match_up_keep_everything() {
+    // git lists a file of which only the time is another, without a
+    // section.
+    let entries = [entry("M", &[b"o"]), entry("M", &[b"new"])];
+    assert_eq!(without(&answer(&entries, &[MINE]), &[b"o"]), MINE);
+    let more = answer(&[entry("M", &[b"o"])], &[OTHER, MINE]);
+    assert_eq!(without(&more, &[b"o"]), format!("{OTHER}{MINE}"));
+}
+
+#[test]
+fn an_answer_with_no_change_or_cut_in_its_entries_has_no_patch() {
+    assert_eq!(without(b"", &[]), "");
+    let cut = &entry("M", &[b"new"])[..20];
+    assert_eq!(without(cut, &[]), "");
+}
+
+#[test]
+fn the_prefix_is_read_only_of_a_directory_in_the_work_tree() {
+    assert_eq!(parse_prefix(b"true\n\n"), Some(&b""[..]));
+    assert_eq!(parse_prefix(b"true\na\nb/\n"), Some(&b"a\nb/"[..]));
+    assert_eq!(parse_prefix(b"false\n\n"), None);
 }

@@ -290,6 +290,37 @@ fn a_continue_without_a_stop_does_not_enter_the_alternate_screen_from_itself() {
     assert!(times_taken(&output(&harness), ENTER, LEAVE) > 0);
 }
 
+/// What is on the stack is the reader's own: a pop would take it.
+#[test]
+fn a_continue_without_a_suspend_pops_no_title_where_none_was_pushed() {
+    let steps = ["enter", "hold", "leave"];
+    let harness = Harness::spawn(fixture(), &steps, SIZE, Options::default()).unwrap();
+    wait_for(&harness, |screen| screen.contains(HOLDING));
+    harness.signal(Signal::Cont).unwrap();
+    wait_for(&harness, |s| s.contains("(resumed 1)"));
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert!(status.success(), "{status:?}");
+    let output = output(&harness);
+    assert!(!output.contains(POP), "{output:?}");
+}
+
+/// The refusal of the Ctrl-Z after them shows that they were read and that
+/// the fixture still holds: the process group has no shell to stop it for.
+#[test]
+fn holding_ends_neither_at_another_key_nor_at_the_quit_key_with_ctrl() {
+    let steps = ["enter", "hold", "leave"];
+    let harness = Harness::spawn(fixture(), &steps, SIZE, Options::default()).unwrap();
+    wait_for(&harness, |screen| screen.contains(HOLDING));
+    // `x`, Ctrl-Q, Ctrl-Z.
+    harness.send_raw(b"x\x11\x1a").unwrap();
+    wait_for(&harness, |screen| screen.contains("cannot suspend"));
+    harness.send_keys("q").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert!(status.success(), "{status:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED);
+}
+
 #[test]
 fn after_a_sigstop_the_terminal_is_taken_again_from_the_shell_and_its_lines_come_back() {
     let (harness, resumed) = stopped_and_continued();
