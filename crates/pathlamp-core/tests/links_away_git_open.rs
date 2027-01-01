@@ -133,8 +133,7 @@ fn marked(session: &mut Session) -> Vec<String> {
 }
 
 /// The reader's `git.status`, in a file beside, lets the marks be asked for.
-/// No job for it means that its project is not looked for either, which is
-/// done before a job is started and would go through the link.
+/// Its project is not looked for either, which would go through the link.
 #[test]
 fn the_marks_of_a_file_that_leads_away_by_now_are_not_looked_for() {
     for (file, link) in [
@@ -148,11 +147,16 @@ fn the_marks_of_a_file_that_leads_away_by_now_are_not_looked_for() {
         repo.write("beside.txt", b"beside\n");
         repo.commit("Add more");
         let mut session = session(&repo, file);
-        replace(&repo.root().join(link), &repo.root().join(file));
+        let link = repo.root().join(link);
+        replace(&link, &repo.root().join(file));
+        let watched = Arc::new(Watched::new(&[&link]));
+        session.set_sight(watched.sight());
         let beside = repo.path("beside.txt");
         call(&mut session, "doc.open", json!({"path": beside})).unwrap();
         call(&mut session, "git.status", json!({})).unwrap();
-        assert_eq!(marked(&mut session), [beside], "{file}, {link} replaced");
+        let what = format!("{file}, {} replaced", link.display());
+        assert_eq!(marked(&mut session), [beside], "{what}");
+        watched.assert_no_contact(&what);
     }
 }
 

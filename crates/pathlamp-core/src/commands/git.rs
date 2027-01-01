@@ -203,8 +203,13 @@ impl AskedRoots {
 
     /// Whether `path` is in or under one of the roots.
     pub(super) fn covers(&self, path: &Path) -> bool {
-        self.0.iter().any(|root| paths::below(path, root).is_some())
+        self.0.iter().any(|root| is_in(root, path))
     }
+}
+
+/// Whether `path` is the directory `root`, or in or under it.
+pub(super) fn is_in(root: &Path, path: impl AsRef<Path>) -> bool {
+    paths::below(path.as_ref(), root).is_some()
 }
 
 /// Whether `one` and `other` are the same work-tree root.
