@@ -118,20 +118,41 @@ fn nor_is_an_open_diff_made_again_through_the_link() {
     assert_gone(answer, "git.diff of a diff");
 }
 
-/// The reader's `git.status` lets the marks be asked for.
+/// The files whose marks jobs there have been, which are all waited for.
+#[track_caller]
+fn marked(session: &mut Session) -> Vec<String> {
+    let listed = call(session, "job.list", json!({})).unwrap();
+    let jobs = listed["jobs"].as_array().unwrap().iter();
+    let marks = jobs.filter(|job| job["command"] == "git.marks");
+    let marks = marks.map(|job| session.wait_job(job["job"].as_str().unwrap(), Some(WAIT)));
+    let path = |answer: Result<Value, Error>| match answer {
+        Ok(marks) => marks["path"].as_str().unwrap().to_owned(),
+        Err(error) => error.message().to_owned(),
+    };
+    marks.map(path).collect()
+}
+
+/// The reader's `git.status`, in a file beside, lets the marks be asked for.
+/// No job for it means that its project is not looked for either, which is
+/// done before a job is started and would go through the link.
 #[test]
 fn the_marks_of_a_file_that_leads_away_by_now_are_not_looked_for() {
-    for file in [TRACKED, UNTRACKED] {
-        let repo = repository("marks");
+    for (file, link) in [
+        (TRACKED, TRACKED),
+        (UNTRACKED, UNTRACKED),
+        (UNTRACKED, "src"),
+        ("docs/in/a.txt", "docs"),
+    ] {
+        let mut repo = repository("marks");
+        repo.write("docs/in/a.txt", b"before\n");
+        repo.write("beside.txt", b"beside\n");
+        repo.commit("Add more");
         let mut session = session(&repo, file);
-        replace(&repo.root().join(file), &repo.root().join(file));
+        replace(&repo.root().join(link), &repo.root().join(file));
+        let beside = repo.path("beside.txt");
+        call(&mut session, "doc.open", json!({"path": beside})).unwrap();
         call(&mut session, "git.status", json!({})).unwrap();
-        let listed = call(&mut session, "job.list", json!({})).unwrap();
-        let jobs = listed["jobs"].as_array().unwrap().iter();
-        let marks: Vec<_> = jobs.filter(|job| job["command"] == "git.marks").collect();
-        assert_eq!(marks.len(), 1, "{file}: {listed}");
-        let job = marks[0]["job"].as_str().unwrap();
-        assert_gone(session.wait_job(job, Some(WAIT)), file);
+        assert_eq!(marked(&mut session), [beside], "{file}, {link} replaced");
     }
 }
 
