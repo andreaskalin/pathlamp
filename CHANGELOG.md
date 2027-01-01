@@ -22,6 +22,10 @@ made, such as an unpacked archive or a shared disk, update. Linux and macOS do n
   project. Nor is, in every case, a file or a folder that somebody replaces with such a link while you have it open.
   See `docs/configuration.md`.
 
+Also new, as text only: instructions that you can give to Codex or Claude Code, so that the agent shows you code in the
+pathlamp you have open. They are in `examples/agents/`, and `docs/scripting-guide.md` says how to use them. Thanks to
+bernhauser on GitHub, who wrote them.
+
 ## 0.2.3 (2026-12-31)
 
 A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such
