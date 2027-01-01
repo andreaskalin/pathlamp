@@ -79,7 +79,7 @@ fn matching_lines_and_a_matcher_stay_within_the_line_too() {
     let lines = matching_lines(&text, &query).unwrap();
     assert_eq!(lines.iter().map(|l| l.line).collect::<Vec<_>>(), [3]);
     let matcher = Matcher::new(&query).unwrap();
-    assert_eq!(matcher.lines(&text), lines);
+    assert_eq!(matcher.lines(&text, || true).unwrap(), lines);
     assert_eq!(matcher.find(&text), find(&text, &query).unwrap());
 }
 

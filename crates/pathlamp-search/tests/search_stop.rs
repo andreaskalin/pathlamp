@@ -27,7 +27,7 @@ fn many_lines() -> TextStore {
     lines("    let other = call(a, b, c) + 1;\r\n", 100_000)
 }
 
-/// Runs each of the three searches with a `keep_going` that says true
+/// Runs each of the four searches with a `keep_going` that says true
 /// `looks` times and false from then on, and hands `check` which it was,
 /// whether it ended as `Stopped`, how often it asked and how long it took.
 fn each_search(
@@ -37,7 +37,7 @@ fn each_search(
     mut check: impl FnMut(&str, bool, usize, Duration),
 ) {
     let end = text.text().len();
-    for which in ["first", "step", "overlapping"] {
+    for which in ["first", "step", "overlapping", "lines"] {
         let mut asked = 0;
         let keep_going = || {
             asked += 1;
@@ -51,6 +51,7 @@ fn each_search(
             "step" => matcher
                 .step(text, 0, Direction::Forward, 1_000_000, keep_going)
                 .is_err_and(|e| e == Stopped),
+            "lines" => matcher.lines(text, keep_going).is_err(),
             _ => matcher.overlapping(text, 0, end, keep_going).is_err(),
         };
         let taken = started.elapsed();
@@ -92,6 +93,13 @@ fn a_text_without_a_match_is_looked_at_between_its_pieces() {
         true
     });
     assert_eq!(answer, Ok(None));
+    assert!(asked >= text.text().len() / (64 * 1024), "{asked} looks");
+    asked = 0;
+    let lines = matcher.lines(&text, || {
+        asked += 1;
+        true
+    });
+    assert_eq!(lines, Ok(Vec::new()));
     assert!(asked >= text.text().len() / (64 * 1024), "{asked} looks");
 }
 

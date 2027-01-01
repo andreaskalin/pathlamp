@@ -84,7 +84,7 @@ fn every_way_of_matching_reads_the_brace_as_text() {
     let lines = matching_lines(&text, &query).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lines.iter().map(|l| l.line).collect::<Vec<_>>(), [2]);
     let matcher = Matcher::new(&query).unwrap();
-    assert_eq!(matcher.lines(&text), lines);
+    assert_eq!(matcher.lines(&text, || true).unwrap(), lines);
     assert_eq!(matcher.find(&text), find(&text, &query).unwrap());
 }
 

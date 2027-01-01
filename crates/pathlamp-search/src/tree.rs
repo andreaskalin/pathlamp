@@ -165,7 +165,7 @@ fn stream_lines(
     let (mut before, mut offset) = (0, 0);
     while let Some(bytes) = source.next_line()? {
         let store = TextStore::from_bytes(bytes);
-        for mut line in matcher.lines(&store) {
+        for mut line in matcher.all_lines(&store) {
             line.line += before;
             for range in &mut line.ranges {
                 for pos in [&mut range.start, &mut range.end] {
@@ -201,7 +201,7 @@ fn match_file(
         return stream_lines(io::BufReader::new(file), matcher, room);
     }
     let bytes = regular::read_all(file)?;
-    let mut lines = matcher.lines(&TextStore::from_bytes(&bytes));
+    let mut lines = matcher.all_lines(&TextStore::from_bytes(&bytes));
     let beyond = lines.len() > room;
     lines.truncate(room);
     Ok((lines, beyond))
@@ -628,7 +628,7 @@ mod tests {
 
     /// What `matching` of the whole text gives, for comparison.
     fn whole(bytes: &[u8], matcher: &Matcher) -> Vec<MatchedLine> {
-        matcher.lines(&TextStore::from_bytes(bytes))
+        matcher.all_lines(&TextStore::from_bytes(bytes))
     }
 
     #[test]
