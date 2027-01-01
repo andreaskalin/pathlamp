@@ -5,7 +5,8 @@
 //! A row is a marker column, two columns of indent a level, the fold
 //! glyph of the glyph tier (in a list with a fold column), and the
 //! row's runs, sanitised, each in its own style. The cursor's row has
-//! the `cursor.line` overlay over the whole row.
+//! the list's overlay over the whole row: `cursor.line`, or
+//! `cursor.entry` in the directory pane with the focus.
 
 use pathlamp_layout::Glyphs;
 use pathlamp_text::sanitise;
@@ -52,7 +53,7 @@ pub(crate) struct Look {
     /// The style of the marker, the indent, the fold glyph and the
     /// blank rest of a row.
     pub(crate) plain: ThemeStyle,
-    /// The cursor row's overlay (`cursor.line`).
+    /// The cursor row's overlay (`cursor.line` or `cursor.entry`).
     pub(crate) overlay: ThemeStyle,
     /// Whether a text cut at the pane's edge ends in an ellipsis (`…`,
     /// `...` in the Ascii tier), so that the cut can be seen.

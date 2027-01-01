@@ -265,11 +265,18 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
             }
         })
         .collect();
+    // Reversed only while `enter` acts on the pane's row: without the focus
+    // it acts on the document's.
+    let cursor = if view.dir_shown() {
+        "cursor.entry"
+    } else {
+        "cursor.line"
+    };
     let look = Look {
         glyphs: view.glyphs,
         folds: true,
         plain,
-        overlay: view.theme.resolve("cursor.line"),
+        overlay: view.theme.resolve(cursor),
         ellipsis: true,
     };
     pane_rows::draw(buffer, x, width, rows, &list, &look);
