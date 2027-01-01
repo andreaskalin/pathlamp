@@ -1,5 +1,5 @@
-//! An open document that is replaced by a link to another server is not
-//! looked at through the link for where its images may be.
+//! An open document that is replaced by a link to another server, or whose
+//! directory is, has no images looked for or read again through the link.
 //!
 //! The session reads paths as Windows does, on a Unix system, where such a
 //! link leads to what is beside it, so that following it would show.
@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use images_common::{Client, png};
 use links_away::{Watched, link_to, link_to_share};
+use serde_json::json;
 
 /// A client that shows no images yet, whose document is as `replace` leaves
 /// it, and which is then to show them.
@@ -38,6 +39,31 @@ fn a_document_that_leads_away_by_now_has_no_images_looked_for() {
         fs::write(link_to_share(&file), "").unwrap();
     });
     assert!(shown.is_empty(), "{shown:?}");
+}
+
+/// The pictures have been shown before, and each width asks for them anew.
+#[test]
+fn nor_has_one_any_read_again_through_a_directory_that_leads_away_by_now() {
+    let mut client = Client::of("# Title\n", &[("docs/a.png", png(400, 100))]);
+    client
+        .session
+        .set_sight(Arc::new(Watched::default()).sight());
+    client.open("docs/b.md", "![a](a.png)\n");
+    client.finish();
+    client.width = 20;
+    client.finish();
+    assert_eq!(client.drawn(), ["a.png"], "before");
+
+    let docs = client.path("docs");
+    fs::rename(&docs, client.path("before")).unwrap();
+    fs::rename(client.path("before"), link_to_share(&docs)).unwrap();
+    // Another image, which shows that it was read.
+    fs::write(client.path("docs/a.png"), png(50, 200)).unwrap();
+    let reload = client.session.dispatch("doc.reload", json!({}));
+    assert_eq!(reload.unwrap_err().kind(), "doc.not_found");
+    client.width = 60;
+    client.finish();
+    assert_eq!(client.drawn(), [""; 0], "after");
 }
 
 #[test]

@@ -519,6 +519,8 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use pathlamp_draw::CellPixels;
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::Look;
 
     use super::super::images::Frame;
     use super::*;
@@ -590,5 +592,40 @@ mod tests {
         assert_eq!(opens("no-such-file.md"), None);
         #[cfg(target_os = "linux")]
         assert_eq!(opens("/dev/fd/63"), Some(true));
+    }
+
+    /// What a look finds where every path is a link to another server, as the
+    /// directory may be that a reader has gone to.
+    struct Away;
+
+    impl Look for Away {
+        fn exists(&self, _: &Path) -> bool {
+            true
+        }
+
+        fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+            Ok(path.to_path_buf())
+        }
+
+        fn node(&self, _: &Path) -> io::Result<Node> {
+            Ok(Node::Link(r"\\srv\share".into()))
+        }
+    }
+
+    /// No file of it can have been replaced, and the reader is in the working
+    /// directory, wherever that is.
+    #[test]
+    fn what_a_pipe_gives_is_not_taken_for_a_file_that_leads_away() {
+        let sight = Sight::new(Os::Windows, Arc::new(Away));
+        let opens = |document: &str| {
+            let root = Root::new(document);
+            let opens = |file| move |root: &ImageRoot| root.open(&Disk, file).is_some();
+            (
+                root.get(&sight).map(opens("src/lib.rs")),
+                root.get(&sight).map(opens("../pathlamp-model/src/lib.rs")),
+            )
+        };
+        assert_eq!(opens("-"), (Some(true), Some(false)));
+        assert_eq!(opens("Cargo.toml"), (None, None));
     }
 }
