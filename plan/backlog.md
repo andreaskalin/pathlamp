@@ -11,6 +11,12 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **The rest of an enormous escape sequence from the terminal is taken for keys.** `crates/pathlamp-term/src/input/decode.rs`
+  promises that nothing that starts as an escape sequence is ever typed, but what comes after its limits is. Two cases:
+  `ESC [`, 303 times `1` and `A` gives 49 keys `1` and an `A` (the limit is 256 bytes); `ESC ] 0`, 65,536 times `x`, then `q`
+  and BEL gives `q`, which quits, and Ctrl-G (the limit is 64 KiB, and has to be: an unended string would otherwise swallow
+  every key). No terminal known to us sends either, and a viewed file cannot bring it about, since its content is sanitised.
+  Found 2027-01-01 by the work on mutants-gaps-in-term; not new.
 * **A key can wait 0.2 to 0.4 s when very large diagrams arrive.** Eight sequence diagrams of 50 participants and 900 messages:
   each time some of them come or go, the one on the screen is laid out whole, 2,710 rows, and probably twice (not traced; that
   may be a cheap gain). The full cure is to lay out only the part that is shown. Ordinary diagrams take under 10 ms. Found
