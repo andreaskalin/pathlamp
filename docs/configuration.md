@@ -888,6 +888,10 @@ look into it before git is started. So is what git looks at below the
 project when you ask it about one: the `.git` files in the folders there,
 such as an unpacked folder or a submodule.
 
+One case is not covered everywhere: a file or a directory that somebody
+replaces with such a link, or puts one above, while you have it open.
+Reloading it does not follow the link, but some commands still can.
+
 A name that is not found that way, `command-api.md` or
 `commands/doc.rs`, is tried as a path suffix against the files of the
 project (the walk honours `.gitignore`, and skips dotfiles): a file
