@@ -168,7 +168,7 @@ fn nor_where_their_project_is_known_from_before() {
     let [beside, inner] = ["beside.txt", "inner/b.txt"].map(|file| repo.path(file));
     call(&mut session, "doc.open", json!({"path": beside})).unwrap();
     call(&mut session, "git.status", json!({})).unwrap();
-    assert_eq!(marked(&mut session), [beside.clone()]);
+    assert_eq!(marked(&mut session), std::slice::from_ref(&beside));
 
     let file = repo.root().join("inner/a.txt");
     replace(&file, &file);
