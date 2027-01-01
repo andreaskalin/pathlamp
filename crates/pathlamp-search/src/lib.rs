@@ -198,10 +198,19 @@ impl Matcher {
     pub fn lines(
         &self,
         text: &TextStore,
-        _keep_going: impl FnMut() -> bool,
+        mut keep_going: impl FnMut() -> bool,
     ) -> Result<Vec<MatchedLine>, Stopped> {
+        let Some(regex) = &self.regex else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for piece in self.pieces(text, &(0..usize::MAX), Direction::Forward) {
+            for span in shown::matches(regex, text, piece, &mut keep_going) {
+                found.push(span?);
+            }
+        }
         let mut lines: Vec<MatchedLine> = Vec::new();
-        for range in self.find(text) {
+        for range in with_positions(text, found) {
             let last = if range.end.col == 1 && range.end.line > range.start.line {
                 range.end.line - 1
             } else {
