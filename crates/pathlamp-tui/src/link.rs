@@ -211,6 +211,19 @@ fn to_follow(view: &ViewState) -> Option<ToFollow<'_>> {
         .map(ToFollow::Link)
 }
 
+/// Whether what `view.follow` acts on is the entry on the cursor's row of
+/// a directory listing: the entry itself, or a focused link on that row.
+pub(crate) fn follows_cursor_entry(view: &ViewState) -> bool {
+    let shown = view.active();
+    match to_follow(view) {
+        Some(ToFollow::Entry) => true,
+        Some(ToFollow::Link(focus)) => {
+            view.dir_current() && shown.links_on(shown.cursor).any(|on| on == focus)
+        }
+        None => false,
+    }
+}
+
 /// Whether the session's current document is a list: results or a
 /// directory.
 fn in_list(view: &ViewState) -> bool {

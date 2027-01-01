@@ -154,18 +154,18 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// The overlay of the cursor's row of the document: everything that draws
-/// that row takes it from here.
+/// that row takes it from here. One row of a listing at most is reversed,
+/// the one `enter` acts on: `cursor.entry` is the row's only there.
 pub(crate) fn row_overlay(view: &ViewState) -> Style {
     let area = view.area();
-    let on_entry = area
-        .cursor_line_drawn()
-        .and_then(|line| area.layout.lines.get(line))
-        .is_some_and(|line| area.entries.contains_key(&line.block));
-    view.theme.resolve(if on_entry {
-        "cursor.entry"
-    } else {
-        "cursor.line"
-    })
+    // A pane with the focus takes `enter`; the cursor mode and a selection
+    // have reversed cells of their own.
+    let elsewhere = view.panes.focused_context().is_some()
+        || area.in_cursor_mode()
+        || area.selected().is_some();
+    let entry = !elsewhere && crate::link::follows_cursor_entry(view);
+    view.theme
+        .resolve(if entry { "cursor.entry" } else { "cursor.line" })
 }
 
 /// Draws the cursor line's cell on a row of the document that draws no text,
