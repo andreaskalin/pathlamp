@@ -20,6 +20,7 @@ use serde_json::json;
 use pathlamp_nav::{Found, Heading};
 use pathlamp_platform::fs::{Special, special};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 
 use super::changes::Changes;
 use super::fallback_root;
@@ -564,14 +565,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Err(not_a_file(&path));
                 }
                 // The file, or a directory above it, may have been replaced.
-                if let Some(why) = leads_away(&path) {
+                if let Err(error) = refuse_away(open.sight(), &path) {
                     if let Some(changes) = context.other_state::<Changes>() {
                         changes.note_reload(&path, None);
                     }
-                    let message = format!("cannot read `{path}`: by now it {why}");
-                    return Err(
-                        Error::not_found("doc.not_found", message).with_data("path", path.into())
-                    );
+                    return Err(error);
                 }
                 // Its writer is gone: opening it again waits for another.
                 refuse_special(Path::new(&path), &path)?;
@@ -1220,6 +1218,17 @@ pub(super) fn current(open: &Open) -> Result<&Document, Error> {
 pub(super) fn not_a_file(path: &str) -> Error {
     Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
         .with_data("path", path.into())
+}
+
+/// `1001 doc.not_found` if the file `path` of an open document leads away by
+/// now, in `sight`: it, or a directory above it, may have been replaced by a
+/// link since it was read. Nothing behind the link is looked at.
+pub(super) fn refuse_away(sight: &Sight, path: &str) -> Result<(), Error> {
+    let Some(why) = sight.leads_by_now(Path::new(path)).away() else {
+        return Ok(());
+    };
+    let message = format!("cannot read `{path}`: by now it {why}");
+    Err(Error::not_found("doc.not_found", message).with_data("path", path.into()))
 }
 
 /// Standard input, opened before and closed since: it is read once.

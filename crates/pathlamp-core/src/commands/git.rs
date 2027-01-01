@@ -277,6 +277,11 @@ impl<'a> Runner<'a> {
         }
     }
 
+    /// By which it is told whether what a job reads leads away.
+    pub(super) fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
     /// Runs `call` until it ends, or until the job is cancelled; git's
     /// stdout when it succeeded, else the error that ends the job. It
     /// runs no program that the project names (see the module).
