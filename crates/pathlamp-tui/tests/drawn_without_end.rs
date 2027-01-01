@@ -17,6 +17,7 @@ use pathlamp_core::Session;
 use pathlamp_core::jobs::State;
 use pathlamp_draw::Run;
 use pathlamp_tui::{Event, EventLoop, Size};
+use serde_json::json;
 
 struct Rng(u64);
 
@@ -157,10 +158,8 @@ fn whatever_the_keys_are_the_drawings_come_to_rest() {
     }
 }
 
-/// With room for the diagrams of a screen and not for all: wherever the reader
-/// goes, and comes back to, those on the screen are drawn.
-#[test]
-fn what_is_on_the_screen_that_the_reader_has_moved_to_is_drawn() {
+/// A viewer with 14 small diagrams, and room for those of a screen only.
+fn with_room_for_a_screen() -> (Viewer, Arc<AtomicUsize>) {
     let text: String = (0..14).map(|n| fenced(&small(n)) + "\n").collect();
     let glyphs = pathlamp_draw::Glyphs::Unicode;
     let drawing = pathlamp_draw::mermaid_text(&small(10), 76, glyphs).unwrap();
@@ -172,6 +171,20 @@ fn what_is_on_the_screen_that_the_reader_has_moved_to_is_drawn() {
     };
     let (mut v, begun) = limited(&text, size, unit * 11 / 2);
     left_alone(&mut v.view, || false);
+    (v, begun)
+}
+
+/// The screen has diagrams, and each of them is drawn.
+fn assert_drawn(v: &mut Viewer, after: &str) {
+    let shown = body(&mut v.view).join("\n");
+    assert!(shown.contains('│'), "{after}:\n{shown}");
+    assert!(!shown.contains("flowchart"), "{after}:\n{shown}");
+}
+
+/// Wherever the reader goes, and comes back to, those on the screen are drawn.
+#[test]
+fn what_is_on_the_screen_that_the_reader_has_moved_to_is_drawn() {
+    let (mut v, begun) = with_room_for_a_screen();
     for keys in [
         "", "G", "g g", "pgdn", "pgdn", "pgdn", "G", "pgup", "pgup", "g g",
     ] {
@@ -179,9 +192,23 @@ fn what_is_on_the_screen_that_the_reader_has_moved_to_is_drawn() {
             key(&mut v.view, notation);
         }
         left_alone(&mut v.view, || false);
-        let shown = body(&mut v.view).join("\n");
-        assert!(shown.contains('│'), "{keys}:\n{shown}");
-        assert!(!shown.contains("flowchart"), "{keys}:\n{shown}");
+        assert_drawn(&mut v, keys);
     }
     assert!(begun.load(Ordering::SeqCst) > 14, "the premise: some again");
+}
+
+/// The reader has moved also when nothing was drawn just then.
+#[test]
+fn a_move_while_nothing_is_drawn_counts_when_drawing_is_on_again() {
+    let (mut v, _) = with_room_for_a_screen();
+    let set = |v: &mut Viewer, on: bool| {
+        let params = json!({ "name": "view.draw", "value": on });
+        dispatch(&mut v.view, "config.set", params).unwrap();
+        left_alone(&mut v.view, || false);
+    };
+    set(&mut v, false);
+    key(&mut v.view, "G");
+    left_alone(&mut v.view, || false);
+    set(&mut v, true);
+    assert_drawn(&mut v, "off, G, on");
 }
