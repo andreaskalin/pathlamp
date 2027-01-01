@@ -6,7 +6,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use pathlamp_fs::ImageRoot;
-use pathlamp_platform::beneath::{Disk, Node, Tree};
+use pathlamp_platform::beneath::{Disk, Tree};
+use pathlamp_platform::links::Node;
 use pathlamp_platform::paths;
 
 /// A folder with files whose content is their own path below it.

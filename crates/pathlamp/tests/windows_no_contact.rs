@@ -1,7 +1,9 @@
 //! A document that names servers, opened in the viewer, printed and asked
 //! for its links, contacts none of them, and neither does a `tags` file
-//! that names files there. On the built binary. These tests only exist on
-//! Windows, and run on the Windows CI job.
+//! that names files there, nor a link in the project that leads to one. On
+//! the built binary. These tests only exist on Windows, and run on the
+//! Windows CI job. They use the built program alone, and need no
+//! administrator: `cargo test -p pathlamp --test windows_no_contact`.
 //!
 //! **What stands for a server** is this machine, and no other is named.
 //! Each path in the document leads to a trap of its own, a named pipe that
@@ -15,6 +17,13 @@
 //! control. For the pipes named without the network it must be shown; a
 //! runner may lack the services the others need, and then the control
 //! says on standard error `NOT SHOWN` and which.
+//!
+//! **Links in the project** are symbolic links, which Windows lets anyone
+//! make in developer mode and an administrator otherwise. For each place
+//! that has one, a line on standard error that begins with `PLACE` says
+//! whether the trap was contacted, or `NOT SHOWN` and why. The last such
+//! test ends with a line that counts both. Where the environment variable
+//! `CI` is set, a symbolic link that cannot be made is a failure.
 #![cfg(windows)]
 
 mod pseudo_console;
@@ -23,6 +32,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::windows::ffi::OsStrExt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::ptr::{null, null_mut};
@@ -261,7 +271,8 @@ fn assert_no_contact(traps: &[Trap], what: &str) {
 /// Says `text` also when the test passes: the test runner keeps what
 /// `eprintln!` writes.
 fn say(text: &str) {
-    let _ = writeln!(io::stderr(), "{text}");
+    // At once, as other tests write too.
+    let _ = io::stderr().write_all(format!("{text}\n").as_bytes());
 }
 
 /// Whether the service that reaches `\\server@port\` runs. When it does
@@ -575,6 +586,512 @@ fn a_followed_link_to_a_share_opens_the_file() {
     let followed = &answers[2]["result"];
     assert_eq!(followed["kind"], "location", "{}", answers[2]);
     assert_eq!(followed["location"]["pos"]["line"], 3, "{followed}");
+}
+
+// Links in the project.
+
+/// How a link leads to a trap, and whether through the network client.
+const WAYS: [(Way, &str, bool); 3] = [
+    (Way::Symbolic, r"\\.\pipe", false),
+    (Way::Symbolic, r"\\127.0.0.1\pipe", true),
+    // Anyone may make a junction, but it may not lead to every place.
+    (Way::Junction, r"\\.\pipe", false),
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Symbolic,
+    Junction,
+}
+
+/// A project with a link that leads to a trap.
+struct Linked {
+    trap: Trap,
+    dir: PathBuf,
+    /// The link, or the path behind it that names the trap.
+    behind: PathBuf,
+    document: String,
+    /// Why a trap that nobody contacted shows nothing, if so.
+    no_proof: Option<String>,
+    _temp: tempfile::TempDir,
+}
+
+impl Linked {
+    /// The project with `link` made to the trap itself, or, when it ends in
+    /// `/NAME`, to the directory that the trap is in. The error says why it
+    /// cannot be made.
+    fn new(link: &str, way: Way, to: &str, by_network: bool) -> Result<Linked, String> {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let number = MADE.fetch_add(1, Ordering::SeqCst);
+        let name = format!("pathlamp-linked-{}-{number}.md", std::process::id());
+        let temp = tempfile::Builder::new()
+            .prefix("cl-linked-")
+            .tempdir()
+            .unwrap();
+        let dir = PathBuf::from(pseudo_console::plain(temp.path()));
+        fs::create_dir(dir.join("docs")).unwrap();
+        if link != ".git" {
+            fs::create_dir_all(dir.join(".git/info")).unwrap();
+        }
+        fs::write(dir.join("docs/there.md"), "# There\n").unwrap();
+        let target = format!(r"{to}\{name}");
+        let made = match (link.strip_suffix("/NAME"), way) {
+            (None, Way::Symbolic) => std::os::windows::fs::symlink_file(&target, dir.join(link))
+                .map_err(|e| e.to_string()),
+            (Some(link), Way::Symbolic) => {
+                std::os::windows::fs::symlink_dir(to, dir.join(link)).map_err(|e| e.to_string())
+            }
+            (Some(link), Way::Junction) => junction(&dir.join(link), Path::new(to)),
+            (None, Way::Junction) => Err("a junction leads to a directory".to_owned()),
+        };
+        made?;
+        let named = link.replace("NAME", &name);
+        // The files of the project are listed for `far/none.md`, which is
+        // not there.
+        let text = format!(
+            "# Title\n\nSee `{named}` and `../{named}`, [a link](<../{named}>), \
+             [a heading](<../{named}#usage>) and `far/none.md`.\n\nSee there.md here.\n"
+        );
+        let document = dir.join("docs").join("doc.md");
+        fs::write(&document, text).unwrap();
+        Ok(Linked {
+            trap: Trap::pipe(target, by_network, name),
+            behind: dir.join(named.replace('/', r"\")),
+            document: document.to_str().unwrap().to_owned(),
+            dir,
+            no_proof: None,
+            _temp: temp,
+        })
+    }
+
+    /// Whether the trap was contacted; not told when a look by this program,
+    /// the control, is not seen either.
+    fn contacted(&self) -> Result<bool, String> {
+        if self.trap.count() > 0 {
+            return Ok(true);
+        }
+        if let Some(why) = &self.no_proof {
+            return Err(why.clone());
+        }
+        let path = self.behind.clone();
+        let looked = in_time(move || path.symlink_metadata().is_ok() && path.exists());
+        if self.trap.count() > 0 {
+            return Ok(false);
+        }
+        Err(format!(
+            "a look by the test itself was not seen (it ended: {looked:?})"
+        ))
+    }
+}
+
+/// Makes `link` a junction to the directory `to`.
+fn junction(link: &Path, to: &Path) -> Result<(), String> {
+    let made = Command::new("cmd.exe")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([link, to])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let said = String::from_utf8_lossy(&made.stderr);
+    if made.status.success() {
+        Ok(())
+    } else {
+        Err(format!("mklink /J: {}", said.trim()))
+    }
+}
+
+/// The tests that say `PLACE`: the last of them to end says the counts.
+const TESTS_OF_PLACES: usize = 11;
+
+static SHOWN: AtomicUsize = AtomicUsize::new(0);
+static NOT_SHOWN: AtomicUsize = AtomicUsize::new(0);
+
+/// The places of one test.
+#[derive(Default)]
+struct Places {
+    /// Those whose symbolic link could not be made.
+    unmade: Vec<String>,
+}
+
+impl Places {
+    fn shown(&self, place: &str, what: &str) {
+        SHOWN.fetch_add(1, Ordering::SeqCst);
+        say(&format!("PLACE {place}: {what}"));
+    }
+
+    fn not_shown(&self, place: &str, why: &str) {
+        NOT_SHOWN.fetch_add(1, Ordering::SeqCst);
+        say(&format!("PLACE {place}: NOT SHOWN: {why}"));
+    }
+
+    /// The link of `place` could not be made.
+    fn not_made(&mut self, place: &str, way: Way, why: &str) {
+        self.not_shown(place, why);
+        if way == Way::Symbolic {
+            self.unmade.push(place.to_owned());
+        }
+    }
+
+    /// A run that shows nothing passes on a machine of one's own only.
+    #[track_caller]
+    fn assert_made(&self) {
+        assert!(
+            self.unmade.is_empty() || std::env::var_os("CI").is_none(),
+            "symbolic links could not be made: {:#?}",
+            self.unmade
+        );
+    }
+}
+
+impl Drop for Places {
+    fn drop(&mut self) {
+        static ENDED: AtomicUsize = AtomicUsize::new(0);
+        if ENDED.fetch_add(1, Ordering::SeqCst) + 1 == TESTS_OF_PLACES {
+            say(&format!(
+                "Links in the project: {} places were shown and {} were not. Windows makes \
+                 symbolic links in developer mode only, or for an administrator: turn it on \
+                 to show them all.",
+                SHOWN.load(Ordering::SeqCst),
+                NOT_SHOWN.load(Ordering::SeqCst)
+            ));
+        }
+    }
+}
+
+/// Does `act` in a project with each of `links`, made in each way, and says
+/// for each whether the trap was contacted. None may be.
+#[track_caller]
+fn assert_none_followed(what: &str, links: &[&str], act: impl Fn(&mut Linked)) {
+    let mut places = Places::default();
+    let mut contacted = Vec::new();
+    for link in links {
+        for (way, to, by_network) in WAYS {
+            if way == Way::Junction && !link.ends_with("/NAME") {
+                continue;
+            }
+            let kind = match way {
+                Way::Symbolic => "symbolic link",
+                Way::Junction => "junction",
+            };
+            let shown = link.trim_end_matches("/NAME");
+            let place = format!("{what}: {shown}, a {kind} to {to}");
+            let mut linked = match Linked::new(link, way, to, by_network) {
+                Ok(linked) => linked,
+                Err(why) => {
+                    places.not_made(&place, way, &why);
+                    continue;
+                }
+            };
+            // The program may fail, or wait for ever: the trap has its
+            // count all the same.
+            let acted = catch_unwind(AssertUnwindSafe(|| act(&mut linked)));
+            if acted.is_err() {
+                say(&format!(
+                    "PLACE {place}: the program did not answer as it does"
+                ));
+            }
+            match linked.contacted() {
+                Ok(true) => {
+                    places.shown(&place, "CONTACTED");
+                    contacted.push(place);
+                }
+                Ok(false) => places.shown(&place, "not contacted"),
+                Err(why) => places.not_shown(&place, &why),
+            }
+        }
+    }
+    assert!(contacted.is_empty(), "contacted: {contacted:#?}");
+    places.assert_made();
+}
+
+/// The links of a project that a document in it is a reason to look at.
+const LINKS: [&str; 10] = [
+    "l.md",
+    "l/NAME",
+    ".git",
+    ".git/info/exclude",
+    ".editorconfig",
+    "docs/.editorconfig",
+    ".ignore",
+    ".gitignore",
+    "docs/.gitignore",
+    "tags",
+];
+
+#[test]
+fn showing_a_document_follows_no_link_that_leads_away() {
+    assert_none_followed("showing a document", &LINKS, |linked| {
+        let document = &linked.document;
+        run(&[
+            ("doc.links", json!({"path": document})),
+            ("doc.open", json!({"path": document})),
+            ("doc.links", json!({"check": true})),
+            ("sym.definition", json!({"name": "far"})),
+        ]);
+    });
+}
+
+#[test]
+fn printing_a_document_follows_no_link_that_leads_away() {
+    assert_none_followed("printing a document", &LINKS, |linked| {
+        print(&linked.document);
+    });
+}
+
+fn print(document: &str) -> Output {
+    // Never the configuration of the machine that runs the tests.
+    let appdata = tempfile::tempdir().unwrap();
+    let mut command = Command::new(PATHLAMP);
+    command
+        .args(["render", document])
+        .env("APPDATA", appdata.path());
+    output_of(command, String::new())
+}
+
+/// What is not looked at is said: a target is unchecked, and a settings
+/// file is left out.
+#[test]
+fn what_is_not_followed_is_told() {
+    let (way, to, by_network) = WAYS[0];
+    let mut places = Places::default();
+    for link in ["l.md", "docs/.editorconfig"] {
+        let place = format!("what is told of {link}");
+        let linked = match Linked::new(link, way, to, by_network) {
+            Ok(linked) => linked,
+            Err(why) => {
+                places.not_made(&place, way, &why);
+                continue;
+            }
+        };
+        if link == "l.md" {
+            let request = ("doc.links", json!({"path": linked.document, "check": true}));
+            let answers = run(&[request]);
+            let explicit = of_kind(&answers[0]["result"], "explicit");
+            assert_eq!(explicit.len(), 2);
+            for link in explicit {
+                assert_eq!(link["unchecked"], true, "{link}");
+                assert!(link.get("broken").is_none(), "{link}");
+            }
+        } else {
+            let output = print(&linked.document);
+            let told = String::from_utf8_lossy(&output.stderr).into_owned();
+            let told: Vec<_> = told
+                .lines()
+                .filter(|line| line.contains(".editorconfig is left out: it "))
+                .collect();
+            assert_eq!(told.len(), 1, "{output:?}");
+            assert!(told[0].contains("another server"), "{told:?}");
+        }
+        places.shown(&place, "told");
+    }
+    places.assert_made();
+}
+
+#[test]
+fn listing_a_directory_follows_no_link_that_leads_away() {
+    let links = ["docs/e.md", "docs/l/NAME"];
+    assert_none_followed("listing a directory", &links, |linked| {
+        let docs = linked.dir.join("docs");
+        run(&[
+            ("fs.list", json!({"path": docs})),
+            ("dir.open", json!({"path": docs})),
+        ]);
+    });
+}
+
+#[test]
+fn the_next_file_is_none_behind_a_link_that_leads_away() {
+    assert_none_followed("the next file", &["docs/e.md"], |linked| {
+        run(&[
+            ("doc.open", json!({"path": linked.document})),
+            ("dir.sibling", json!({"direction": "next"})),
+        ]);
+    });
+}
+
+#[test]
+fn completing_a_path_follows_no_link_that_leads_away() {
+    let links = ["docs/e.md", "docs/l/NAME"];
+    assert_none_followed("completing a path", &links, |linked| {
+        let line = "doc.open path=";
+        run(&[
+            ("doc.open", json!({"path": linked.document})),
+            (
+                "prompt.complete",
+                json!({"line": line, "cursor": line.len()}),
+            ),
+        ]);
+    });
+}
+
+#[test]
+fn git_is_given_no_link_that_leads_away() {
+    let links = [".git", ".git-blame-ignore-revs"];
+    assert_none_followed("git.blame", &links, |linked| {
+        let appdata = tempfile::tempdir().unwrap();
+        let mut command = Command::new(PATHLAMP);
+        command
+            .args(["run", "git.blame", &format!("path={}", linked.document)])
+            .arg("--wait")
+            .env("APPDATA", appdata.path());
+        output_of(command, String::new());
+    });
+}
+
+// The viewer.
+
+/// A name for a session that no other test has.
+fn session_name() -> String {
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let number = MADE.fetch_add(1, Ordering::SeqCst);
+    format!("cl-linked-{}-{number}", std::process::id())
+}
+
+#[test]
+fn the_preview_follows_no_link_that_leads_away() {
+    assert_none_followed("the preview", &["docs/e.md"], |linked| {
+        let session = session_name();
+        let docs = linked.dir.join("docs");
+        let terminal = start(&["--session", &session, docs.to_str().unwrap()], &[], None);
+        wait(&terminal, "the directory", |screen| screen.contains("e.md"));
+        ctl(&session, &["dir.find", "text=e.md", "direction=next"]);
+        ctl(&session, &["dir.preview", "--wait"]);
+        type_keys(&terminal, "q");
+    });
+}
+
+/// How long the viewer has to see that a file has changed.
+const NOTICE: Duration = Duration::from_secs(3);
+
+/// Puts the link in the place of the document.
+fn replace_document(linked: &mut Linked) {
+    fs::remove_file(&linked.document).unwrap();
+    fs::rename(&linked.behind, &linked.document).unwrap();
+    linked.behind = PathBuf::from(&linked.document);
+}
+
+/// The link comes in the place of the document that is open. What comes
+/// after the reload asks for the project of the document.
+#[test]
+fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
+    assert_none_followed("an open file replaced", &["docs/made"], |linked| {
+        let session = session_name();
+        let terminal = start(&["--session", &session, &linked.document], &[], None);
+        wait(&terminal, "the document", |screen| {
+            screen.rows()[1] == "# Title"
+        });
+        replace_document(linked);
+        thread::sleep(NOTICE);
+        ctl(&session, &["doc.reload"]);
+        ctl(&session, &["nav.breadcrumbs"]);
+        ctl(&session, &["fs.root"]);
+        let there = linked.dir.join(r"docs\there.md");
+        ctl(
+            &session,
+            &["nav.goto", &format!("path={}", there.display())],
+        );
+        type_keys(&terminal, "q");
+    });
+}
+
+/// Asks for `method` about the open document, no path given, once the link is
+/// in its place. Only the refusal shows that the command was run and contacted
+/// nobody.
+fn ask_git_of_a_replaced_document(linked: &mut Linked, method: &str) {
+    linked.no_proof = Some(format!("{method} was not asked"));
+    let session = session_name();
+    let terminal = start(&["--session", &session, &linked.document], &[], None);
+    wait(&terminal, "the document", |screen| {
+        screen.rows()[1] == "# Title"
+    });
+    replace_document(linked);
+    let output = ctl(&session, &[method, "--wait"]);
+    let said = [output.stderr, output.stdout].concat();
+    let said = String::from_utf8_lossy(&said).into_owned();
+    let first = said.lines().next().unwrap_or("nothing");
+    say(&format!("{method} answered: {first}"));
+    let refused = said.contains("another server");
+    linked.no_proof = (!refused).then(|| format!("{method} did not refuse the link: {first}"));
+    type_keys(&terminal, "q");
+}
+
+/// The blame reads the file before git is started, so this needs no git.
+#[test]
+fn a_blame_of_a_document_replaced_by_a_link_that_leads_away_does_not_follow_it() {
+    let what = "git.blame of an open file replaced";
+    assert_none_followed(what, &["docs/made"], |linked| {
+        ask_git_of_a_replaced_document(linked, "git.blame");
+    });
+}
+
+/// The diff reads a file that git does not track, which git has to say first.
+#[test]
+fn a_diff_of_a_document_replaced_by_a_link_that_leads_away_does_not_follow_it() {
+    let what = "git.diff of an open file replaced";
+    if let Err(why) = git_sees_a_new_file() {
+        Places::default().not_shown(what, &why);
+        return;
+    }
+    assert_none_followed(what, &["docs/made"], |linked| {
+        git(&linked.dir, &["init", "-q"]).unwrap();
+        ask_git_of_a_replaced_document(linked, "git.diff");
+    });
+}
+
+/// Whether there is a git that tells of a file it does not track, in a
+/// directory of its own with no link in it; the error says why not.
+fn git_sees_a_new_file() -> Result<(), String> {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("new.md"), "# New\n").unwrap();
+    git(temp.path(), &["init", "-q"])?;
+    let told = git(temp.path(), &["status", "--porcelain"])?;
+    match told.contains("?? new.md") {
+        true => Ok(()),
+        false => Err(format!("git status says {told:?} of a new file")),
+    }
+}
+
+/// What git prints in `dir`; the error says why it did not.
+fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("git");
+    command.args(args).current_dir(dir);
+    let output = command
+        .output()
+        .map_err(|e| format!("git cannot be started: {e}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let said = String::from_utf8_lossy(&output.stderr);
+    Err(format!("git {args:?}: {}", said.trim()))
+}
+
+/// The control for the links that stay: a junction, which everybody may
+/// make, to a directory of this machine.
+#[test]
+fn guard_a_junction_on_this_machine_is_followed() {
+    let temp = tempfile::Builder::new()
+        .prefix("cl-junction-")
+        .tempdir()
+        .unwrap();
+    let dir = PathBuf::from(pseudo_console::plain(temp.path()));
+    for sub in [".git", "real"] {
+        fs::create_dir(dir.join(sub)).unwrap();
+    }
+    fs::write(dir.join("real/x.md"), "# There\n\n## Usage\n").unwrap();
+    junction(&dir.join("near"), &dir.join("real")).unwrap();
+    let document = dir.join("doc.md");
+    fs::write(&document, "See near/x.md, [a link](near/x.md#usage).\n").unwrap();
+    let answers = run(&[
+        ("doc.open", json!({"path": document})),
+        ("doc.links", json!({"check": true})),
+        ("nav.follow", json!({"link": "l1"})),
+    ]);
+    let links = &answers[1]["result"];
+    let implicit = of_kind(links, "implicit-path");
+    assert_eq!(implicit.len(), 1, "{links}");
+    assert_eq!(implicit[0]["target"], "near/x.md");
+    let written = of_kind(links, "explicit");
+    assert_eq!(written[0]["broken"], false, "{links}");
+    assert_eq!(answers[2]["result"]["location"]["pos"]["line"], 3);
 }
 
 #[test]

@@ -45,7 +45,7 @@ fn read_into(rules: &mut Vec<FileRules>, dir: &Path, root: bool, files: &mut Set
         .into_iter()
         .chain([dir.join(".gitignore"), dir.join(".ignore")])
     {
-        if let Some(text) = files.read(&file) {
+        if let Some(text) = files.read(dir, &file) {
             let in_force = wildcards_of(rules.iter());
             rules.extend(FileRules::of(&file, dir, &text, in_force));
         }

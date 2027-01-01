@@ -11,6 +11,7 @@ use pathlamp_fs::{Ask, ListOptions, Resolved, target_of};
 use pathlamp_model::{Document, Link};
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
+use pathlamp_text::sanitise_line;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -60,14 +61,19 @@ struct ResolveResult {
 
 /// The project root of the document at `path`, as `fs.resolve` defines it.
 pub(super) fn project_root(path: &Path) -> std::path::PathBuf {
-    pathlamp_fs::project_root_of(&place_of(path), &fallback_root())
+    project_root_in(&Sight::default(), path)
+}
+
+/// [`project_root`], looked for in `sight`.
+pub(super) fn project_root_in(sight: &Sight, path: &Path) -> PathBuf {
+    pathlamp_fs::project_root_in(sight, &place_of(path), &fallback_root())
 }
 
 /// The project root of the current document, else of the working
 /// directory, canonical where it exists.
 pub(super) fn default_root(open: &Open) -> PathBuf {
     match open.current() {
-        Some(document) => canonical_root(Path::new(&document.path)),
+        Some(document) => canonical_root_in(open.sight(), Path::new(&document.path)),
         None => canonical_root(&std::env::current_dir().unwrap_or_default()),
     }
 }
@@ -75,7 +81,11 @@ pub(super) fn default_root(open: &Open) -> PathBuf {
 /// The project root of the file or directory at `path`, canonical where
 /// it exists.
 pub(super) fn canonical_root(path: &Path) -> PathBuf {
-    let root = project_root(path);
+    canonical_root_in(&Sight::default(), path)
+}
+
+fn canonical_root_in(sight: &Sight, path: &Path) -> PathBuf {
+    let root = project_root_in(sight, path);
     paths::canonicalize(&root).unwrap_or(root)
 }
 
@@ -363,7 +373,7 @@ impl From<pathlamp_fs::Entry> for Entry {
             mtime: e.mtime,
             error: e.error.map(|e| EntryError {
                 code: e.code,
-                message: e.message,
+                message: sanitise_line(&e.message),
             }),
         }
     }
@@ -412,6 +422,7 @@ fn entries_of(entries: Vec<pathlamp_fs::Entry>) -> ListResult {
 /// The job that lists `path`, which has been looked at.
 fn list_by_the_rules(
     worker: &Worker,
+    sight: &Sight,
     path: &str,
     options: ListOptions,
     hold: Option<&Hold>,
@@ -422,7 +433,7 @@ fn list_by_the_rules(
         }
         !worker.is_cancelled()
     };
-    let entries = pathlamp_fs::list_while(Path::new(path), options, keep_going)
+    let entries = pathlamp_fs::list_while(sight, Path::new(path), options, keep_going)
         .map_err(|e| io_error(path, &e))?;
     Ok(serde_json::to_value(entries_of(entries)).expect("a result serialises"))
 }
@@ -465,8 +476,10 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
                     Sort::Kind => pathlamp_fs::SortKey::Kind,
                 },
             };
+            let sight = context.other_state::<Open>().map(|o| o.sight().clone());
+            let sight = sight.unwrap_or_default();
             if !p.ignore {
-                let entries = pathlamp_fs::list(Path::new(&p.path), options)
+                let entries = pathlamp_fs::list_in(&sight, Path::new(&p.path), options)
                     .map_err(|e| io_error(&p.path, &e))?;
                 return Ok(Listed::Now(entries_of(entries)));
             }
@@ -480,12 +493,12 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok(Listed::Job(jobs.spawn(
                 "fs.list",
                 Box::new(move |worker: &Worker| {
-                    list_by_the_rules(worker, &p.path, options, hold.as_ref())
+                    list_by_the_rules(worker, &sight, &p.path, options, hold.as_ref())
                 }),
             )))
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "fs.stat",
             Layer::Primitive,
@@ -495,8 +508,8 @@ fn register_listing(registry: &mut Registry) -> Result<(), RegisterError> {
              not exist is error 1001; a path whose metadata cannot be \
              read is error 1003.",
         ),
-        |p: StatParams| {
-            let entry = pathlamp_fs::stat(Path::new(&p.path));
+        |open: &mut Open, p: StatParams| {
+            let entry = pathlamp_fs::stat_in(open.sight(), Path::new(&p.path));
             // Only a path that is not there at all fails; a broken link is
             // an entry with `error`, as in a listing.
             if let Some(err) = &entry.error

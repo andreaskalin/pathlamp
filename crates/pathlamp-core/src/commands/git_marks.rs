@@ -21,6 +21,11 @@
 //! older revision of the same path that still runs is cancelled, and
 //! so is the job of a document no longer open.
 //!
+//! **A file that leads away by now** has no job, and its work tree is not
+//! looked for: that would be to look behind the link. It is asked about once
+//! for a revision, and again when a git command of the reader's has succeeded
+//! there ([`wake`]), not at every turn.
+//!
 //! **The worker** runs the step `git.diff` runs (the status call, then
 //! the diff; see [`file_change`]) and turns the hunks into marks. A file
 //! that is all new is all `added`. A failure ends the job with its
@@ -36,12 +41,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use pathlamp_command::{Error, RegisterError, Registry};
-use pathlamp_fs::project_root_of;
+use pathlamp_fs::project_root_in;
 use pathlamp_git::diff::parse;
 use pathlamp_git::marks::{MarkKind, Run, marks, runs};
 use pathlamp_model::DocumentKind;
+use pathlamp_platform::sight::Sight;
 use serde_json::{Value, json};
 
+use super::doc::refuse_away;
 use super::git::{self, AskedRoots, GitLimits, Runner};
 use super::git_diff::{FileChange, file_change};
 use super::open::Open;
@@ -52,10 +59,12 @@ use crate::jobs::{Jobs, number};
 const COMMAND: &str = "git.marks";
 
 /// What the session asked for: by path, the revision a job was started
-/// for and its number; and the work tree of each path looked at.
+/// for and its number, or for which none was as the file led away; and the
+/// work tree of each path looked at.
 #[derive(Default)]
 pub(super) struct Asked {
     jobs: HashMap<String, (u64, u64)>,
+    away: HashMap<String, u64>,
     roots: HashMap<String, PathBuf>,
     given_up: GivenUp,
     hold: Option<Hold>,
@@ -94,11 +103,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 /// A git command of the reader's has succeeded in the work tree `root`: it
 /// rests no longer, and the next [`sync`] asks for the marks that were
-/// given up.
+/// given up, and for those of the files that led away.
 pub(super) fn wake(registry: &mut Registry, root: &Path) {
     let Some(asked) = registry.state_mut::<Asked>() else {
         return;
     };
+    asked.away.retain(|path, _| !git::is_in(root, path));
     let jobs = &mut asked.jobs;
     asked.given_up.lock().retain(|path, given| {
         let rests_on = !git::same_root(given, root);
@@ -156,7 +166,9 @@ pub(crate) fn sync(registry: &mut Registry) {
     {
         for want in wanted {
             let held = asked.jobs.get(&want.path).copied();
-            if held.is_some_and(|(revision, _)| revision == want.revision) {
+            if held.is_some_and(|(revision, _)| revision == want.revision)
+                || asked.away.get(&want.path) == Some(&want.revision)
+            {
                 continue;
             }
             if !roots.covers(Path::new(&want.path)) {
@@ -174,19 +186,40 @@ pub(crate) fn sync(registry: &mut Registry) {
         return;
     };
     let limits = registry.state::<GitLimits>().copied().unwrap_or_default();
+    let sight = registry.state::<Open>().map(|open| open.sight().clone());
+    let sight = sight.unwrap_or_default();
+    let is_asked = |registry: &Registry, root: &Path| {
+        let roots = registry.state::<AskedRoots>();
+        roots.is_some_and(|roots| roots.contains(root)) && !given_up.rests(root)
+    };
     for want in start {
-        let root = root_of(registry, &want.path);
-        let asked = registry
-            .state::<AskedRoots>()
-            .is_some_and(|roots| roots.contains(&root));
-        if !asked || given_up.rests(&root) {
+        let known = known_root(registry, &want.path);
+        if known.as_ref().is_some_and(|root| !is_asked(registry, root)) {
+            continue;
+        }
+        if refuse_away(&sight, &want.path).is_err() {
+            if let Some(asked) = registry.state_mut::<Asked>() {
+                asked.away.insert(want.path, want.revision);
+            }
+            continue;
+        }
+        let root = known.unwrap_or_else(|| find_root(registry, &sight, &want.path));
+        if !is_asked(registry, &root) {
             continue;
         }
         let Some(jobs) = registry.state_mut::<Jobs>() else {
             return;
         };
         let (path, revision) = (want.path.clone(), want.revision);
-        let handle = spawn(jobs, want, root, limits, given_up.clone(), hold.clone());
+        let handle = spawn(
+            jobs,
+            want,
+            root,
+            limits,
+            given_up.clone(),
+            sight.clone(),
+            hold.clone(),
+        );
         if let (Some(job), Some(asked)) = (number(&handle.job), registry.state_mut::<Asked>()) {
             asked.jobs.insert(path, (revision, job));
         }
@@ -215,6 +248,7 @@ fn forget_closed(registry: &mut Registry, wanted: &[Wanted]) -> Vec<u64> {
         }
         keep
     });
+    asked.away.retain(|path, _| is_open(path));
     asked.roots.retain(|path, _| is_open(path));
     stale
 }
@@ -228,16 +262,16 @@ fn cancel(registry: &mut Registry, numbers: Vec<u64>) {
     }
 }
 
-/// The work tree of the file `path`, found once and kept.
-fn root_of(registry: &mut Registry, path: &str) -> PathBuf {
-    if let Some(root) = registry
-        .state::<Asked>()
-        .and_then(|asked| asked.roots.get(path))
-    {
-        return root.clone();
-    }
+/// The work tree that was found of the file `path`.
+fn known_root(registry: &Registry, path: &str) -> Option<PathBuf> {
+    registry.state::<Asked>()?.roots.get(path).cloned()
+}
+
+/// Finds the work tree of the file `path`, which leads nowhere else in
+/// `sight`, and keeps it.
+fn find_root(registry: &mut Registry, sight: &Sight, path: &str) -> PathBuf {
     let dir = directory(path);
-    let root = project_root_of(&dir, &dir);
+    let root = project_root_in(sight, &dir, &dir);
     if let Some(asked) = registry.state_mut::<Asked>() {
         asked.roots.insert(path.to_owned(), root.clone());
     }
@@ -258,10 +292,11 @@ fn spawn(
     root: PathBuf,
     limits: GitLimits,
     given_up: GivenUp,
+    sight: Sight,
     hold: Option<Hold>,
 ) -> crate::jobs::Handle {
     let dir = directory(&want.path);
-    git::spawn_calls(jobs, COMMAND, dir, limits, move |git| {
+    git::spawn_calls(jobs, COMMAND, dir, limits, sight, move |git| {
         let result = work(git, &want);
         if result
             .as_ref()

@@ -14,8 +14,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pathlamp_fs::leave_out;
 use pathlamp_index::{Answer, Provider, Query, Stamp, TaggedFiles, TagsFile, Tier};
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
-use pathlamp_platform::regular::{self, Unread};
+use pathlamp_platform::regular::{self, Refusal, Unread};
 use pathlamp_platform::sight::Sight;
 
 /// The `tags` file of each project asked about.
@@ -29,7 +30,7 @@ impl Tags {
     /// there is a readable one, as the file is now. The files it names
     /// are looked at in `sight`.
     pub(super) fn of(&mut self, root: &Path, sight: &Sight) -> Option<Arc<TagsProvider>> {
-        let found = Self::stamp(root).and_then(|stamp| {
+        let found = Self::stamp(root, sight).and_then(|stamp| {
             let kept = self
                 .by_root
                 .get(root)
@@ -76,9 +77,17 @@ impl Tags {
 
     /// The stamp of `tags` in `root`, when it is a regular file that
     /// stays inside the project. A pipe, a socket or a device is left
-    /// out, wherever it is.
-    fn stamp(root: &Path) -> Option<Stamp> {
+    /// out, wherever it is, and so is a link that leads away, which is not
+    /// looked through.
+    fn stamp(root: &Path, sight: &Sight) -> Option<Stamp> {
         let tags = root.join("tags");
+        if let Some(why) = sight.leads(&tags, root).away() {
+            // Whether there is one that may not be looked at, nobody knows.
+            if why != Why::Unseen {
+                leave_out(&tags, Refusal::LeadsAway(why));
+            }
+            return None;
+        }
         if let Err(Unread::Refused(why)) = regular::look(&tags) {
             leave_out(&tags, why);
             return None;

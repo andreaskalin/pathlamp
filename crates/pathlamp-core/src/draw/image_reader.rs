@@ -29,8 +29,10 @@ use pathlamp_draw::{
     Bitmap, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, NotDrawn, image_bitmap,
 };
 use pathlamp_fs::{ImageFile, ImageRoot, ImageShape, image_shape_in};
-use pathlamp_platform::beneath::{Disk, Node, Tree};
+use pathlamp_platform::beneath::{Disk, Tree};
 use pathlamp_platform::fs::{Identity, identity_of};
+use pathlamp_platform::links::Node;
+use pathlamp_platform::sight::Sight;
 
 use super::ImageStep;
 use super::images::Room;
@@ -112,8 +114,21 @@ impl Root {
         }
     }
 
-    fn get(&self) -> Option<&ImageRoot> {
+    /// `None` too while the document leads away, in `sight`: it, or a directory
+    /// above it, may have been replaced since it was opened, also after it was
+    /// found out.
+    fn get(&self, sight: &Sight) -> Option<&ImageRoot> {
+        let own = Path::new(&self.of);
+        if !self.is_in_no_file() && sight.leads_by_now(own).away().is_some() {
+            return None;
+        }
         self.found.get_or_init(|| self.find(home_dir())).as_ref()
+    }
+
+    /// Whether the document is what a pipe gave, which is taken to be in the
+    /// working directory.
+    fn is_in_no_file(&self) -> bool {
+        self.of == STDIN || place_of(Path::new(&self.of)) != Path::new(&self.of)
     }
 
     /// `None` where no directory can be said to be the project's: without a
@@ -123,7 +138,7 @@ impl Root {
         let home = home.filter(|home| home.is_absolute())?;
         let (cwd, own) = (std::env::current_dir().ok()?, Path::new(&self.of));
         let place = cwd.join(place_of(own));
-        if self.of == STDIN || place != cwd.join(own) {
+        if self.is_in_no_file() {
             return ImageRoot::of(&InDirectory(&place), &place, &cwd, Some(&home));
         }
         ImageRoot::of(&Disk, &place, &cwd, Some(&home))
@@ -240,6 +255,8 @@ impl Readers {
 
 /// What a batch needs of the session.
 pub(super) struct Means {
+    /// By which it is told whether the document leads away by now.
+    pub(super) sight: Sight,
     pub(super) hold: Option<Hold>,
     pub(super) patience: Duration,
     /// Has the loop turn.
@@ -429,7 +446,9 @@ impl Batch {
         };
         // Found out before a file is: a document whose own directory hangs is not
         // to be taken for a file that does.
-        let _ = catch_unwind(AssertUnwindSafe(|| self.root.get().is_some()));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            self.root.get(&self.means.sight).is_some()
+        }));
         for (n, ((file, wanted), found)) in self.files.iter().zip(&self.found).enumerate() {
             let is_enough = n >= self.on_screen.max(1) && begun.elapsed() >= longest;
             if is_enough || self.is_over() {
@@ -454,7 +473,7 @@ impl Batch {
     /// Opens `file`, and has its size from its first bytes; `None` when it
     /// cannot be shown.
     fn look_at(&self, file: &str) -> Option<(File, Seen)> {
-        let ImageFile { path, mut file } = self.root.get()?.open(&Disk, file)?;
+        let ImageFile { path, mut file } = self.root.get(&self.means.sight)?.open(&Disk, file)?;
         let metadata = file.metadata().ok()?;
         if metadata.len() > MAX_IMAGE_BYTES as u64 {
             return None;
@@ -508,6 +527,8 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use pathlamp_draw::CellPixels;
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::Look;
 
     use super::super::images::Frame;
     use super::*;
@@ -537,6 +558,7 @@ mod tests {
         };
         let room = Frame { cell, rows: 40 }.room(shape.size, 80);
         let means = Means {
+            sight: Sight::default(),
             hold: None,
             patience: PATIENCE,
             wake: Arc::new(|| {}),
@@ -564,7 +586,7 @@ mod tests {
         let opens = |document: &str| {
             let root = Root::new(document);
             let opens = |root: &ImageRoot| root.open(&Disk, "src/lib.rs").is_some();
-            root.get().map(opens)
+            root.get(&Sight::default()).map(opens)
         };
         assert_eq!(opens("-"), Some(true));
         assert_eq!(opens("Cargo.toml"), Some(true));
@@ -572,5 +594,51 @@ mod tests {
         assert_eq!(opens("no-such-file.md"), None);
         #[cfg(target_os = "linux")]
         assert_eq!(opens("/dev/fd/63"), Some(true));
+    }
+
+    /// What a look finds where every path is a link to another server, as the
+    /// directory may be that a reader has gone to.
+    struct Away;
+
+    impl Look for Away {
+        fn exists(&self, _: &Path) -> bool {
+            true
+        }
+
+        fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+            Ok(path.to_path_buf())
+        }
+
+        fn node(&self, _: &Path) -> io::Result<Node> {
+            Ok(Node::Link(r"\\srv\share".into()))
+        }
+    }
+
+    /// No file of it can have been replaced, and the reader is in the working
+    /// directory, wherever that is. Nothing outside the project there is opened.
+    #[test]
+    fn what_a_pipe_gives_is_not_taken_for_a_file_that_leads_away() {
+        let image = include_bytes!("../../../pathlamp-draw/tests/images/colour.jpg");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), image).unwrap();
+        // From the working directory to the top, and down again.
+        let here = std::env::current_dir().unwrap();
+        let up = "../".repeat(here.components().count() - 1);
+        let outside = dir.path().join("a.jpg");
+        let outside = outside.to_str().unwrap().trim_start_matches('/');
+        let outside = format!("{up}{outside}");
+        if cfg!(unix) {
+            assert!(Path::new(&outside).is_file(), "{outside}");
+        }
+
+        let sight = Sight::new(Os::Windows, Arc::new(Away));
+        let inside = "../pathlamp-draw/tests/images/colour.jpg";
+        let opens = |document: &str| {
+            let root = Root::new(document);
+            [inside, &outside]
+                .map(|file| (root.get(&sight)).map(|root| root.open(&Disk, file).is_some()))
+        };
+        assert_eq!(opens("-"), [Some(true), Some(false)]);
+        assert_eq!(opens("Cargo.toml"), [None, None]);
     }
 }

@@ -9,6 +9,7 @@ use pathlamp_command::{
 };
 use pathlamp_fs::Ask;
 use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
+use pathlamp_platform::fs::special_at;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 use pathlamp_text::{Pos, PosSpec, TextStore};
@@ -17,10 +18,10 @@ use serde::{Deserialize, Serialize};
 
 use super::doc::{
     Loaded, STDIN, as_markdown, current_with_links, load_noted, load_opened, load_typed,
-    long_line_threshold, opens_by_name, parse_file, refuse_special, special_file, stored_links,
+    long_line_threshold, opens_by_name, parse_file, refuse_special, stored_links,
 };
 use super::fs::{
-    named_file, project_root, resolve_path, resolve_target, resolve_written, target_in,
+    named_file, project_root_in, resolve_path, resolve_target, resolve_written, target_in,
 };
 use super::open::{Open, Resolution, Written};
 use super::search::{Entry, flat, results_document};
@@ -457,7 +458,7 @@ fn resolve_link(sight: &Sight, link: &Link, written: Written<'_>) -> Resolution 
     let refused = !here
         && resolved.exists
         && !written.by_reader()
-        && special_file(&resolved.path).is_some()
+        && special_at(&resolved.path).is_some()
         && !written.holds(&resolved.path.to_string_lossy());
     let exists = !refused
         && (implicit
@@ -500,12 +501,12 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
 /// `nav.breadcrumbs`: the path to the current document and the headings
 /// enclosing the cursor.
 fn breadcrumbs(registry: &Registry) -> Result<Breadcrumbs, Error> {
-    let document = registry
+    let (open, document) = registry
         .state::<Open>()
-        .and_then(Open::current)
+        .and_then(|open| Some((open, open.current()?)))
         .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
     let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
-    let root = project_root(&path);
+    let root = project_root_in(open.sight(), &path);
     // The root in the form the path has: on Windows they may differ.
     let root = paths::below(&path, &root)
         .and_then(|rest| path.ancestors().nth(rest.components().count()))
@@ -695,7 +696,7 @@ fn several(
         .find(|f| f.target == link.target && !f.candidates.is_empty())?
         .candidates;
     let (name, position) = pathlamp_nav::split_position(&link.target);
-    let root = project_root(&std::path::absolute(&current.path).ok()?);
+    let root = project_root_in(open.sight(), &std::path::absolute(&current.path).ok()?);
     let entries: Vec<Entry> = candidates
         .iter()
         .map(|relative| {
@@ -774,7 +775,7 @@ pub(super) fn readable_file(
     file: &std::path::Path,
     path: &str,
 ) -> Result<Readable, Error> {
-    if special_file(file).is_some() && open.held(path).is_some() {
+    if special_at(file).is_some() && open.held(path).is_some() {
         return load_noted(open, threshold, path).map(Readable::Document);
     }
     refuse_special(file, path)?;

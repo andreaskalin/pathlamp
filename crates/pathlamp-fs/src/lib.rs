@@ -21,7 +21,7 @@ mod walk;
 mod watch;
 
 pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
-pub use editorconfig::{EditorConfig, editorconfig};
+pub use editorconfig::{EditorConfig, editorconfig, editorconfig_in};
 pub use ignored::ignored_ancestor;
 pub use image::{
     HEADER_BYTES, ImageShape, image_shape_in, image_size, image_size_in, image_size_of, is_image,
@@ -30,7 +30,8 @@ pub use image_file::{ImageFile, ImageRoot};
 pub use kept::{Kept, LOCK_PATIENCE, NotWritten, lock_kept, read_kept, write_kept};
 pub use left_out::{LeftOut, Untold, leave_out};
 pub use list::{
-    Entry, EntryError, Kind, ListOptions, SortKey, list, list_while, natural_cmp, sort, stat,
+    Entry, EntryError, Kind, ListOptions, SortKey, link_away, list, list_in, list_while,
+    natural_cmp, sort, stat, stat_in,
 };
 pub use pathlamp_platform::private::Lock;
 pub use project_key::project_key;
@@ -38,11 +39,12 @@ pub use tree_watch::{Change, ChangeKind, TreeWatcher};
 pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while, walk_within};
 pub use watch::{
     DEBOUNCE, RACY_MARGIN, Read, Stamp, Watcher, coalesce, hash_of, hashes_made_on_this_thread,
-    is_racy, stamp_of,
+    is_racy, stamp_in, stamp_of,
 };
 
 use std::path::{Component, Path, PathBuf};
 
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::Sight;
 
@@ -68,9 +70,9 @@ pub struct Resolved {
     /// The resolved path, with symbolic links followed, is not inside the
     /// project root.
     pub outside_root: bool,
-    /// The target is on another server than the document and nobody asked
-    /// for it, so it was not looked at: `exists` is then false and
-    /// `outside_root` true.
+    /// The target is on another server than the document, or a link on the
+    /// way to it leads to one, or may, and nobody asked for it, so it was not
+    /// looked at: `exists` is then false and `outside_root` true.
     pub unchecked: bool,
 }
 
@@ -94,11 +96,12 @@ pub enum Ask {
 /// of the name. A target that matches nothing is still returned, with
 /// `exists` false.
 ///
-/// A target on another server than `from`'s directory is not looked at
-/// and comes back `unchecked`: on Windows a look alone contacts that
-/// server. The project root's server is the reader's own as well: a name
-/// that is not found beside the document is looked for under a root on a
-/// share. [`resolve_in`] looks anywhere when the reader asks.
+/// A target on another server than `from`'s directory, by its text or by a
+/// link on the way to it, is not looked at and comes back `unchecked`: on
+/// Windows a look alone contacts that server. The project root's server is
+/// the reader's own as well: a name that is not found beside the document is
+/// looked for under a root on a share. [`resolve_in`] looks anywhere when the
+/// reader asks.
 pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
     resolve_in(&Sight::default(), Ask::Text, target, from, fallback_root)
 }
@@ -132,8 +135,12 @@ pub fn resolve_for(
     let name = name.as_str();
 
     let from_dir = from.parent().unwrap_or(Path::new(""));
-    let refused = |path: &Path, base: &Path| {
+    let is_elsewhere = |path: &Path, base: &Path| {
         ask == Ask::Text && paths::other_server_on(sight.os(), path, base)
+    };
+    let leads_away = |path: &Path, base: &Path| {
+        is_elsewhere(path, base)
+            || ask == Ask::Text && sight.leads(&absolute(path), base).away().is_some()
     };
 
     let is_relative = !name.is_empty() && !Path::new(name).is_absolute();
@@ -145,21 +152,24 @@ pub fn resolve_for(
         PathBuf::from(name)
     };
     // Before the first look at any part of it.
-    if !name.is_empty() && (refused(Path::new(name), base) || refused(&beside, base)) {
-        return Resolved {
-            path: beside,
-            exists: false,
-            anchor,
-            pos,
-            outside_root: true,
-            unchecked: true,
-        };
+    let is_away = if name.is_empty() {
+        // The document itself, which may be a generated one with no file.
+        from.is_absolute() && leads_away(from, base)
+    } else {
+        is_elsewhere(Path::new(name), base) || leads_away(&beside, base)
+    };
+    if is_away {
+        return unchecked(beside, anchor, pos);
     }
 
     let root = project_root(sight, &absolute(from)).unwrap_or_else(|| absolute(fallback_root));
     let path = if is_relative && !sight.exists(&beside) {
         let under_root = paths::join_on(sight.os(), &root, name);
-        if !refused(&under_root, &root) && sight.exists(&under_root) {
+        if is_elsewhere(&under_root, &root) {
+            beside
+        } else if leads_away(&under_root, &root) {
+            return unchecked(beside, anchor, pos);
+        } else if sight.exists(&under_root) {
             under_root
         } else {
             beside
@@ -182,6 +192,18 @@ pub fn resolve_for(
         pos,
         outside_root,
         unchecked: false,
+    }
+}
+
+/// What is told of a target at `path` that is not looked at.
+fn unchecked(path: PathBuf, anchor: Option<String>, pos: Option<LinePos>) -> Resolved {
+    Resolved {
+        path,
+        exists: false,
+        anchor,
+        pos,
+        outside_root: true,
+        unchecked: true,
     }
 }
 
@@ -268,11 +290,20 @@ fn hex(byte: u8) -> Option<u8> {
 /// ancestor of `path` that contains `.git` (`path` itself, when it is a
 /// directory that does), else `fallback_root`.
 pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
+    project_root_in(&Sight::default(), path, fallback_root)
+}
+
+/// [`project_root_of`] in `sight`: a `.git` is looked for there. A `path`
+/// that leads away is not looked at, and is taken for no directory.
+pub fn project_root_in(sight: &Sight, path: &Path, fallback_root: &Path) -> PathBuf {
     let path = absolute(path);
-    if path.is_dir() && path.join(".git").exists() {
+    // An open document may have been replaced by a link since it was read.
+    let above = path.parent().unwrap_or(&path);
+    let leads_away = sight.leads(&path, above).away().is_some();
+    if !leads_away && path.is_dir() && has_git(sight, &path) {
         return path;
     }
-    project_root(&Sight::default(), &path).unwrap_or_else(|| absolute(fallback_root))
+    project_root(sight, &path).unwrap_or_else(|| absolute(fallback_root))
 }
 
 /// The nearest ancestor directory of `from` that contains `.git` (a
@@ -280,8 +311,18 @@ pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
 fn project_root(sight: &Sight, from: &Path) -> Option<PathBuf> {
     from.ancestors()
         .skip(1)
-        .find(|dir| sight.exists(&dir.join(".git")))
+        .find(|dir| has_git(sight, dir))
         .map(Path::to_path_buf)
+}
+
+/// Whether there is a `.git` in `dir`. One that leads away is there, and is
+/// not looked at; one that may not be looked at is none.
+fn has_git(sight: &Sight, dir: &Path) -> bool {
+    let git = dir.join(".git");
+    match sight.leads(&git, dir).away() {
+        Some(why) => why != Why::Unseen,
+        None => sight.exists(&git),
+    }
 }
 
 fn absolute(path: &Path) -> PathBuf {

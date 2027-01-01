@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_platform::paths;
+use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -102,6 +103,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .unwrap_or_default();
             let discovery = context.other_state::<Discovery>().cloned();
             let discovery = discovery.unwrap_or_default();
+            let sight = context.other_state::<Open>().map(|o| o.sight().clone());
+            let sight = sight.unwrap_or_default();
             let base = context.other_state::<Open>().and_then(|o| document_base(o));
             let root = base.as_deref().map_or_else(fallback_root, project_root);
             let home = home_dir();
@@ -116,7 +119,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     .collect(),
                 options: options.iter().map(String::as_str).collect(),
                 profiles: &pathlamp_keymap::PROFILE_NAMES,
-                list_dir: &read_dir,
+                list_dir: &|dir| read_dir(&sight, dir),
                 from: base.as_deref(),
                 root: &paths::literal(&root),
                 home: home.as_deref(),
@@ -126,8 +129,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// The entries of `dir`, at most [`MAX_ENTRIES`]; none when it cannot be read.
-fn read_dir(dir: &Path) -> Vec<(String, bool)> {
+/// The entries of `dir`, at most [`MAX_ENTRIES`], and whether each is a
+/// directory; none when it cannot be read. A link that leads away is not
+/// looked through: it is no directory, and has no entries.
+fn read_dir(sight: &Sight, dir: &Path) -> Vec<(String, bool)> {
+    if sight.leads_by_now(dir).away().is_some() {
+        return Vec::new();
+    }
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -136,7 +144,10 @@ fn read_dir(dir: &Path) -> Vec<(String, bool)> {
         .filter_map(Result::ok)
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let is_dir = std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir());
+            let path = e.path();
+            let is_link = e.file_type().is_ok_and(|kind| kind.is_symlink());
+            let is_away = is_link && sight.entry_leads(&path).away().is_some();
+            let is_dir = !is_away && std::fs::metadata(path).is_ok_and(|m| m.is_dir());
             Some((name, is_dir))
         })
         .collect()

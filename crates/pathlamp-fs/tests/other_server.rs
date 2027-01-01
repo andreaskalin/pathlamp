@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use pathlamp_fs::{Ask, LinePos, Resolved, resolve_in};
+use pathlamp_platform::links::Node;
 use pathlamp_platform::os::Os;
 use pathlamp_platform::paths;
 use pathlamp_platform::sight::{Look, Sight};
@@ -206,6 +207,14 @@ impl Look for Only {
             Ok(path.to_path_buf())
         } else {
             Err(io::ErrorKind::NotFound.into())
+        }
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        match self.0.contains(path) {
+            true => Ok(Node::File),
+            false if self.exists(path) => Ok(Node::Directory),
+            false => Err(io::ErrorKind::NotFound.into()),
         }
     }
 }
