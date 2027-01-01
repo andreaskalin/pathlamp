@@ -396,9 +396,12 @@ mod imp {
     /// `error` of a read of `terminal`, or [`io::ErrorKind::WouldBlock`] when
     /// it was one from the background, of a job that its shell can bring back or
     /// has brought back since. The system says `EIO` then, and also when the
-    /// terminal is gone, which has no foreground any more, or the shell is:
-    /// nothing will ever be read then, and the error stays as it is.
-    fn or_from_the_background(error: io::Error, terminal: &File) -> io::Error {
+    /// terminal is gone, which has no foreground any more, or the shell that
+    /// started the process is: nothing will ever be read then, and the error
+    /// stays as it is. Of a shell further up (`git log`, whose pager this is)
+    /// nothing is known here: without it the job waits until the terminal is
+    /// gone.
+    pub fn or_from_the_background(error: io::Error, terminal: &File) -> io::Error {
         if error.raw_os_error() != Some(libc::EIO) {
             return error;
         }
@@ -1032,6 +1035,16 @@ mod tests {
         }
         reader.read_exact(&mut [0; 4]).unwrap();
         assert!(took(&writer) < Duration::from_millis(200));
+    }
+
+    /// As when the terminal is gone: nobody is to try again for ever.
+    #[test]
+    fn an_error_of_what_is_no_terminal_is_not_taken_for_the_background() {
+        let (reader, _writer) = std::io::pipe().unwrap();
+        let reader = File::from(std::os::fd::OwnedFd::from(reader));
+        let error = io::Error::from_raw_os_error(libc::EIO);
+        let error = imp::or_from_the_background(error, &reader);
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
     }
 
     /// Programs that are started get the mask of the thread that starts them.

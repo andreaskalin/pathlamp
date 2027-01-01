@@ -230,6 +230,7 @@ fn guard_a_process_that_no_shell_can_bring_back_ends_when_something_is_typed() {
     wait_until_gone(pid);
 }
 
+/// By whatever comes first: the end of the input, an error, or a `SIGHUP`.
 #[test]
 fn guard_a_process_in_the_background_ends_with_its_terminal() {
     for typed in ["", "typed\n"] {
