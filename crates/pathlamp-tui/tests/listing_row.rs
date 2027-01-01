@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use pathlamp_core::Session;
-use pathlamp_core::runtime::Mouse;
+use pathlamp_core::runtime::{Mouse, MouseButton};
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_theme::Theme;
 use pathlamp_tui::view::render_screen;
@@ -363,4 +363,117 @@ fn a_match_of_a_whole_name_on_the_cursor_row_is_seen() {
     search(&mut view, "cc/");
     assert_eq!(marked(&mut view, "cc/", Modifier::REVERSED), [0, 1, 2]);
     assert_eq!(marked(&mut view, "cc/", Modifier::UNDERLINED), [0, 1, 2]);
+}
+
+fn mouse(view: &mut EventLoop, event: Mouse) {
+    view.sender().send(Event::Mouse(event)).unwrap();
+    view.turn().unwrap();
+}
+
+/// Drags with the left button from the first character of the row that
+/// shows `from` to the second of the row that shows `to`.
+fn drag(view: &mut EventLoop, from: &str, to: &str) {
+    let rows = rows(view);
+    let cell = |name: &str, col: u16| {
+        let y = rows.iter().skip(1).position(|row| text(row).contains(name));
+        (col, u16::try_from(y.unwrap()).unwrap() + 2)
+    };
+    let (from, to) = (cell(from, 1), cell(to, 2));
+    let button = MouseButton::Left;
+    mouse(view, Mouse::Motion { button, from, to });
+    mouse(view, Mouse::Drag { button, from, to });
+}
+
+fn selected(view: &mut EventLoop) -> String {
+    let got = ok(view, "sel.get", json!({}));
+    got["text"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_selected_row_that_enter_opens_is_reversed_and_underlined() {
+    let (mut view, _tmp, root) = listing();
+    key(&mut view, "down");
+    drag(&mut view, "bb/", "bb/");
+    assert_eq!(selected(&mut view), "bb");
+    assert_eq!(marked(&mut view, "bb/", Modifier::REVERSED), [0, 1]);
+    assert_eq!(marked(&mut view, "bb/", Modifier::UNDERLINED), [0, 1, 2]);
+    assert!(all(&name_cells(&mut view, "bb/"), Modifier::BOLD));
+    assert_eq!(marked(&mut view, "aa/", Modifier::UNDERLINED), [0usize; 0]);
+
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), root.join("bb").to_str().unwrap());
+}
+
+/// A drag leaves the cursor, and so what `enter` opens, where it was.
+#[test]
+fn a_drag_over_another_row_leaves_the_underline_on_the_cursor_row() {
+    let (mut view, _tmp, root) = listing();
+    drag(&mut view, "bb/", "bb/");
+    assert_eq!(reversed(&mut view), ["bb/"], "the selection");
+    assert_eq!(marked(&mut view, "aa/", Modifier::UNDERLINED), [0, 1, 2]);
+    assert_eq!(marked(&mut view, "bb/", Modifier::UNDERLINED), [0usize; 0]);
+
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), root.join("aa").to_str().unwrap());
+}
+
+fn wheel(view: &mut EventLoop) {
+    mouse(
+        view,
+        Mouse::Wheel {
+            down: true,
+            col: 1,
+            row: 3,
+        },
+    );
+}
+
+fn long_tree() -> (tempfile::TempDir, PathBuf) {
+    let (tmp, root) = tree();
+    for n in 0..20 {
+        std::fs::write(root.join(format!("f{n:02}.md")), "x\n").unwrap();
+    }
+    (tmp, root)
+}
+
+/// The wheel leaves the selection behind and takes the view's cursor
+/// along, but `enter` goes back to the selection's end first: the row the
+/// cursor is drawn on is not the one it opens.
+#[test]
+fn after_the_wheel_with_a_selection_the_cursor_row_is_not_underlined() {
+    let (_tmp, root) = long_tree();
+    let mut view = listing_of(&root);
+    drag(&mut view, "aa/", "bb/");
+    wheel(&mut view);
+    assert_eq!(selected(&mut view), "aa/\nbb");
+    assert_eq!(ok(&mut view, "view.cursor", json!({}))["line"], 4);
+    assert_eq!(reversed(&mut view), ["bb/"], "the selection");
+    assert_eq!(marked(&mut view, "d.md", Modifier::UNDERLINED), [0usize; 0]);
+
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), root.join("bb").to_str().unwrap());
+}
+
+#[test]
+fn with_a_selection_and_the_focus_on_another_row_no_row_is_underlined() {
+    let (_tmp, root) = long_tree();
+    let mut view = listing_of(&root);
+    drag(&mut view, "aa/", "bb/");
+    for _ in 0..3 {
+        key(&mut view, "tab");
+    }
+    wheel(&mut view);
+    let rows = rows(&mut view);
+    let underlined = rows[1..rows.len() - 1]
+        .iter()
+        .flatten()
+        .any(|cell| cell.modifier.contains(Modifier::UNDERLINED));
+    assert!(
+        !underlined,
+        "{:#?}",
+        rows.iter().map(text).collect::<Vec<_>>()
+    );
+
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), root.join("cc").to_str().unwrap());
 }
