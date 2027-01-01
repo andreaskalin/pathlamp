@@ -157,3 +157,85 @@ fn a_stopped_process_that_has_something_left_ends_when_it_is_killed() {
     assert!(!after.contains("\x1b[?"), "{after:?}");
     assert_eq!(harness.modes().unwrap(), RESTORED, "{after:?}");
 }
+
+/// An interactive `bash` that runs `line`, in which `FIXTURE` is the fixture
+/// with the steps `pid hold-as-the-viewer`; and the process id it says.
+fn in_bash(line: &str) -> (Harness, u32) {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    let arguments = ["--norc", "--noprofile", "--noediting", "-i"];
+    let harness = Harness::spawn(Path::new("/bin/bash"), &arguments, SIZE, options).unwrap();
+    wait_for(&harness, prompt_last);
+    let fixture = env!("CARGO_BIN_EXE_pathlamp-term-fixture");
+    let line = line.replace("FIXTURE", &format!("'{fixture}' pid hold-as-the-viewer"));
+    harness.send_keys(&format!("{line}\n")).unwrap();
+    wait_for(&harness, |s| s.contains("fixture holding"));
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    let (_, pid) = output.split_once("\npid ").unwrap();
+    (harness, pid.split('\r').next().unwrap().parse().unwrap())
+}
+
+/// Waits until the process `pid` is gone, or only its status is left.
+#[track_caller]
+fn wait_until_gone(pid: u32) {
+    let limit = Instant::now() + TIMEOUT;
+    while !matches!(state_of(pid).chars().next(), None | Some('Z')) {
+        if Instant::now() >= limit {
+            let state = state_of(pid);
+            let _ = signals::send(pid, Signal::Kill);
+            panic!("it is left behind: {state:?}");
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Something is typed at the shell while the process is in the background: a
+/// read there would stop it (`SIGTTIN`), for good when that comes just before
+/// it is to end. What is typed is for whoever is in the foreground.
+#[test]
+fn a_process_in_the_background_is_not_stopped_by_what_is_typed() {
+    // The shell waits for another program, and takes nothing of it.
+    let (harness, pid) = in_bash("FIXTURE & sleep 1000");
+    harness.send_keys("typed\n").unwrap();
+    let limit = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < limit {
+        let state = state_of(pid);
+        if state.starts_with('T') || state.is_empty() {
+            let _ = signals::send(pid, Signal::Kill);
+            panic!("it is stopped, or gone: {state:?}");
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    // In the foreground the keys are its own again. Ctrl-C has thrown away
+    // what was typed before it.
+    harness.send_keys("\x03").unwrap();
+    wait_for(&harness, prompt_last);
+    harness.send_keys("fg\n").unwrap();
+    wait_for(&harness, |s| !prompt_last(s));
+    harness.send_keys("q\n").unwrap();
+    wait_for(&harness, |s| {
+        s.rows().iter().any(|row| row.trim_end() == "done") && prompt_last(s)
+    });
+}
+
+/// The shell that started it is gone, so nobody can bring it to the
+/// foreground: the read fails, and it ends.
+#[test]
+fn guard_a_process_that_no_shell_can_bring_back_ends_when_something_is_typed() {
+    let (harness, pid) = in_bash("(FIXTURE &); sleep 1000");
+    harness.send_keys("typed\n").unwrap();
+    wait_until_gone(pid);
+}
+
+#[test]
+fn guard_a_process_in_the_background_ends_with_its_terminal() {
+    for typed in ["", "typed\n"] {
+        let (harness, pid) = in_bash("FIXTURE & sleep 1000");
+        harness.send_keys(typed).unwrap();
+        drop(harness);
+        wait_until_gone(pid);
+    }
+}
