@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Map;
 
-use super::doc::{current, not_a_file, read_file, resolve};
+use super::doc::{current, not_a_file, read_file, refuse_away, resolve};
 use super::git::{self, Built};
 use super::open::Open;
 use crate::stream::{STDIN, leads_to_pipe};
@@ -67,6 +67,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     if !open.has_file(document) {
                         return Err(not_a_file(&document.path));
                     }
+                    refuse_away(open.sight(), &document.path)?;
                     document.path.clone()
                 }
             };

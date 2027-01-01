@@ -43,6 +43,7 @@ use pathlamp_model::DocumentKind;
 use pathlamp_platform::sight::Sight;
 use serde_json::{Value, json};
 
+use super::doc::refuse_away;
 use super::git::{self, AskedRoots, GitLimits, Runner};
 use super::git_diff::{FileChange, file_change};
 use super::open::Open;
@@ -290,6 +291,7 @@ fn spawn(
 
 /// The job's result for `want`.
 fn work(git: &Runner<'_>, want: &Wanted) -> Result<Value, Error> {
+    refuse_away(git.sight(), &want.path)?;
     let found = match file_change(git, &want.path)? {
         FileChange::New if want.lines > 0 => vec![Run {
             start: 1,

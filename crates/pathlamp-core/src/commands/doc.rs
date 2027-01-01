@@ -22,6 +22,7 @@ use pathlamp_nav::{ComparedLines, Found, Heading};
 use pathlamp_platform::fs::{Special, special_at};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
+use pathlamp_platform::sight::Sight;
 
 use super::changes::{Changes, note_unread};
 use super::fallback_root;
@@ -763,12 +764,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Err(not_a_file(&path));
                 }
                 // The file, or a directory above it, may have been replaced.
-                if let Some(why) = leads_away(&path) {
+                if let Err(error) = refuse_away(open.sight(), &path) {
                     note_unread(context.registry_mut(), &path, true);
-                    let message = format!("cannot read `{path}`: by now it {why}");
-                    return Err(
-                        Error::not_found("doc.not_found", message).with_data("path", path.into())
-                    );
+                    return Err(error);
                 }
                 let streams = open.streams().is_streaming();
                 let watched = context
@@ -1752,6 +1750,17 @@ fn no_current() -> Error {
 pub(super) fn not_a_file(path: &str) -> Error {
     Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
         .with_data("path", path.into())
+}
+
+/// `1001 doc.not_found` if the file `path` of an open document leads away by
+/// now, in `sight`: it, or a directory above it, may have been replaced by a
+/// link since it was read. Nothing behind the link is looked at.
+pub(super) fn refuse_away(sight: &Sight, path: &str) -> Result<(), Error> {
+    let Some(why) = sight.leads_by_now(Path::new(path)).away() else {
+        return Ok(());
+    };
+    let message = format!("cannot read `{path}`: by now it {why}");
+    Err(Error::not_found("doc.not_found", message).with_data("path", path.into()))
 }
 
 /// Standard input, opened before and closed since: it is read once.
