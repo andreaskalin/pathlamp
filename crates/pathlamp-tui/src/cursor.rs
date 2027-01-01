@@ -157,12 +157,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// Whether the cursor's row of the document is a listing's entry that
 /// `enter` acts on, and nothing but the row shows it: no pane has the
 /// focus, the cursor mode is off and a focused link is not elsewhere. Nor
-/// is it after a scroll that left a selection behind: `enter` goes back to
-/// the selection's end first.
+/// is it after a scroll that left a selection behind, as long as that is
+/// there: `enter` goes back to its end first. Nor while link hints are
+/// shown: a label on the row could not be told from the name.
 fn marks_entry(view: &ViewState) -> bool {
+    let area = view.area();
+    let left_behind = area.selected().is_some() && area.free_is_remembered();
     view.panes.focused_context().is_none()
-        && !view.area().in_cursor_mode()
-        && !view.area().free_is_remembered()
+        && !area.in_cursor_mode()
+        && !left_behind
+        && area.hints.is_none()
         && crate::link::follows_cursor_entry(view)
 }
 
