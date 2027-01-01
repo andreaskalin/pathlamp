@@ -102,7 +102,8 @@ runs.
 
 A number before a key is a count: `5 j` goes five lines down. In a
 directory and in a list of results `j` and `k` go to the next and the
-previous entry, also when a long one wraps over several rows. After `/`
+previous entry, also when a long one wraps over several rows. In a
+directory the row you are on is in reversed colours. After `/`
 `n` goes down and `N` up; after `?` it is the other way round. `enter` on
 an empty `/` or `?` line repeats the last search of the document, down or
 up, and `n` then goes on that way. These are only the first keys you

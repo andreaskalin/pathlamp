@@ -381,6 +381,16 @@ that the mode does not take still work in it (`d` and `u` for half a
 page, say): they scroll as they always do, with the pager's margin, and
 the cursor rides along.
 
+In a directory listing the row you are on is in reversed colours, as a
+folder's name is bold already: in the directory pane while it has the
+focus, and in a directory you have open, where it is the row `enter`
+opens. With something selected there the row is in bold and underlined
+instead. It has the plain bold of other documents in the cursor mode,
+while link hints are shown, when `enter` would open something else, and
+after the wheel has scrolled away from a selection. In the built-in
+themes the class of the bold line is `cursor.line` and that of the
+reversed row `cursor.entry`.
+
 With `V` the selection is whole rows, from the row it was started on to
 the row the cursor is on. The rows are what is marked. What is copied,
 and sent, is every line of the file that a marked row shows a part of,

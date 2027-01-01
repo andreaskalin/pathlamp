@@ -27,9 +27,14 @@
 //! The current line is drawn in the `cursor.line` overlay of the theme,
 //! which is not seen on a row that draws no text ([`crate::view::DocView::empty_row`]):
 //! there one cell is reversed, where the text would start ([`paint`]).
+//!
+//! In a directory listing the cursor's row has the `cursor.entry` overlay
+//! (reverse) instead, as bold is not seen on a folder's name, which is
+//! bold already ([`row_overlay`]). With a selection there the row is
+//! underlined, beside the bold.
 
 use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_theme::Style;
+use pathlamp_theme::{Style, Underline};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -147,6 +152,47 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }))
         },
     )
+}
+
+/// Whether the cursor's row of the document is a listing's entry that
+/// `enter` acts on, and nothing but the row shows it: no pane has the
+/// focus, the cursor mode is off and a focused link is not elsewhere. Nor
+/// is it after a scroll that left a selection behind, as long as that is
+/// there: `enter` goes back to its end first. Nor while link hints are
+/// shown: a label on the row could not be told from the name.
+fn marks_entry(view: &ViewState) -> bool {
+    let area = view.area();
+    let left_behind = area.selected().is_some() && area.free_is_remembered();
+    view.panes.focused_context().is_none()
+        && !area.in_cursor_mode()
+        && !left_behind
+        && area.hints.is_none()
+        && crate::link::follows_cursor_entry(view)
+}
+
+/// The overlay of the cursor's row of the document: everything that draws
+/// that row takes it from here. One row of a listing at most is reversed,
+/// the one `enter` acts on: `cursor.entry` is the row's only there. With a
+/// selection, which is reversed itself, the row is underlined instead.
+pub(crate) fn row_overlay(view: &ViewState) -> Style {
+    let line = view.theme.resolve("cursor.line");
+    if !marks_entry(view) {
+        line
+    } else if view.area().selected().is_some() {
+        Style {
+            underline: Underline::Single,
+            ..line
+        }
+    } else {
+        view.theme.resolve("cursor.entry")
+    }
+}
+
+/// The layout line of a listing's entry that the cursor has reversed, where
+/// what else reverses cells, as a search mark does, would not be seen.
+pub(crate) fn reversed_entry(view: &ViewState) -> Option<usize> {
+    let reversed = marks_entry(view) && row_overlay(view).reverse;
+    view.area().cursor_line_drawn().filter(|_| reversed)
 }
 
 /// Draws the cursor line's cell on a row of the document that draws no text,

@@ -125,6 +125,9 @@ What a user notices in each version of pathlamp, newest first.
 
 ### Mended faults
 
+* **The row you are on is seen in a directory, on a folder too.** It was marked in bold only, which a folder's name is
+  already: from one folder to the next nothing changed but the status line. Now the row is in reversed colours, in a
+  directory you have open and in the directory pane while it has the focus.
 * **The line you are on is seen when it is empty.** After a jump to an empty line, such as `enter` on an empty entry of
   a list, no row had a mark. Now its row has one reversed cell.
 * **An empty line at either end of a selection is marked** in files shown as text or source, in code blocks and in

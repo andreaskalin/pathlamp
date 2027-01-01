@@ -3280,7 +3280,8 @@ pub(crate) fn view_state(session: &mut Session) -> &mut ViewState {
 /// Renders the view at `size`: the breadcrumbs bar on the first row, the
 /// layout lines from the top line on, one per row between it and the
 /// status line, each run in its class's style
-/// (the cursor line with the `cursor.line` overlay on top), and the
+/// (the cursor line with its overlay on top: `cursor.line`, or
+/// `cursor.entry` on a listing's entry), and the
 /// status line on the last row. Pure: the same state gives the same
 /// buffer, whichever client draws it.
 pub fn render(view: &ViewState, size: Size) -> Buffer {
@@ -3322,7 +3323,7 @@ pub fn render_screen(view: &ViewState, size: Size) -> Screen {
 fn render_body(view: &ViewState, size: Size) -> Screen {
     let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
     let rows = size.height.saturating_sub(1);
-    let overlay = view.theme.resolve("cursor.line");
+    let overlay = crate::cursor::row_overlay(view);
     // The focused link is its `link` class, reversed.
     let focused = Style {
         reverse: true,

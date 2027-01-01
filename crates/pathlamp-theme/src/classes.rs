@@ -35,13 +35,16 @@
 /// `math.inline` is a formula within text and `math.block` one of its own,
 /// in a fence or not. Where it is not drawn, it is its TeX as it is written.
 ///
-/// The last seven are the client's, not layout's: `cursor.line` is an
+/// The last eight are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
 /// merged on top of each. It sets no colour, so it never hides what a
-/// run means. `cursor` is an overlay too (reverse, no colour) on the
-/// cells of the character the column cursor stands on, and so is
-/// `selection` on the cells of the selected text. `status`, `status.pending`, `status.message` and
+/// run means. `cursor.entry` is the overlay that takes its place on the
+/// row of a list that the cursor is on, where bold would not be seen on
+/// a name that is bold already (reverse, no colour). `cursor` is an
+/// overlay too (reverse, no colour) on the cells of the character the
+/// column cursor stands on, and so is `selection` on the cells of the
+/// selected text. `status`, `status.pending`, `status.message` and
 /// `status.position` style the parts of the status line (reverse).
 ///
 /// Token classes (`token.keyword`, ...) are not here: they are the fixed
@@ -116,6 +119,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "diff.context.marker",
     "diff.changed.marker",
     "cursor.line",
+    "cursor.entry",
     "cursor",
     "selection",
     "status",

@@ -201,6 +201,10 @@ reverse = true
 [classes."cursor.line"]
 bold = true
 
+# The row of a list that the cursor is on.
+[classes."cursor.entry"]
+reverse = true
+
 [classes.cursor]
 reverse = true
 

@@ -165,7 +165,8 @@ impl List {
                 self.view
                     .front_end()
                     .style_at(0, y)
-                    .is_some_and(|style| style.bold)
+                    // Bold in results; reversed in a directory listing.
+                    .is_some_and(|style| style.bold || style.reverse)
             })
             .flat_map(|y| words_of(&body[y]).into_iter().map(|word| word.0))
             .collect()
