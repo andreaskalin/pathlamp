@@ -30,10 +30,11 @@
 //!
 //! In a directory listing the cursor's row has the `cursor.entry` overlay
 //! (reverse) instead, as bold is not seen on a folder's name, which is
-//! bold already ([`row_overlay`]).
+//! bold already ([`row_overlay`]). With a selection there the row is
+//! underlined, beside the bold.
 
 use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
-use pathlamp_theme::Style;
+use pathlamp_theme::{Style, Underline};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -154,26 +155,33 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// Whether the cursor's row of the document is a listing's entry that
-/// `enter` acts on, with no pane, cursor mode or selection in between.
+/// `enter` acts on, and nothing but the row shows it: no pane has the
+/// focus, the cursor mode is off and a focused link is not elsewhere. Nor
+/// is it after a scroll that left a selection behind: `enter` goes back to
+/// the selection's end first.
 fn marks_entry(view: &ViewState) -> bool {
-    let area = view.area();
-    // A pane with the focus takes `enter`; the cursor mode and a selection
-    // have reversed cells of their own.
-    let elsewhere = view.panes.focused_context().is_some()
-        || area.in_cursor_mode()
-        || area.selected().is_some();
-    !elsewhere && crate::link::follows_cursor_entry(view)
+    view.panes.focused_context().is_none()
+        && !view.area().in_cursor_mode()
+        && !view.area().free_is_remembered()
+        && crate::link::follows_cursor_entry(view)
 }
 
 /// The overlay of the cursor's row of the document: everything that draws
 /// that row takes it from here. One row of a listing at most is reversed,
-/// the one `enter` acts on: `cursor.entry` is the row's only there.
+/// the one `enter` acts on: `cursor.entry` is the row's only there. With a
+/// selection, which is reversed itself, the row is underlined instead.
 pub(crate) fn row_overlay(view: &ViewState) -> Style {
-    view.theme.resolve(if marks_entry(view) {
-        "cursor.entry"
+    let line = view.theme.resolve("cursor.line");
+    if !marks_entry(view) {
+        line
+    } else if view.area().selected().is_some() {
+        Style {
+            underline: Underline::Single,
+            ..line
+        }
     } else {
-        "cursor.line"
-    })
+        view.theme.resolve("cursor.entry")
+    }
 }
 
 /// The layout line of a listing's entry that the cursor has reversed, where
