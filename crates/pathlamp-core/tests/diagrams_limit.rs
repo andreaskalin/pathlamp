@@ -237,6 +237,23 @@ fn a_dropped_one_is_not_made_again_before_the_nearer_ones_are_known() {
     assert_eq!(client.begun(), 4 + 3, "the new ones are made, and no other");
 }
 
+/// For a caller with no screen, as `pathlamp render` is, one that does not fit
+/// is passed over, and the smaller ones after it are drawn as far as they fit.
+#[test]
+fn with_no_screen_the_small_ones_after_a_large_one_are_drawn() {
+    let unit = unit();
+    let large = all_bytes(&Client::of(vec![big(0)]).finish());
+    let (one, all) = (large * 2, large + unit * 7 / 2);
+    assert!(all < large * 2, "the premise");
+    let sources = vec![small(1), big(1), big(2), small(2), small(3), small(4)];
+    let mut client = limited(sources, one, all);
+    let (measured, glyphs) = (Default::default(), pathlamp_layout::Glyphs::Unicode);
+    let (session, document) = (&mut client.session, &client.document);
+    let drawn = session.all_drawings(document, 80, measured, glyphs);
+    assert_eq!(drawn_ids(&client, &drawn), ["b1", "b2", "b4", "b5"]);
+    assert!(all_bytes(&drawn) <= all);
+}
+
 /// Under the limit all are drawn, wherever the screen is.
 #[test]
 fn what_there_is_room_for_is_all_drawn() {
