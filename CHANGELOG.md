@@ -50,7 +50,8 @@ What a user notices in each version of pathlamp, newest first.
   again for `esc u`, `esc v` and the other `esc` keys. `v` opens the editor, as in `less`.
 * **In the less profile `&` asks for a pattern and shows only the lines that match**, as in `less`. The key only gave an
   error. `&` with an empty line shows the whole file again, at the line you were on in the list; `left` goes back to the
-  list. In the other profiles it is `:prompt.open kind=lines`.
+  list. In the other profiles it is `:prompt.open kind=lines`. A pattern that takes long does not hold the viewer, nor does
+  `:search.filter_lines`: the status line says `searching…`, and `esc` ends it.
 * **A file of more than 256 KiB opens at once as plain text**, and takes its colours, tables and links when it has been
   read. You can move, search and select meanwhile; the status line says `reading…`. When such a file changes, the old
   text stays until the new one is ready.
@@ -86,7 +87,9 @@ What a user notices in each version of pathlamp, newest first.
 
 * **Mermaid diagrams are drawn as text**, in every terminal: flowcharts, sequence, class, state, entity relationship and
   gantt diagrams. Other kinds, and a diagram with an error in it, are shown as their source. A search that leads into a
-  drawing shows its source, and copying a drawing copies its source.
+  drawing shows its source, and copying a drawing copies its source. A diagram whose drawing would take
+  more than 16 MB is shown as its source too, and so are those past 32 MB in one document until you scroll to them;
+  `pathlamp render` leaves those as source.
 * **Formulas in TeX are drawn**, in a terminal with kitty's graphics protocol: `$…$` within a line, `$$…$$`, and a `math`
   block. In other terminals, and in tmux, you see the source, with colours. Prices and shell variables such as `$5` and
   `$HOME` are left alone, and nothing in a formula is read as markdown any more.

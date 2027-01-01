@@ -628,9 +628,12 @@ fn a_search_that_could_not_be_written_is_added_at_its_time() {
     assert_eq!(searches(&mut two), all);
 }
 
-/// Three sessions on their own threads set, visit and search at once;
-/// whether all of it is kept.
-fn at_once() -> bool {
+/// Three sessions on their own threads set, visit and search at once, and
+/// all of it is kept. They wait for the lock however long a slow machine
+/// has the holder keep it: past the limit that commands have, one writes
+/// without the lock, and what another wrote meanwhile may be lost.
+#[test]
+fn sessions_that_write_at_once_lose_nothing() {
     const WRITERS: usize = 3;
     const ROUNDS: usize = 25;
     let sandbox = Sandbox::new();
@@ -647,6 +650,7 @@ fn at_once() -> bool {
             let (sandbox, start) = (&sandbox, &start);
             scope.spawn(move || {
                 let mut session = sandbox.session();
+                session.set_state_patience(std::time::Duration::from_secs(600));
                 start.wait();
                 for round in 0..ROUNDS {
                     set(&mut session, &format!("w{who}-{round}"));
@@ -659,16 +663,9 @@ fn at_once() -> bool {
     });
     let mut session = sandbox.session();
     let all = WRITERS * ROUNDS;
-    names(&mut session).len() == all
-        && searches(&mut session).len() == all
-        && visited(&mut session).len() == all + 1
-}
-
-#[test]
-fn sessions_that_write_at_once_lose_nothing() {
-    // A holder that the load keeps off the processors past the limit is
-    // written past: one clean try of three is enough.
-    assert!((0..3).any(|_| at_once()));
+    assert_eq!(names(&mut session).len(), all, "bookmarks");
+    assert_eq!(searches(&mut session).len(), all, "searches");
+    assert_eq!(visited(&mut session).len(), all + 1, "visited files");
 }
 
 #[test]

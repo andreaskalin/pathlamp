@@ -128,7 +128,8 @@ fn a_stopped_process_that_has_something_left_ends_when_it_is_killed() {
         if Instant::now() >= limit {
             let state = state_of(pid);
             let _ = signals::send(pid, Signal::Kill);
-            panic!("it runs on, or stands stopped: {state:?}");
+            let shown = String::from_utf8_lossy(&harness.output()[stopped..]).into_owned();
+            panic!("it runs on, or stands stopped: {state:?}; the shell after the stop: {shown:?}");
         }
         thread::sleep(Duration::from_millis(5));
     }

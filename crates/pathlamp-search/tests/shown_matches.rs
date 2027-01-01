@@ -1,9 +1,10 @@
-//! `Matcher::first`, `Matcher::step` and `Matcher::overlapping` answer as
+//! `Matcher::first`, `Matcher::step`, `Matcher::overlapping` and
+//! `Matcher::lines` answer as
 //! the full list of `Matcher::find` does, over every kind of line end,
 //! with patterns within a line and across lines.
 
 use pathlamp_search::{
-    Case, Direction, Matcher, Mode, Query, Reached, first_from, overlapping, step,
+    Case, Direction, MatchedLine, Matcher, Mode, Query, Reached, first_from, overlapping, step,
 };
 use pathlamp_text::{Range, TextStore};
 use proptest::prelude::*;
@@ -130,6 +131,26 @@ proptest! {
         let bound = text.text().len() + 3;
         let (a, b) = (a.index(bound), b.index(bound));
         assert_overlapping(&matcher, &text, &matches, a.min(b), a.max(b));
+    }
+
+    /// Each line that a match of the list touches, once, with its matches.
+    #[test]
+    fn lines_answers_as_the_full_list(text in texts(), matcher in matchers()) {
+        let text = TextStore::from_bytes(text.as_bytes());
+        let matches = matcher.find(&text);
+        let touches = |range: &Range, line: usize| {
+            let past = range.end.col == 1 && range.end.line > range.start.line;
+            (range.start.line..range.end.line + usize::from(!past)).contains(&line)
+        };
+        let wanted: Vec<MatchedLine> = (1..=text.line_count())
+            .map(|line| MatchedLine {
+                line,
+                text: text.line_text(line).unwrap().to_owned(),
+                ranges: matches.iter().copied().filter(|m| touches(m, line)).collect(),
+            })
+            .filter(|line| !line.ranges.is_empty())
+            .collect();
+        prop_assert_eq!(matcher.lines(&text, || true), Ok(wanted));
     }
 
     /// The positions of the list itself, against a count of its own: the

@@ -9,7 +9,7 @@
 //! `search.tree` calls [`record`] when it starts a job.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pathlamp_command::{
@@ -79,7 +79,7 @@ fn history_size(context: &mut Context<'_, Open>) -> usize {
 fn list<'a>(context: &'a mut Context<'_, Open>, root: &Path) -> &'a mut Held {
     let size = history_size(context);
     let key = pathlamp_fs::project_key(root);
-    let state = state_dir(context);
+    let state = state(context).dir;
     let held = histories(context).lists.entry(key.clone()).or_default();
     if let Some(dir) = state {
         let kept = match history::load(&dir, &key) {
@@ -94,10 +94,11 @@ fn list<'a>(context: &'a mut Context<'_, Open>, root: &Path) -> &'a mut Held {
     held
 }
 
-fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
+fn state(context: &mut Context<'_, Open>) -> StateDir {
     context
         .other_state::<StateDir>()
-        .and_then(|state| state.0.clone())
+        .map(|state| state.clone())
+        .unwrap_or_default()
 }
 
 /// Records the search `query` that is starting, in the history of the
@@ -121,9 +122,9 @@ pub(super) fn record(context: &mut Context<'_, Open>, root: &Path, query: &Query
         ignore: query.ignore,
         at,
     };
-    let dir = state_dir(context);
+    let StateDir { dir, patience } = state(context);
     // From the reading to the writing no other session writes.
-    let _lock = dir.as_deref().and_then(history::lock);
+    let _lock = dir.as_deref().and_then(|dir| history::lock(dir, patience));
     let held = list(context, root);
     held.given = None;
     history::push(&mut held.entries, entry.clone(), size);

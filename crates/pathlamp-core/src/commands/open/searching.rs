@@ -15,7 +15,7 @@
 
 use pathlamp_command::{Error, Registry};
 use pathlamp_model::Location;
-use pathlamp_search::{Found, PatternError, Query, Reached, Session};
+use pathlamp_search::{Found, MatchedLine, PatternError, Query, Reached, Session};
 
 use super::{LiveSearch, Open};
 use crate::searcher::{Answer, Question, Searcher, Wait, What};
@@ -278,6 +278,29 @@ impl Open {
     ) -> Result<Result<Option<Reached>, PatternError>, Error> {
         match self.answer(question) {
             Some(Answer::Step(reached)) => Ok(reached),
+            _ => Err(put_back()),
+        }
+    }
+
+    /// The answer to `question` about the lines that match, in the text of a
+    /// document that `is_open` or in one that was read for it. Only a key's
+    /// command in an open one is put back: another text would be another one
+    /// each time the command runs. Any other finds the lines on the spot, and
+    /// what the search in progress looks for goes on.
+    pub(crate) fn lines(
+        &mut self,
+        question: Question,
+        is_open: bool,
+    ) -> Result<Result<Vec<MatchedLine>, PatternError>, Error> {
+        let answer = if is_open && self.need() == Wait::Turn {
+            // Each would give up what the other looks for.
+            self.settled()?;
+            self.answer(question)
+        } else {
+            Some(question.answer_now())
+        };
+        match answer {
+            Some(Answer::Lines(lines)) => Ok(lines),
             _ => Err(put_back()),
         }
     }

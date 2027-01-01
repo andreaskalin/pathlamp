@@ -338,6 +338,16 @@ fn a_missing_directory_is_doc_not_found_in_the_viewer_too() {
 /// draw the prompt again, nor leave.
 #[test]
 fn a_search_that_takes_hours_does_not_hold_the_viewer() {
+    a_pattern_that_takes_hours_does_not_hold_the_viewer("vi", "/");
+}
+
+#[test]
+fn a_filter_that_takes_hours_does_not_hold_the_viewer() {
+    a_pattern_that_takes_hours_does_not_hold_the_viewer("less", "&");
+}
+
+/// `key` asks for the pattern in `profile`.
+fn a_pattern_that_takes_hours_does_not_hold_the_viewer(profile: &str, key: &str) {
     let dir = tempfile::Builder::new()
         .prefix("pathlamp-viewer-search-")
         .tempdir()
@@ -346,20 +356,24 @@ fn a_search_that_takes_hours_does_not_hold_the_viewer() {
     std::fs::write(&file, "name v ".repeat(150_000)).unwrap();
     let harness = Harness::spawn(
         pathlamp(),
-        &[file.to_str().unwrap()],
+        &["--keys", profile, file.to_str().unwrap()],
         SIZE,
         Options::default(),
     )
     .unwrap();
-    let has = |text: &'static str| move |screen: &Screen| screen.contains(text);
+    let has = |text: &str| {
+        let text = text.to_owned();
+        move |screen: &Screen| screen.contains(&text)
+    };
+    let typed = format!("{key}name.*zzz|");
     harness.wait_for(has("name v name v"), TIMEOUT).unwrap();
-    harness.send_keys("/name.*zzz|").unwrap();
-    harness.wait_for(has("/name.*zzz|"), TIMEOUT).unwrap();
+    harness.send_keys(&typed).unwrap();
+    harness.wait_for(has(&typed), TIMEOUT).unwrap();
     harness.send_keys("\r").unwrap();
     harness.wait_for(has("searching…"), TIMEOUT).unwrap();
     harness.send_keys("\x1b").unwrap();
     harness
-        .wait_for(|screen| !screen.contains("/name.*zzz"), TIMEOUT)
+        .wait_for(|screen| !screen.contains(&typed), TIMEOUT)
         .unwrap();
     harness.send_keys("q").unwrap();
     assert!(harness.wait_exit(TIMEOUT).unwrap().success());

@@ -94,8 +94,8 @@ pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
 pub use search::{
-    filter_fault, highlight_starting_in, highlight_starting_in_any, repeat_search, type_search,
-    typed_fault,
+    FoundLines, filter_now, find_lines, highlight_starting_in, highlight_starting_in_any,
+    repeat_search, show_lines, type_search, typed_fault,
 };
 pub(crate) use search_tree::{grow, hold as hold_tree_search};
 pub use send::{PairedSend, PaneJob, PaneRow, PaneSend, SendEnv, listed_panes, send_to_paired};

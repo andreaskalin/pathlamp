@@ -576,6 +576,12 @@ All terminal knowledge lives in `pathlamp-term`.
   asking: they may have been changed meanwhile. A resize asks for the cell size alone.
 - What a terminal answers is taken before the turn asks for drawings, so the
   turn of the answer starts the pictures: none waits for a key.
+- The rows kept of a document's diagrams have a limit in bytes: 16 MB for one,
+  32 MB for all, those on the screen first. A diagram past it is laid out as its
+  source. `pathlamp render` has the same limits, in the order of the document,
+  and passes over each that does not fit.
+  `doc.draw` draws whatever the client had room for, and its job tells the rows;
+  the viewer's own job tells none.
 - The pictures kept for a document are at most 32 MB, beside those on the
   screen. Over that, the ones farthest from the screen are dropped and no more
   are made beforehand. The size of a dropped one is still known, so nothing

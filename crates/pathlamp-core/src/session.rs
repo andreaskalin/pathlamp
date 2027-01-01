@@ -502,7 +502,8 @@ impl Session {
     /// (`LayoutOptions::drawings`). Those that are missing are started as
     /// jobs (`doc.draw`), the blocks `on_screen` first, with all formulas in
     /// them; a client asks again when a job has ended. With them whether one
-    /// had come since it asked last, or was started now. None while
+    /// had come since it asked last, or was started now. Each time is as after a
+    /// move of the reader ([`drawings_at`](Session::drawings_at)). None while
     /// `view.draw` is false. Not part of the command API.
     #[doc(hidden)]
     pub fn drawings(
@@ -515,13 +516,16 @@ impl Session {
     ) -> (pathlamp_layout::Drawings, bool) {
         let whole = on_screen.iter().map(|block| block.as_str().into());
         let on_screen: Vec<DrawnId> = whole.collect();
-        self.drawings_at(document, width, measured, glyphs, &on_screen)
+        self.drawings_at(document, width, measured, glyphs, &on_screen, true)
     }
 
     /// The [`drawings`](Session::drawings) for a client that says which part of
     /// a paragraph is `on_screen`, by places in it: of a long one only the
-    /// formulas that begin at one of them are first. Not part of the command
-    /// API.
+    /// formulas that begin at one of them are first. It also says whether the
+    /// reader `has_moved` since it asked last, or chose another size or text,
+    /// and not only the layout, which changes when drawings come: a diagram
+    /// that was dropped for want of room is not drawn again before that. Not
+    /// part of the command API.
     #[doc(hidden)]
     pub fn drawings_at(
         &mut self,
@@ -530,8 +534,12 @@ impl Session {
         measured: WidthOptions,
         glyphs: Glyphs,
         on_screen: &[DrawnId],
+        has_moved: bool,
     ) -> (pathlamp_layout::Drawings, bool) {
-        let wanted = Wanted::Started(on_screen);
+        let wanted = Wanted::Started {
+            on_screen,
+            has_moved,
+        };
         Drawings::of_view(
             &mut self.registry,
             document,
@@ -569,7 +577,7 @@ impl Session {
     /// Whether a job draws for `document`, or is to be started for it: more
     /// drawings may come than a client was given last. Not while `view.draw` is
     /// false, for a document that is not open in this revision, nor for what is
-    /// left out for the limit of pictures. Not part of the command API.
+    /// left out for the limit of drawings or pictures. Not part of the command API.
     #[doc(hidden)]
     pub fn drawings_under_way(&self, document: &Document) -> bool {
         let wanted = Drawings::are_wanted(&self.registry);
@@ -1128,6 +1136,18 @@ impl Session {
             .limit_pictures(bytes);
     }
 
+    /// Sets the most bytes of the drawings of diagrams that are kept for a
+    /// document: `one` of one drawing, `all` of all of them together, those
+    /// on the screen included. A drawing counts as no less than its runs and
+    /// their texts take. For a test. Not part of the command API.
+    #[doc(hidden)]
+    pub fn limit_diagrams(&mut self, one: usize, all: usize) {
+        self.registry
+            .state_mut::<Drawings>()
+            .expect("the drawing slot is inserted at registration")
+            .limit_diagrams(one, all);
+    }
+
     /// The bitmap of what `document` has drawn at `id`, of the size that
     /// [`drawings`](Session::drawings) or
     /// [`known_drawings`](Session::known_drawings) gave last. It is shared:
@@ -1425,7 +1445,19 @@ impl Session {
         self.registry
             .state_mut::<StateDir>()
             .expect("the state directory slot is inserted at registration")
-            .0 = state_dir;
+            .dir = state_dir;
+    }
+
+    /// Sets how long a command waits for another session that is writing
+    /// in the state directory; past it the command writes all the same. A
+    /// test that writes at once from several sessions gives a longer
+    /// limit with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_state_patience(&mut self, patience: std::time::Duration) {
+        self.registry
+            .state_mut::<StateDir>()
+            .expect("the state directory slot is inserted at registration")
+            .patience = patience;
     }
 
     /// Raised each time a configuration option is set

@@ -58,9 +58,10 @@ so that a red job means a new fault.
   * macos-arm64: `large_file_taken_in_budget.rs` measured turns of 2 to 35 s. A turn waits for the job, and macOS has no clock of a thread's CPU time in Rust's library, so the waiting was counted. It is no freeze that was seen. Nothing is measured there now.
   * The Intel Mac, which ended last, failed in those and in three more tests, which pass on Linux and on the arm64 Mac:
     * `a_walk_without_a_move_ends_as_a_view_opened_now` (`crates/pathlamp-tui/tests/search_far_hit_layouts.rs`): a fault of the test, by chance, on any machine. A view scrolled 142 columns sideways stands at 141 while the
-      window is wide and goes back to 142 when it is narrow again; the test expects 141. **To do:** the test expects what was asked for.
-    * `sessions_that_write_at_once_lose_nothing` (`crates/pathlamp-core/tests/two_sessions.rs`): none of three tries kept everything. Slow, or a real loss, is not known. **To do:** the test says what was lost, and whether a lock was written past.
-    * `a_stopped_process_that_has_something_left_ends_when_it_is_killed` (`crates/pathlamp-term/tests/suspend_at_the_end.rs`): still stopped (`T<`) at the limit after bash's `kill %1`. The cause is not known. See whether the next run has it again.
+      window is wide and goes back to 142 when it is narrow again; the test expected 141. It now expects what the last step but a resize showed (both seeds kept; 3,960 random cases pass).
+    * `sessions_that_write_at_once_lose_nothing` (`crates/pathlamp-core/tests/two_sessions.rs`): none of three tries kept everything. A command waits 50 ms for the lock and then writes without it, as sessions-keep-each-others-state settled. Measured here over 40 tries of three sessions that write without a pause: with 1 ms all
+      lose something, with 50 ms none, or one on a core that four other programs keep busy, and with 60 s none in either case. So the loss is that of the limit, on a slow machine. The wait is a parameter of the session now, the test sets it long and allows no loss: if it fails on the Mac again, the loss is another and real.
+    * `a_stopped_process_that_has_something_left_ends_when_it_is_killed` (`crates/pathlamp-term/tests/suspend_at_the_end.rs`): still stopped (`T<`) at the limit after bash's `kill %1`. The cause is not known; the arm64 Mac passes. The test now tells what the shell showed.
     * `the_message_says_how_the_place_was_found` (`large_again_reading.rs`) passed there this time.
 
 ## Acceptance criteria

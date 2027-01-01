@@ -27,8 +27,8 @@
 
 use pathlamp_core::command::{Context, Error};
 use pathlamp_core::{
-    check_untyped, filter_fault, is_put_back, repeat_search, search_number, type_search,
-    typed_fault,
+    check_untyped, filter_now, find_lines, is_put_back, repeat_search, search_number, show_lines,
+    type_search, typed_fault,
 };
 use pathlamp_nav::split_position;
 use pathlamp_platform::paths;
@@ -202,6 +202,7 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
                 job = started["job"].as_str().map(str::to_owned);
             }
             Ok(_) => {}
+            Err(error) if is_put_back(&error) => return Err(error),
             Err(error) => return Err(refused(ctx, error)),
         }
         ctx.state_mut().accept(line);
@@ -218,20 +219,25 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
 }
 
 /// Shows the lines that match `line` of the document in the document area.
-/// The directory pane gives the focus back only for a pattern that is
-/// taken: the document is then the current one, and nothing is left to
-/// refuse. A file that cannot be opened again leaves the pane the focus.
+/// The directory pane gives the focus back only when the lines are found:
+/// the document is then the current one, and nothing is left to refuse or to
+/// wait for. A file that was closed is opened first, for a pattern that is
+/// taken, and its lines are waited for; one that cannot be opened leaves the
+/// pane the focus.
 fn filter_lines(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Value, Error> {
     // All the options, as a search in progress gives those left out.
     let params = json!({
         "pattern": pattern_of(line), "mode": "regex", "case": "smart", "word": false,
     });
     let view = ctx.other_state::<ViewState>();
-    if view.is_some_and(|view| view.dir_shown() && view.area_file().is_some()) {
-        if let Some(fault) = filter_fault(&params)? {
-            return Err(fault);
-        }
+    let beside_dir = view.filter(|view| view.dir_shown());
+    if let Some((path, _)) = beside_dir.and_then(|view| view.area_file()) {
+        let found = find_lines(ctx.registry_mut(), &path, &params)?;
         ctx.dispatch("pane.focus", json!({ "name": "document" }))?;
+        return match found {
+            Some(found) => show_lines(ctx.registry_mut(), &found).map(|()| json!({})),
+            None => filter_now(ctx.registry_mut(), params),
+        };
     }
     ctx.dispatch("search.filter_lines", params)
 }

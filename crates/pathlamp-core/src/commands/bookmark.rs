@@ -100,13 +100,14 @@ struct List {
 fn state_dir(context: &mut Context<'_, Open>) -> Option<PathBuf> {
     context
         .other_state::<StateDir>()
-        .and_then(|state| state.0.clone())
+        .and_then(|state| state.dir.clone())
 }
 
 /// The lock to hold from [`current`] to [`save`], so that no other
 /// session writes between.
 fn lock(context: &mut Context<'_, Open>) -> Option<Lock> {
-    state_dir(context).and_then(|dir| pathlamp_fs::lock_kept(&dir, KIND))
+    let state = context.other_state::<StateDir>()?;
+    pathlamp_fs::lock_kept(state.dir.as_deref()?, KIND, state.patience)
 }
 
 /// The bookmarks of the current project, as the state directory has them

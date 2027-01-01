@@ -8,6 +8,7 @@
 
 use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use pathlamp_fs::{Kept, Lock, NotWritten, lock_kept, read_kept, write_kept};
 use serde::{Deserialize, Serialize};
@@ -79,8 +80,8 @@ pub fn file(dir: &Path, key: &str) -> PathBuf {
 
 /// The lock to hold from [`load`] to [`save`], as [`lock_kept`] gives
 /// it.
-pub fn lock(dir: &Path) -> Option<Lock> {
-    lock_kept(dir, KIND)
+pub fn lock(dir: &Path, patience: Duration) -> Option<Lock> {
+    lock_kept(dir, KIND, patience)
 }
 
 /// What is at the place of the history of the project `key`, newest

@@ -418,9 +418,10 @@ pub(crate) fn feed_key(registry: &mut Registry, key: Key) -> KeyFeed {
 /// the search worker has no answer yet they are put back
 /// ([`Patience::Key`]). Each changes nothing before it has the answer.
 /// Another command that runs one of them waits for it.
-const PUT_BACK: [&str; 8] = [
+const PUT_BACK: [&str; 9] = [
     "prompt.accept",
     "search.accept",
+    "search.filter_lines",
     "search.matches",
     "search.next",
     "search.prev",

@@ -185,7 +185,8 @@ impl Client {
     pub fn ask(&mut self) -> (Drawings, bool) {
         let (measured, glyphs) = (WidthOptions::default(), Glyphs::Unicode);
         let (session, document) = (&mut self.session, &self.document);
-        let given = session.drawings_at(document, self.width, measured, glyphs, &self.on_screen);
+        let on_screen = &self.on_screen;
+        let given = session.drawings_at(document, self.width, measured, glyphs, on_screen, true);
         self.assert_kept();
         given
     }

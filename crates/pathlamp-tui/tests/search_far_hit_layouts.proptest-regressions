@@ -1,0 +1,2 @@
+cc 947126e0414a95785f3e26e8573e48eedaf34ed75d83faef562f7a96849f388c
+cc 9685c723fdb5a647a1d3e3b075eb1fe28cd63b77e574b7cb244a56d9b743fe15 # shrinks to which = 0, steps = [(4, 80), (0, 0), (0, 0), (0, 0), (5, 142), (4, 3)]

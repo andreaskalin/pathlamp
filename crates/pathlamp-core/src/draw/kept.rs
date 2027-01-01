@@ -5,8 +5,9 @@
 //! have thousands of formulas. So its drawings are made once, and all who ask
 //! are given the same ones. They depend on
 //!
-//! * the answers of the jobs, and the bitmaps that were dropped, by which the
-//!   size of a formula or an image stays known but it is missing;
+//! * the answers of the jobs, the drawings that were dropped, and the bitmaps
+//!   that were, by which the size of a formula or an image stays known but it is
+//!   missing;
 //! * the rooms, which are of a width, of glyphs, of how text is measured, and
 //!   of whether there are pictures;
 //! * the ink and the cell that pictures are for, and the height of the area,
@@ -21,8 +22,9 @@
 
 use std::ops::Deref;
 
-use pathlamp_layout as layout;
+use pathlamp_layout::{self as layout, DrawnId};
 
+use super::limit::{Limits, Plan};
 use super::{Diagrams, Given, Missing};
 
 /// The diagrams, formulas and images of a document, and the drawings made of them.
@@ -38,8 +40,13 @@ pub(super) struct Made {
     drawings: layout::Drawings,
     /// What is not drawn, or has no bitmap.
     pub(super) missing: Missing,
+    /// Which diagrams there is room for with this on the screen, once that was
+    /// found out. None when all are drawn.
+    pub(super) plan: Option<Plan>,
     /// Those of all pictures there are.
     bytes: usize,
+    /// Those of all drawings of diagrams.
+    drawn_bytes: usize,
 }
 
 impl Kept {
@@ -63,8 +70,53 @@ impl Kept {
     /// Whether a job draws one of them, or is to be started for what was missing
     /// when the drawings were made last.
     pub(super) fn is_under_way(&self) -> bool {
+        let made = self.made.as_ref();
+        let to_make = made.is_some_and(|made| match &made.plan {
+            Some(plan) => !plan.to_make.is_empty(),
+            None => made.missing.has_diagram,
+        });
         self.of
-            .is_under_way(self.made.as_ref().map(|made| &made.missing))
+            .is_under_way(made.map(|made| &made.missing), to_make)
+    }
+
+    /// This is on the screen now: what there is room for may be others.
+    pub(super) fn is_seen_at(&mut self, on_screen: &[DrawnId]) {
+        if self.of.on_screen != on_screen {
+            self.of.on_screen = on_screen.to_vec();
+            if let Some(made) = &mut self.made {
+                made.plan = None;
+            }
+        }
+    }
+
+    /// Drops the drawings of diagrams there is no room for within `limits`.
+    pub(super) fn keep_within(&mut self, limits: Limits) {
+        let made = self.made.as_ref();
+        let bytes = made.map_or_else(|| self.of.drawn_bytes(), |made| made.drawn_bytes);
+        if bytes > limits.all {
+            self.change().drop_drawings_over(limits);
+        }
+    }
+
+    /// The reader has moved: a diagram that was dropped may be drawn again. The
+    /// drawings there are stay the same.
+    pub(super) fn let_dropped_return(&mut self) {
+        if self.of.let_dropped_return()
+            && let Some(made) = &mut self.made
+        {
+            made.plan = None;
+        }
+    }
+
+    /// Finds out which of the diagrams that are not drawn there is room for within
+    /// `limits`, once the drawings are made.
+    pub(super) fn plan_within(&mut self, limits: Limits) {
+        if let Some(made) = &mut self.made
+            && made.missing.has_diagram
+            && made.plan.is_none()
+        {
+            made.plan = Some(self.of.plan(limits));
+        }
     }
 
     pub(super) fn into_diagrams(self) -> Diagrams {
@@ -97,7 +149,9 @@ impl Kept {
                 text_only,
                 drawings,
                 missing,
+                plan: None,
                 bytes: self.of.formulas.bytes(),
+                drawn_bytes: self.of.drawn_bytes(),
             }
         });
         self.made.insert(made).drawings.clone()

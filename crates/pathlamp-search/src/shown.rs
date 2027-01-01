@@ -316,7 +316,7 @@ impl Matcher {
     /// `direction`, for the matches that have to do with the bytes
     /// `wanted`: those of the [`lines_with`](Matcher::lines_with) them, all
     /// at once when a match may span lines.
-    fn pieces(
+    pub(crate) fn pieces(
         &self,
         text: &TextStore,
         wanted: &Span,

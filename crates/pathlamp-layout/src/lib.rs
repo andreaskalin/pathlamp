@@ -713,13 +713,19 @@ pub(crate) fn build_block<'a>(
     options: &LayoutOptions,
     glyphs: Glyphs,
 ) -> Builder<'a> {
-    let block = &document.blocks[index];
     let mut b = block_builder(document, index, width, options, glyphs);
+    fill_block(&mut b, document, index);
+    b
+}
+
+/// Lays out the top-level block at `index` in `b`, its
+/// [`block_builder`], the blank spacing above it included.
+pub(crate) fn fill_block(b: &mut Builder<'_>, document: &Document, index: usize) {
+    let block = &document.blocks[index];
     let gap = spacing::blank_lines_above(&block.kind, index);
     let previous = index.checked_sub(1).map(|i| &document.blocks[i]);
-    spacing::blank_lines(&mut b, &block.id, previous, block, gap);
-    lay_out_block(&mut b, document.text.text(), block);
-    b
+    spacing::blank_lines(b, &block.id, previous, block, gap);
+    lay_out_block(b, document.text.text(), block);
 }
 
 /// The drawings `options` have for the top-level block `id` and the

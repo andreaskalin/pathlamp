@@ -71,7 +71,7 @@ pub fn ask(client: &mut Client) -> (Drawings, bool) {
 pub fn ask_at(client: &mut Client, on_screen: &[DrawnId]) -> (Drawings, bool) {
     let (measured, glyphs) = (WidthOptions::default(), Glyphs::Unicode);
     let (session, document) = (&mut client.session, &client.document);
-    session.drawings_at(document, client.width, measured, glyphs, on_screen)
+    session.drawings_at(document, client.width, measured, glyphs, on_screen, true)
 }
 
 /// Checks that `client` has drawings of `expected` and of nothing else, each

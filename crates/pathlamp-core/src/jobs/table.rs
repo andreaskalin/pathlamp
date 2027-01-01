@@ -99,16 +99,6 @@ impl Table {
         self.enter(command, true)
     }
 
-    /// Somebody is told the id of the running job `number`: it is no
-    /// longer the client's own.
-    pub fn hand_out(&mut self, number: u64) {
-        if let Some(entry) = self.entries.get_mut(&number)
-            && entry.state == State::Running
-        {
-            entry.own = false;
-        }
-    }
-
     fn enter(&mut self, command: &str, own: bool) -> (u64, Arc<AtomicBool>) {
         self.last += 1;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -280,7 +270,6 @@ mod tests {
         assert_eq!(table.state(first), None);
     }
 
-    /// The client's own, also those that a command has told the id of.
     #[test]
     fn the_clients_own_jobs_drop_only_each_other() {
         let mut table = Table::default();
@@ -288,15 +277,12 @@ mod tests {
         table.finish(asked, Ok(json!(null)));
         let (own, _) = table.start_own("test.slow");
         table.finish(own, Ok(json!(null)));
-        let (told, _) = table.start_own("test.slow");
-        table.hand_out(told);
-        table.finish(told, Ok(json!(null)));
         for _ in 0..=KEPT_NEWER {
             let (n, _) = table.start_own("test.slow");
             table.finish(n, Ok(json!(null)));
         }
-        let known = [asked, own, told].map(|n| table.state(n));
-        assert_eq!(known, [Some(State::Done), None, Some(State::Done)]);
+        let known = [asked, own].map(|n| table.state(n));
+        assert_eq!(known, [Some(State::Done), None]);
     }
 
     #[derive(Debug, Clone)]
