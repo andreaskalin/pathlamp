@@ -63,6 +63,11 @@ so that a red job means a new fault.
       lose something, with 50 ms none, or one on a core that four other programs keep busy, and with 60 s none in either case. So the loss is that of the limit, on a slow machine. The wait is a parameter of the session now, the test sets it long and allows no loss: if it fails on the Mac again, the loss is another and real.
     * `a_stopped_process_that_has_something_left_ends_when_it_is_killed` (`crates/pathlamp-term/tests/suspend_at_the_end.rs`): still stopped (`T<`) at the limit after bash's `kill %1`. The cause is not known; the arm64 Mac passes. The test now tells what the shell showed.
     * `the_message_says_how_the_place_was_found` (`large_again_reading.rs`) passed there this time.
+* **The daily run of 2027-01-01** (53140856550, on `main` 4767a62db): windows, linux-glibc, linux-arm64, linux-no-tree-sitter and multiplexer-smoke pass. `sessions_that_write_at_once_lose_nothing` and the walk pass on both Macs. What failed:
+  * linux-musl: `a_reader_that_cannot_listen_for_resizes_is_an_error` (`no_resize_signal.rs`) looked for glibc's words of the error. It looks for the number now, and passes on musl.
+  * Both Macs: `long_names_with_blanks_do_not_hold_the_answer_up` (`git_diff_renamed.rs`) made a path of 1,900 bytes, and macOS takes 1,024. It makes a shorter one there.
+  * The Intel Mac: `the_command_line_renders_its_input_by_dash_beside_a_directory_named_dash` (`stdin_named_dash.rs`): `pathlamp -` did not end within 20 s. Supposed, not proven: on macOS a pipe is made first and closed to other programs after, so a session that another test started in between held the input open. The tests there start one program at a time now. If it fails again, the cause is another.
+  * Both Macs: `a_stopped_process_that_has_something_left_ends_when_it_is_killed` again, the arm64 Mac too this time. bash said `[1]+  Stopped` after its `kill %1`. It is not known whether the process was continued and stopped again, or never continued.
 
 ## Acceptance criteria
 
