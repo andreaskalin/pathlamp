@@ -33,7 +33,7 @@ The daily run is at 04:17 UTC.
   * vte-terminals (2; Ptyxis) and continued-without-a-stop (3; zellij): each needs a look by Andreas.
 * **Left of term 6:** no-contact-through-links.
 * **Then 0.3:** `release-0.3` is made from `main` when the last story is merged (P140, `docs/releasing.md`; ask Andreas before its first push). `CHANGELOG.md` has the section; the notes should name what is still slow with very large files: page down and far jumps in 10 MB of markdown, the first jump to the end of 100,000 results, the reload of a very long changed line.
-  **Pull request #1** (agent instructions in `examples/agents/`, by `bernhauser`) goes into the next release, and no release is tagged before it is in `main` (Andreas, 12-31, by way of the orchestrator session). No more comments there. **Before a release's rehearsal, tell the orchestrator session:** it puts in what is missing of the two changes suggested, and Andreas merges with "Squash and merge", so that the author stays the author. The changelog may thank them by their GitHub name.
+  **Pull request #1** (agent instructions in `examples/agents/`, by `bernhauser`) is in `main` since 2027-01-01 (cf9514d61). Pull requests are merged with an ordinary merge commit by default, not squashed (Andreas, 2027-01-01, by way of the orchestrator session).
   Before a release from `main` **Andreas publishes `pathlamp-draw` by hand**, a new crate.
 
 ## For Andreas
