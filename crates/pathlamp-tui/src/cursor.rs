@@ -153,19 +153,34 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// The overlay of the cursor's row of the document: everything that draws
-/// that row takes it from here. One row of a listing at most is reversed,
-/// the one `enter` acts on: `cursor.entry` is the row's only there.
-pub(crate) fn row_overlay(view: &ViewState) -> Style {
+/// Whether the cursor's row of the document is a listing's entry that
+/// `enter` acts on, with no pane, cursor mode or selection in between.
+fn marks_entry(view: &ViewState) -> bool {
     let area = view.area();
     // A pane with the focus takes `enter`; the cursor mode and a selection
     // have reversed cells of their own.
     let elsewhere = view.panes.focused_context().is_some()
         || area.in_cursor_mode()
         || area.selected().is_some();
-    let entry = !elsewhere && crate::link::follows_cursor_entry(view);
-    view.theme
-        .resolve(if entry { "cursor.entry" } else { "cursor.line" })
+    !elsewhere && crate::link::follows_cursor_entry(view)
+}
+
+/// The overlay of the cursor's row of the document: everything that draws
+/// that row takes it from here. One row of a listing at most is reversed,
+/// the one `enter` acts on: `cursor.entry` is the row's only there.
+pub(crate) fn row_overlay(view: &ViewState) -> Style {
+    view.theme.resolve(if marks_entry(view) {
+        "cursor.entry"
+    } else {
+        "cursor.line"
+    })
+}
+
+/// The layout line of a listing's entry that the cursor has reversed, where
+/// what else reverses cells, as a search mark does, would not be seen.
+pub(crate) fn reversed_entry(view: &ViewState) -> Option<usize> {
+    let reversed = marks_entry(view) && row_overlay(view).reverse;
+    view.area().cursor_line_drawn().filter(|_| reversed)
 }
 
 /// Draws the cursor line's cell on a row of the document that draws no text,

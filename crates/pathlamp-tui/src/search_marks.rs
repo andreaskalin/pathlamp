@@ -157,10 +157,18 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
     let is_drawn = |index: usize, offset| {
         area.is_of_a_drawing(&area.layout.lines[index]) || area.is_in_a_picture(index, offset)
     };
-    let found =
-        |index, offset| (marked(&view.marks, offset) && !is_drawn(index, offset)).then_some(());
-    paint_source(view, buffer, left, rows, found, |cell, ()| {
+    // On a reversed row of a listing a mark is underlined besides: its
+    // reverse alone would not be seen.
+    let reversed = crate::cursor::reversed_entry(view);
+    let found = |index, offset| {
+        let found = marked(&view.marks, offset) && !is_drawn(index, offset);
+        found.then_some(Some(index) == reversed)
+    };
+    paint_source(view, buffer, left, rows, found, |cell, on_reversed| {
         cell.modifier.insert(Modifier::REVERSED);
+        if on_reversed {
+            cell.modifier.insert(Modifier::UNDERLINED);
+        }
     });
     let lines = area.top..area.layout.lines.len();
     for index in lines.take(usize::from(rows)) {
