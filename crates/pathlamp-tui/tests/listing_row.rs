@@ -632,3 +632,36 @@ fn with_link_hints_the_label_on_the_cursor_row_is_told_from_the_name() {
         .collect();
     assert_eq!(reversed, [0], "the label alone");
 }
+
+#[test]
+fn a_file_underlined_for_a_selection_elsewhere_is_bold_too() {
+    let (mut view, _tmp, _root) = listing();
+    ok(&mut view, "view.cursor", json!({"line": 4}));
+    drag(&mut view, "bb/", "bb/");
+    assert!(all(&name_cells(&mut view, "d.md"), Modifier::UNDERLINED));
+    assert!(all(&name_cells(&mut view, "d.md"), Modifier::BOLD));
+}
+
+#[test]
+fn a_match_on_a_row_the_theme_does_not_reverse_is_drawn_as_on_other_rows() {
+    let (mut view, _tmp, _root) = listing();
+    let theme = Theme::from_toml("[classes.\"cursor.entry\"]\nfg = \"red\"\n").unwrap();
+    view.view_mut().set_theme(theme);
+    search(&mut view, "md");
+    for name in ["d.md", "e.md"] {
+        assert_eq!(marked(&mut view, name, Modifier::REVERSED), [2, 3]);
+        assert_eq!(marked(&mut view, name, Modifier::UNDERLINED), [0usize; 0]);
+    }
+}
+
+#[test]
+fn with_tab_on_the_cursor_row_a_match_there_is_underlined() {
+    let (mut view, _tmp, _root) = listing();
+    search(&mut view, "md");
+    for _ in 0..4 {
+        key(&mut view, "tab");
+    }
+    assert_eq!(reversed(&mut view), ["d.md", "e.md"]);
+    assert_eq!(marked(&mut view, "d.md", Modifier::REVERSED), [0, 1, 2, 3]);
+    assert_eq!(marked(&mut view, "d.md", Modifier::UNDERLINED), [2, 3]);
+}
