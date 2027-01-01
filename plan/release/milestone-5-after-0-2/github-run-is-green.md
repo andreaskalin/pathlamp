@@ -67,7 +67,7 @@ so that a red job means a new fault.
   * linux-musl: `a_reader_that_cannot_listen_for_resizes_is_an_error` (`no_resize_signal.rs`) looked for glibc's words of the error. It looks for the number now, and passes on musl.
   * Both Macs: `long_names_with_blanks_do_not_hold_the_answer_up` (`git_diff_renamed.rs`) made a path of 1,900 bytes, and macOS takes 1,024. It makes a shorter one there.
   * The Intel Mac: `the_command_line_renders_its_input_by_dash_beside_a_directory_named_dash` (`stdin_named_dash.rs`): `pathlamp -` did not end within 20 s. Supposed, not proven: on macOS a pipe is made first and closed to other programs after, so a session that another test started in between held the input open. The tests there start one program at a time now. If it fails again, the cause is another.
-  * Both Macs: `a_stopped_process_that_has_something_left_ends_when_it_is_killed` again, the arm64 Mac too this time. bash said `[1]+  Stopped` after its `kill %1`. It is not known whether the process was continued and stopped again, or never continued.
+  * Both Macs: `a_stopped_process_that_has_something_left_ends_when_it_is_killed` again, the arm64 Mac too this time. bash said `[1]+  Stopped` after its `kill %1`. A fault of the test, measured on both Macs (runs 53167050576 and 53168963608): the process was continued and stopped again, by `SIGTTIN`, each time. The fixture's `hold` reads the keys through crossterm, which on macOS waits inside a read, and a read in the background stops the process. The viewer waits outside a read: it ended 40 times of 40. The test reads the keys as the viewer does now.
 
 ## Acceptance criteria
 

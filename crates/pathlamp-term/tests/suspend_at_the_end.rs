@@ -98,12 +98,6 @@ fn a_sigterm_that_comes_while_a_sigtstp_gives_the_terminal_back_ends_the_process
     assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
 }
 
-/// Raw mode could not be switched off as the job stopped, and the shell ends
-/// it as its `kill` does: `SIGTERM`, then `SIGCONT`, in the background. To
-/// switch it off from there would stop the process again (`SIGTTOU`), for
-/// ever. Nothing is written on the shell's screen either.
-///
-/// `bash`, which gives the terminal its modes back when a job stops.
 /// The state of the process `pid`, as `ps` calls it (`T` is stopped); empty
 /// once it is reaped.
 fn state_of(pid: u32) -> String {
@@ -114,6 +108,15 @@ fn state_of(pid: u32) -> String {
     String::from_utf8_lossy(&told.stdout).trim().to_owned()
 }
 
+/// Raw mode could not be switched off as the job stopped, and the shell ends
+/// it as its `kill` does: `SIGTERM`, then `SIGCONT`, in the background. To
+/// switch it off from there would stop the process again (`SIGTTOU`), for
+/// ever. Nothing is written on the shell's screen either.
+///
+/// The keys are read as the viewer reads them, which waits outside a read: one
+/// that is under way in the background stops the process too (`SIGTTIN`).
+///
+/// `bash`, which gives the terminal its modes back when a job stops.
 #[test]
 fn a_stopped_process_that_has_something_left_ends_when_it_is_killed() {
     let options = Options {
@@ -124,7 +127,7 @@ fn a_stopped_process_that_has_something_left_ends_when_it_is_killed() {
     let harness = Harness::spawn(Path::new("/bin/bash"), &arguments, SIZE, options).unwrap();
     wait_for(&harness, prompt_last);
     let fixture = env!("CARGO_BIN_EXE_pathlamp-term-fixture");
-    let line = format!("'{fixture}' pid fail-raw-mode enter hold\n");
+    let line = format!("'{fixture}' pid fail-raw-mode enter hold-as-the-viewer\n");
     harness.send_keys(&line).unwrap();
     wait_for(&harness, |s| s.contains("fixture holding"));
     let output = String::from_utf8_lossy(&harness.output()).into_owned();

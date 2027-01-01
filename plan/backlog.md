@@ -11,6 +11,14 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **On Linux a viewer that was sent to the background cannot be ended with `kill %1`.** To see it in bash: Ctrl-Z, `bg`,
+  `kill %1`: `jobs` says "Stopped (tty output)" for good; `fg` or `kill -9 %1` helps. So 15 times of 15, also with
+  `kill -CONT %1` for `bg`; on macOS it ends, 30 of 30, and without `bg` it ends on both. The cause: after every continue
+  pathlamp takes the terminal (`resume` in `crates/pathlamp-term/src/suspend.rs`), and from the background that stops it
+  (`SIGTTOU`). When `kill` continues it, Linux begins the same call again, which stops it before the thread that ends it has
+  run. Proposed: a viewer that is continued in the background leaves the terminal alone and sends its group `SIGTTOU`
+  itself, so that it stops in no call, and looks for a signal to end before anything else once it is continued. Found
+  2027-01-01 while looking for why a test failed on the Macs; not new. Another cause than in continued-without-a-stop.
 * **In rxvt the key after Shift-Delete and the like is lost.** rxvt sends `ESC [ 3 $` for Shift-Delete, and the same form for
   the other keys with a number (Insert, Home, End, the pages) with Shift. `$` does not end a sequence by the standard, so the
   decoder (`crates/pathlamp-term/src/input/decode.rs`, `csi`) waits for more, drops it after the timeout, and drops the next
