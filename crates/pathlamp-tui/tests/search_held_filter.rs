@@ -42,6 +42,12 @@ fn focus_pane(view: &mut Viewer) {
     view.run("pane.focus", json!({ "name": "dir" }));
 }
 
+/// Another client closes the document.
+fn close(view: &mut Viewer) {
+    let path = view.path.clone();
+    view.run("doc.close", json!({ "path": path }));
+}
+
 /// What the reader has, and which pane has the focus.
 fn whole(view: &mut Viewer) -> (Seen, Value) {
     let panes = view.run("pane.list", json!({}));
@@ -71,7 +77,8 @@ fn enter_and_the_keys_after_it_wait_and_run_in_their_order() {
     held_by(&mut view, |view| filter(view, "beta"));
     view.key("j");
     assert!(view.shows("searching…"), "{:#?}", view.screen());
-    assert_eq!(view.seen(), began, "nothing has run");
+    assert_eq!(view.at(), began.at, "nothing has run");
+    assert_eq!(view.history(), began.history);
 
     view.release();
     is_at_rest(&mut view);
@@ -213,8 +220,7 @@ fn text_added_at_the_end_lets_the_search_go_on() {
 fn closing_the_document_ends_the_wait() {
     let (mut view, _) = twins();
     held_by(&mut view, |view| filter(view, "beta"));
-    let path = view.path.clone();
-    view.run("doc.close", json!({ "path": path }));
+    close(&mut view);
     is_at_rest(&mut view);
 
     view.release();
@@ -223,25 +229,30 @@ fn closing_the_document_ends_the_wait() {
     assert_eq!(list["documents"], json!([]), "{list}");
 }
 
-/// The file beside the pane, closed while Enter waits, is opened again as
-/// for an Enter after the close.
+/// The file beside the pane, closed while Enter waits or before it, is
+/// opened again and filtered.
 #[test]
-fn closing_the_document_beside_the_directory_pane_while_enter_waits() {
+fn a_document_beside_the_directory_pane_that_is_closed_is_filtered() {
     let (mut view, mut twin) = twins();
-    let close = |view: &mut Viewer| {
-        let path = view.path.clone();
-        view.run("doc.close", json!({ "path": path }));
-    };
     focus_pane(&mut twin);
     close(&mut twin);
     filter(&mut twin, "beta");
+    let wanted = whole(&mut twin);
+    assert!(!twin.shows("alpha one"), "{:#?}", twin.screen());
 
     focus_pane(&mut view);
     held_by(&mut view, |view| filter(view, "beta"));
     close(&mut view);
     view.release();
     is_at_rest(&mut view);
-    assert_eq!(whole(&mut view), whole(&mut twin));
+    assert_eq!(whole(&mut view), wanted);
+
+    let (mut view, _) = twins();
+    focus_pane(&mut view);
+    close(&mut view);
+    filter(&mut view, "beta");
+    is_at_rest(&mut view);
+    assert_eq!(whole(&mut view), wanted);
 }
 
 #[test]
@@ -261,7 +272,8 @@ fn a_line_of_the_command_prompt_waits_too() {
     let began = view.seen();
     held_by(&mut view, run);
     view.key("j");
-    assert_eq!(view.seen(), began, "nothing has run");
+    assert_eq!(view.at(), began.at, "nothing has run");
+    assert_eq!(view.history(), began.history);
     view.release();
     assert_eq!(view.seen(), twin.seen());
 

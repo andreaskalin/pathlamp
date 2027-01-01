@@ -3,7 +3,8 @@
 //!
 //! **Questions.** A [`Question`] is what to find in one text: the match of
 //! the pattern being typed, the match a step reaches, the match the
-//! column cursor begins on, or the matches in the bytes shown. It says all that its answer depends on, and the text is
+//! column cursor begins on, the matches in the bytes shown, or the lines that
+//! match. It says all that its answer depends on, and the text is
 //! shared with the session, not copied. So an answer can be told from a
 //! late one by its question: whoever needs one asks for it, and asks the
 //! same again when it was not there yet. There is one question at a time:
@@ -40,7 +41,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pathlamp_search::{Direction, Found, Matcher, PatternError, Query, Reached, Stopped, newest};
+use pathlamp_search::{
+    Direction, Found, MatchedLine, Matcher, PatternError, Query, Reached, Stopped, newest,
+};
 use pathlamp_text::{Range, TextStore};
 
 /// The most search workers at one time.
@@ -99,6 +102,8 @@ pub(crate) enum What {
         query: Query,
         ranges: Vec<std::ops::Range<usize>>,
     },
+    /// The lines that match ([`Matcher::lines`]).
+    Lines(Query),
 }
 
 /// The answer to a [`Question`] of the same kind.
@@ -108,6 +113,7 @@ pub(crate) enum Answer {
     Step(Result<Option<Reached>, PatternError>),
     Starting(Option<usize>),
     Shown(Vec<Range>),
+    Lines(Result<Vec<MatchedLine>, PatternError>),
 }
 
 impl PartialEq for Question {
@@ -132,6 +138,7 @@ impl Question {
             What::Step { .. } => Answer::Step(Err(fault)),
             What::Starting { .. } => Answer::Starting(None),
             What::Shown { .. } => Answer::Shown(Vec::new()),
+            What::Lines(_) => Answer::Lines(Err(fault)),
         }
     }
 
@@ -139,11 +146,17 @@ impl Question {
     fn is_answered_at_once(&self) -> bool {
         match &self.what {
             What::Newest { queries, .. } => queries.first(),
-            What::Step { query, .. } | What::Starting { query, .. } | What::Shown { query, .. } => {
-                Some(query)
-            }
+            What::Step { query, .. }
+            | What::Starting { query, .. }
+            | What::Shown { query, .. }
+            | What::Lines(query) => Some(query),
         }
         .is_none_or(|query| query.pattern.is_empty())
+    }
+
+    /// The answer, found on the spot however long it takes.
+    pub(crate) fn answer_now(&self) -> Answer {
+        self.answer(|| true).expect("it is never told to stop")
     }
 
     fn answer(&self, mut keep_going: impl FnMut() -> bool) -> Result<Answer, Stopped> {
@@ -187,6 +200,15 @@ impl Question {
                 Answer::Shown(match Matcher::for_text(query, text) {
                     Ok(matcher) => matcher.overlapping_any(text, ranges, keep_going)?,
                     Err(_) => Vec::new(),
+                })
+            }
+            What::Lines(query) => {
+                if !keep_going() {
+                    return Err(Stopped);
+                }
+                Answer::Lines(match Matcher::for_text(query, text) {
+                    Ok(matcher) => Ok(matcher.lines(text, keep_going)?),
+                    Err(error) => Err(error),
                 })
             }
         })
@@ -268,7 +290,7 @@ impl Searcher {
     pub(crate) fn ask(&mut self, question: Question, wait: Wait) -> Option<Answer> {
         let Some(limit) = self.wait.filter(|_| !question.is_answered_at_once()) else {
             self.give_up();
-            return Some(question.answer(|| true).expect("it is never told to stop"));
+            return Some(question.answer_now());
         };
         let known = &mut self.known;
         if let Some((_, answer)) = known.take_if(|(known, _)| known.question == question) {
