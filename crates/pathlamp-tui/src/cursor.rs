@@ -27,6 +27,10 @@
 //! The current line is drawn in the `cursor.line` overlay of the theme,
 //! which is not seen on a row that draws no text ([`crate::view::DocView::empty_row`]):
 //! there one cell is reversed, where the text would start ([`paint`]).
+//!
+//! In a directory listing the cursor's row has the `cursor.entry` overlay
+//! (reverse) instead, as bold is not seen on a folder's name, which is
+//! bold already ([`row_overlay`]).
 
 use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_theme::Style;
@@ -147,6 +151,21 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }))
         },
     )
+}
+
+/// The overlay of the cursor's row of the document: everything that draws
+/// that row takes it from here.
+pub(crate) fn row_overlay(view: &ViewState) -> Style {
+    let area = view.area();
+    let on_entry = area
+        .cursor_line_drawn()
+        .and_then(|line| area.layout.lines.get(line))
+        .is_some_and(|line| area.entries.contains_key(&line.block));
+    view.theme.resolve(if on_entry {
+        "cursor.entry"
+    } else {
+        "cursor.line"
+    })
 }
 
 /// Draws the cursor line's cell on a row of the document that draws no text,

@@ -99,6 +99,15 @@ fn listing() -> (EventLoop, tempfile::TempDir, PathBuf) {
     (listing_of(&root), tmp, root)
 }
 
+/// Puts the cursor on the row that shows `name`, in a listing that is not
+/// scrolled: its first row of the screen is its first line.
+fn stand_on(view: &mut EventLoop, name: &str) {
+    let rows = rows(view);
+    let y = rows.iter().skip(1).position(|row| text(row).contains(name));
+    let line = y.unwrap_or_else(|| panic!("{name:?} is not drawn")) + 1;
+    ok(view, "view.cursor", json!({ "line": line }));
+}
+
 /// A row of the screen, cell by cell.
 type Row = Vec<Cell>;
 
@@ -207,10 +216,9 @@ fn a_hidden_entry_and_an_unreadable_one_are_reversed_in_their_colour() {
     let _ = dispatch(&mut view, "dir.expand", json!({"path": root.join("bb")}));
 
     for name in [".dot", "bb/"] {
-        ok(&mut view, "view.cursor", json!({"line": 5}));
+        stand_on(&mut view, "e.md");
         let unmarked = name_cells(&mut view, name);
-        let line = if name == ".dot" { 1 } else { 3 };
-        ok(&mut view, "view.cursor", json!({ "line": line }));
+        stand_on(&mut view, name);
         let marked = name_cells(&mut view, name);
         assert!(all(&marked, Modifier::REVERSED), "{name}: {marked:?}");
         assert_eq!(marked[0].fg, unmarked[0].fg, "{name}");
