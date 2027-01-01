@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use pathlamp_core::Session;
+use pathlamp_core::runtime::Mouse;
 use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_theme::Theme;
 use pathlamp_tui::view::render_screen;
@@ -243,4 +244,86 @@ fn a_theme_that_sets_only_cursor_line_keeps_the_reversed_row_of_its_base() {
     let cells = name_cells(&mut view, "aa/");
     assert!(all(&cells, Modifier::REVERSED), "{cells:?}");
     assert!(!all(&cells, Modifier::ITALIC), "{cells:?}");
+}
+
+/// The path the viewer is at.
+fn at(view: &mut EventLoop) -> String {
+    let path = ok(view, "doc.info", json!({}))["path"].clone();
+    path.as_str().unwrap().to_owned()
+}
+
+/// A listing longer than the screen, with the focus on `d.md`, chosen
+/// with `tab`, and the wheel turned so that the cursor has been taken off
+/// it: the one way to have them on two rows, as a motion ends the focus.
+fn focus_left_behind() -> (EventLoop, tempfile::TempDir, PathBuf) {
+    let (tmp, root) = tree();
+    for n in 0..20 {
+        std::fs::write(root.join(format!("f{n:02}.md")), "x\n").unwrap();
+    }
+    let mut view = listing_of(&root);
+    for _ in 0..4 {
+        key(&mut view, "tab");
+    }
+    assert_eq!(reversed(&mut view), ["d.md"]);
+    view.sender()
+        .send(Event::Mouse(Mouse::Wheel {
+            down: true,
+            col: 1,
+            row: 3,
+        }))
+        .unwrap();
+    view.turn().unwrap();
+    assert_ne!(ok(&mut view, "view.cursor", json!({}))["line"], 4);
+    (view, tmp, root)
+}
+
+#[test]
+fn with_tab_on_another_entry_the_focus_is_the_one_reversed_row() {
+    let (mut view, _tmp, root) = focus_left_behind();
+    assert_eq!(reversed(&mut view), ["d.md"]);
+
+    key(&mut view, "enter");
+    assert_eq!(at(&mut view), root.join("d.md").to_str().unwrap());
+}
+
+#[test]
+fn a_key_that_moves_the_cursor_ends_the_focus_and_takes_the_mark_along() {
+    let (mut view, _tmp, _root) = listing();
+    key(&mut view, "tab");
+    assert_eq!(reversed(&mut view), ["aa/"]);
+    key(&mut view, "down");
+    assert_eq!(reversed(&mut view), ["bb/"]);
+}
+
+#[test]
+fn in_the_cursor_mode_only_the_character_of_the_cursor_is_reversed() {
+    let (mut view, _tmp, _root) = listing();
+    key(&mut view, "down");
+    key(&mut view, "v");
+    assert_eq!(reversed(&mut view), ["bb/"]);
+    let cells = name_cells(&mut view, "bb/");
+    assert!(cells[0].modifier.contains(Modifier::REVERSED), "{cells:?}");
+    assert!(!cells[1].modifier.contains(Modifier::REVERSED), "{cells:?}");
+}
+
+#[test]
+fn with_a_selection_in_the_cursor_mode_only_the_selected_text_is_reversed() {
+    let (mut view, _tmp, _root) = listing();
+    key(&mut view, "v");
+    key(&mut view, "v");
+    key(&mut view, "j");
+    assert_eq!(reversed(&mut view), ["aa/", "bb/"]);
+    let cells = name_cells(&mut view, "bb/");
+    assert!(!cells[2].modifier.contains(Modifier::REVERSED), "{cells:?}");
+}
+
+#[test]
+fn with_a_pane_focused_the_listing_row_is_not_reversed() {
+    let (mut view, _tmp, _root) = listing();
+    ok(&mut view, "pane.toggle", json!({"name": "history"}));
+    let focused = ok(&mut view, "pane.list", json!({}));
+    assert_eq!(focused["focus"], "history", "{focused}");
+    let cells = name_cells(&mut view, "aa/");
+    assert!(!cells[0].modifier.contains(Modifier::REVERSED), "{cells:?}");
+    assert!(all(&cells, Modifier::BOLD), "{cells:?}");
 }
