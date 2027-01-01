@@ -322,7 +322,7 @@ fn host_of(path: &Path) -> Host {
 }
 
 /// Whether `name` is a drive's, `C:`.
-fn is_drive(name: &str) -> bool {
+pub(crate) fn is_drive(name: &str) -> bool {
     matches!(name.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
 }
 

@@ -76,6 +76,7 @@ use pathlamp_layout::{
     code_rooms, formulas_in, images_in, images_within,
 };
 use pathlamp_model::{Block, BlockKind, Document, DocumentKind};
+use pathlamp_platform::sight::Sight;
 use pathlamp_text::{AmbiguousWidth, WidthOptions};
 use serde_json::{Value, json};
 
@@ -305,6 +306,8 @@ pub(crate) struct Drawings {
     area: Option<u16>,
     /// Whether the options let images be shown, when they were asked last.
     has_images: bool,
+    /// How the session sees the disk, when it was asked last.
+    sight: Sight,
     hold_images: Option<image_reader::Hold>,
     /// A test's in the place of [`image_reader::PATIENCE`].
     image_patience: Option<Duration>,
@@ -368,8 +371,10 @@ impl Drawings {
             return Default::default();
         }
         let has_images = Self::images_are_wanted(registry);
+        let sight = registry.state::<Open>().map(|open| open.sight().clone());
         Self::with(registry, |drawings, jobs| {
             drawings.has_images = has_images;
+            drawings.sight = sight.unwrap_or_default();
             let (on_screen, has_moved) = match wanted {
                 Wanted::Known => (None, false),
                 Wanted::Started {
@@ -923,6 +928,7 @@ impl Drawings {
                 (diagrams.formulas).begin_others(&missing.formulas, screen, look, &begin, jobs);
         }
         let means = Means {
+            sight: self.sight.clone(),
             hold: self.hold_images.clone(),
             patience: self.image_patience.unwrap_or(image_reader::PATIENCE),
             wake: jobs.waker(),

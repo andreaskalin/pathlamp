@@ -13,8 +13,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
+use pathlamp_platform::links::Why;
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Patience, Refusal, Unread};
+use pathlamp_platform::sight::Sight;
 
 /// The largest settings file that is read, in bytes. What the patterns
 /// of an ignore file are made into takes hundreds of times as much.
@@ -97,6 +99,11 @@ pub fn leave_out(path: &Path, why: Refusal) {
         (Some(dir), Some(name)) => dir.join(name),
         _ => path.to_path_buf(),
     };
+    note(path, why);
+}
+
+/// Notes that the file was left out that is at `path` as it is written.
+fn note(path: PathBuf, why: Refusal) {
     let mut record = record();
     record.times += 1;
     let time = record.times;
@@ -111,6 +118,8 @@ pub(crate) struct SettingsFiles {
     most: u64,
     bytes_left: u64,
     patience: Patience,
+    /// By which it is told whether a file leads away.
+    sight: Sight,
     full: bool,
 }
 
@@ -128,17 +137,33 @@ impl SettingsFiles {
             most,
             bytes_left: most,
             patience,
+            sight: Sight::default(),
             full: false,
         }
     }
 
-    /// The content of the settings file at `path`, when there is one. One
+    /// The same, looked at in `sight`.
+    pub(crate) fn in_sight(self, sight: Sight) -> SettingsFiles {
+        SettingsFiles { sight, ..self }
+    }
+
+    /// The content of the settings file at `path`, one of the directory
+    /// `dir`, which is the reader's own, when there is one. One
     /// that is not to be read, or that the system does not let be read, is
-    /// noted as left out; what cannot be opened as a file (a directory, a
+    /// noted as left out, and so is one that leads away from `dir`, which is
+    /// not looked at; what cannot be opened as a file (a directory, a
     /// link to nothing) is as no file. One for
     /// which there are not enough bytes left is left out; a smaller one
     /// after it may still be read.
-    pub(crate) fn read(&mut self, path: &Path) -> Option<Vec<u8>> {
+    pub(crate) fn read(&mut self, dir: &Path, path: &Path) -> Option<Vec<u8>> {
+        if let Some(why) = self.sight.leads(path, dir).away() {
+            // Whether there is one that may not be looked at, nobody knows.
+            if why != Why::Unseen {
+                // The real path of its directory may be behind the link.
+                note(paths::plain(path.to_path_buf()), Refusal::LeadsAway(why));
+            }
+            return None;
+        }
         let read = regular::read_within(path, LARGEST, &self.patience);
         let read = read.and_then(
             |bytes| match self.bytes_left.checked_sub(bytes.len() as u64) {
@@ -230,6 +255,13 @@ impl Untold {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+    use std::sync::Arc;
+
+    use pathlamp_platform::links::Node;
+    use pathlamp_platform::os::Os;
+    use pathlamp_platform::sight::Look;
+
     use super::*;
 
     /// What `untold` tells of the files in `dir`: tests beside this one
@@ -288,6 +320,37 @@ mod tests {
                 why: Refusal::Socket
             }]
         );
+    }
+
+    /// A disk where nothing may be looked at.
+    struct Denied;
+
+    impl Look for Denied {
+        fn exists(&self, _: &Path) -> bool {
+            false
+        }
+
+        fn canonicalize(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+
+        fn node(&self, _: &Path) -> io::Result<Node> {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    /// Nobody knows whether there is one, as in a directory that cannot be
+    /// looked into.
+    #[test]
+    fn a_settings_file_that_may_not_be_looked_at_is_not_told_of() {
+        let (_temp, dir) = dir();
+        let file = dir.join(".editorconfig");
+        std::fs::write(&file, "root = true\n").unwrap();
+        let mut untold = Untold::new();
+        let sight = Sight::new(Os::Windows, Arc::new(Denied));
+        let mut files = SettingsFiles::editorconfigs().in_sight(sight);
+        assert_eq!(files.read(&dir, &file), None);
+        assert_eq!(told(&mut untold, &dir), []);
     }
 
     #[test]

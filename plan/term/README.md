@@ -113,7 +113,7 @@ Design stances:
   vt100, multiplexer smoke tests, and macOS and best-effort Windows.
   Demo: `TERM=vt100 pathlamp README.md` renders mono, ASCII, keyboard
   only.
-* [ ] **Milestone 6 — Platforms after 0.2.0** ([milestone-6-after-0-2.md](milestone-6-after-0-2.md)) — 10 pts
+* [ ] **Milestone 6 — Platforms after 0.2.0** ([milestone-6-after-0-2.md](milestone-6-after-0-2.md)) — 18 pts
   What the reviews of the Windows viewer and the first use on macOS
   found, and 0.2.0 did not wait for.
   Demo: a viewer that fails to start leaves the shell as it was.
@@ -124,4 +124,4 @@ Design stances:
   Demo: over ssh from PuTTY, `y` says that the copy cannot be taken and
   what to do instead.
 
-Total: 200 pts across 7 milestones.
+Total: 208 pts across 7 milestones.

@@ -16,7 +16,7 @@ so that I know what `enter` opens.
   * It is for a directory document and for the directory pane, which has the same fault. The outline has its `>` on the row, and a row of the
     history or of results is never bold, so these keep `cursor.line`.
   * A theme of the reader's own that sets only `cursor.line` gets the reversed row of its base theme in a listing; to have it otherwise it sets
-    `cursor.entry`. `docs/configuration.md` says so.
+    `cursor.entry`. (Found while it was built: no theme of the reader's own can be loaded yet, so the guide says nothing of it.)
   * **One row at most is reversed, the one `enter` acts on.** With something selected, in the cursor mode, or when `tab` has chosen an entry on
     another row, the row of the document has `cursor.line` as before.
   * With a selection of the mouse, outside the cursor mode, `enter` acts on the row still, if nothing says otherwise, and bold is not seen on a
@@ -28,15 +28,15 @@ so that I know what `enter` opens.
 
 ## Acceptance criteria
 
-- [ ] Two folders, arrow down: the first is drawn as it was before it had the cursor, and the second is reversed. The same between a file and a folder.
-- [ ] A hidden entry and one that could not be read are reversed on the cursor's row and keep their colour.
-- [ ] A match of a search on the row is seen, part of a name or all of it, and looks as before on the other rows.
-- [ ] With something selected, in the cursor mode, and with `tab` on another row, no more than one row is reversed by the cursor or the focus, and the selection looks as before.
-- [ ] With a selection of the mouse in a listing the row that `enter` acts on is seen, on a folder too, selected itself or not.
-- [ ] The mark is there without colours (`NO_COLOR`), and on a name that is cut or wrapped.
-- [ ] An empty listing is drawn as before.
-- [ ] In the directory pane the row is reversed in the same way.
-- [ ] A theme that sets `cursor.entry` changes the row; one that sets only `cursor.line` has the base theme's. Ordinary documents, results, the outline and the history are drawn as before.
+- [x] Two folders, arrow down: the first is drawn as it was before it had the cursor, and the second is reversed. The same between a file and a folder.
+- [x] A hidden entry and one that could not be read are reversed on the cursor's row and keep their colour.
+- [x] A match of a search on the row is seen, part of a name or all of it, and looks as before on the other rows.
+- [x] With something selected, in the cursor mode, and with `tab` on another row, no more than one row is reversed by the cursor or the focus, and the selection looks as before.
+- [x] With a selection of the mouse in a listing the row that `enter` acts on is seen, on a folder too, selected itself or not.
+- [x] The mark is there without colours (`NO_COLOR`), and on a name that is cut or wrapped.
+- [x] An empty listing is drawn as before.
+- [x] In the directory pane the row is reversed in the same way.
+- [x] A theme that sets `cursor.entry` changes the row; one that sets only `cursor.line` has the base theme's. Ordinary documents, results, the outline and the history are drawn as before.
 
 ## Execution notes
 
@@ -46,3 +46,12 @@ so that I know what `enter` opens.
 * **Points:** 2.
 * **One implementer**, test-first (P129); a fresh agent reviews the diff.
 * **Model:** sonnet.
+
+## As built (2027-01-01)
+
+* `cursor::row_overlay` chooses the overlay of the document's row, and `cursor::marks_entry` says when that row is the one `enter` opens. The directory pane
+  is reversed only while it has the focus; without it `enter` acts on the document.
+* Reviewed: "mend first", two faults, both mended (19f29c724, e323e86c2): no row was marked after a selection, the wheel and a listing made anew; and the
+  label of a link hint was not seen on a folder's row. 860 random walks: the marked row is the one that `enter` opens.
+* **Known limits:** after a selection that the wheel has left no row is marked, since `enter` goes back to the selection's end. An entry chosen with `tab`
+  that the cursor has left looks like a part of a selection made then.

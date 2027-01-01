@@ -195,7 +195,7 @@ fn read_into(stacks: &mut Stacks, dir: &Path, files: &mut SettingsFiles, others:
     for (at, file) in FILES.iter().enumerate() {
         let mut path = dir.to_path_buf();
         path.extend(*file);
-        if let Some(text) = files.read(&path) {
+        if let Some(text) = files.read(dir, &path) {
             let in_force = others + wildcards_of(stacks.iter().flatten());
             stacks[at].extend(FileRules::of(&path, dir, &text, in_force));
         }
@@ -273,6 +273,9 @@ impl FileRules {
         self.patterns.decide(asked, &self.dir, is_dir)
     }
 }
+
+#[cfg(test)]
+mod leads_away;
 
 #[cfg(test)]
 mod tests {

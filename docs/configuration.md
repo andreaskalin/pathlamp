@@ -387,10 +387,9 @@ focus, and in a directory you have open, where it is the row `enter`
 opens. With something selected there the row is in bold and underlined
 instead. It has the plain bold of other documents in the cursor mode,
 while link hints are shown, when `enter` would open something else, and
-after the wheel has scrolled away from a selection. In the themes the
-class of the bold line is `cursor.line` and that of the reversed row
-`cursor.entry`; a theme that sets only `cursor.line` has the reversed
-row of the theme it is based on.
+after the wheel has scrolled away from a selection. In the built-in
+themes the class of the bold line is `cursor.line` and that of the
+reversed row `cursor.entry`.
 
 With `V` the selection is whole rows, from the row it was started on to
 the row the cursor is on. The rows are what is marked. What is copied,
@@ -867,6 +866,41 @@ entries there are left out. A written link is still a link, and following
 it, copying its path or giving the path to a command does contact the
 server. In a document on `\\server\docs`, paths on `\\server` are looked up
 as any other; the same machine under another name is another server.
+
+A symbolic link or a junction on the disk may lead to another server as
+well, though the path that goes through it looks like one of this
+computer. On Windows pathlamp therefore reads what such a link says
+before it looks at anything behind it, and follows none to another
+server, or to a device, that you have not opened yourself. The same holds
+for a link of which it cannot tell where it leads: one that cannot be
+read, one with `..` in the middle of its text, or more than forty links
+in a row. Then:
+
+* a path through the link is plain text in prose, and `unchecked` for
+  `doc.links check=true`;
+* an `.editorconfig`, a `.gitignore`, an `.ignore` or a `tags` file is
+  left out, and you are told which and why;
+* a listing shows the link with what it says and does not look at what is
+  there; the preview says the same, `dir.sibling` passes over it, and
+  completing a path takes it for no directory;
+* git is not started where the `.git` of the project, or the directory
+  that a `.git` file names, is behind it;
+* an open file that is replaced by one is treated as a file that is
+  gone: what was read stays on the screen.
+
+Opening the link, with `enter` in a listing or by following it, does
+contact the server. Links that stay on this computer, or on the server
+that the project itself is on, are followed as anywhere, and a drive
+letter that you have connected to a share is your own. What git follows
+inside a `.git` directory (links there, a `commondir`, the repositories
+named in `objects/info/alternates`) is git's own matter: pathlamp does not
+look into it before git is started. So is what git looks at below the
+project when you ask it about one: the `.git` files in the folders there,
+such as an unpacked folder or a submodule.
+
+One case is not covered everywhere: a file or a directory that somebody
+replaces with such a link, or puts one above, while you have it open.
+Reloading it does not follow the link, but some commands still can.
 
 A name that is not found that way, `command-api.md` or
 `commands/doc.rs`, is tried as a path suffix against the files of the

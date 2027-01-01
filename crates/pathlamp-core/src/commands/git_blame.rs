@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Map;
 
-use super::doc::{current, not_a_file, read_file, resolve};
+use super::doc::{current, not_a_file, read_file, refuse_away, resolve};
 use super::git::{self, Built};
 use super::open::Open;
 use crate::stream::{STDIN, leads_to_pipe};
@@ -67,13 +67,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     if !open.has_file(document) {
                         return Err(not_a_file(&document.path));
                     }
+                    refuse_away(open.sight(), &document.path)?;
                     document.path.clone()
                 }
             };
             let file = PathBuf::from(&path);
             let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
             let root = project_root_of(&file, &dir);
-            let ignore_revs = root.join(".git-blame-ignore-revs").is_file();
+            let list = root.join(".git-blame-ignore-revs");
+            let leads = context.state_mut().sight().leads(&list, &root);
+            let ignore_revs = leads.away().is_none() && list.is_file();
             let call = blame_call(&file, &root, ignore_revs);
             let id = format!("git:blame:{path}");
             let before_path = path.clone();
