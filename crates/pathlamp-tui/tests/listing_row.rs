@@ -597,3 +597,38 @@ fn an_ordinary_document_the_outline_and_the_history_are_not_reversed_on_the_curs
     }
     drop(tmp);
 }
+
+#[test]
+fn a_listing_made_anew_after_the_wheel_has_a_reversed_row_again() {
+    let (_tmp, root) = long_tree();
+    let mut view = listing_of(&root);
+    drag(&mut view, "aa/", "bb/");
+    wheel(&mut view);
+    ok(&mut view, "dir.toggle_hidden", json!({}));
+    assert!(
+        dispatch(&mut view, "sel.get", json!({})).is_err(),
+        "the selection is gone"
+    );
+    let marked = reversed(&mut view);
+    assert_eq!(marked.len(), 1, "{marked:?}");
+
+    key(&mut view, "enter");
+    let opened = at(&mut view);
+    assert!(
+        opened.ends_with(marked[0].trim_end_matches('/')),
+        "{opened}"
+    );
+}
+
+#[test]
+fn with_link_hints_the_label_on_the_cursor_row_is_told_from_the_name() {
+    let (mut view, _tmp, _root) = listing();
+    ok(&mut view, "hints.show", json!({}));
+    let reversed: Vec<usize> = rows(&mut view)[1]
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| cell.modifier.contains(Modifier::REVERSED))
+        .map(|(col, _)| col)
+        .collect();
+    assert_eq!(reversed, [0], "the label alone");
+}
