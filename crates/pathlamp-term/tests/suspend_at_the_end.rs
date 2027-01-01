@@ -85,6 +85,19 @@ fn guard_sigterm_ends_a_process_whose_sigtstp_waits_for_the_output() {
     assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
 }
 
+/// The stop waits for the output while the `SIGTERM` comes: once it has the
+/// output it gives the terminal back and does not stop.
+#[test]
+fn a_sigterm_that_comes_while_a_sigtstp_gives_the_terminal_back_ends_the_process() {
+    let harness = under_a_shell("enter released-tstp");
+    wait_for(&harness, |s| {
+        (s.contains("status=143") || s.contains("Stopped")) && prompt_last(s)
+    });
+    let output = String::from_utf8_lossy(&harness.output()).into_owned();
+    assert!(!output.contains("Stopped"), "{output:?}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{output:?}");
+}
+
 /// Raw mode could not be switched off as the job stopped, and the shell ends
 /// it as its `kill` does: `SIGTERM`, then `SIGCONT`, in the background. To
 /// switch it off from there would stop the process again (`SIGTTOU`), for

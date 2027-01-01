@@ -171,3 +171,12 @@ fn a_colour_channel_has_one_to_four_hex_digits() {
         assert_eq!(reply(channel), [Token::Ignored], "{channel:?}");
     }
 }
+
+/// `CSI I` and `CSI O` are the focus reports only without a parameter.
+#[test]
+fn a_csi_i_or_o_with_a_parameter_is_no_focus_report() {
+    assert_eq!(decode(b"\x1b[I\x1b[O"), [Token::FocusIn, Token::FocusOut]);
+    for bytes in ["\x1b[1I", "\x1b[1O", "\x1b[1;5I"] {
+        assert_eq!(decode(bytes.as_bytes()), [Token::Ignored], "{bytes:?}");
+    }
+}

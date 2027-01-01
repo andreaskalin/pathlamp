@@ -254,4 +254,37 @@ mod tests {
         let failed = out.write_all(b"1234").unwrap_err();
         assert_eq!(failed.to_string(), "the terminal is gone");
     }
+
+    #[test]
+    fn without_asking_the_first_write_waits_for_no_room() {
+        let mut out = Patient::without_asking(Narrow::default());
+        out.wait = make_room;
+        assert_eq!(out.write(b"ab").unwrap(), 2);
+        assert_eq!(WAITED.get(), 0);
+    }
+
+    /// A terminal that is gone is not one to wait for.
+    #[test]
+    fn a_write_that_fails_for_another_reason_than_to_block_fails_at_once() {
+        struct Gone;
+        impl Write for Gone {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        // A wait would be asked for only to try again.
+        fn no_wait() -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        let mut out = Patient::without_asking(Gone);
+        out.wait = no_wait;
+        let failed = out.write(b"ab").unwrap_err();
+        assert_eq!(failed.kind(), io::ErrorKind::BrokenPipe);
+        let failed = out.flush().unwrap_err();
+        assert_eq!(failed.kind(), io::ErrorKind::BrokenPipe);
+    }
 }

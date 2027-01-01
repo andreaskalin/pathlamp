@@ -1291,6 +1291,9 @@ fn draw(row: u16, text: &str) -> io::Result<()> {
 }
 
 #[cfg(test)]
+mod end_tests;
+
+#[cfg(test)]
 mod tests {
     use std::process::Command;
 
