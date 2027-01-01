@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::fs::{Special, special};
+use crate::links::Why;
 
 /// Why a file that is there is not read, or not all of what it says holds;
 /// or why a state file is not written.
@@ -44,6 +45,9 @@ pub enum Refusal {
     Unreadable(io::ErrorKind),
     /// It was a named pipe when it was looked at, and is none any more.
     NoPipeNow,
+    /// It is a link, or behind one, that leads away from this computer, or
+    /// may: nobody asked for it, so it was not looked at.
+    LeadsAway(Why),
     /// It was read, and a part of it does not hold: what its reader says
     /// of it, to go after "it".
     InPart(&'static str),
@@ -104,6 +108,7 @@ impl fmt::Display for Refusal {
             }
             Refusal::Unreadable(kind) => write!(f, "cannot be read: {kind}"),
             Refusal::NoPipeNow => f.write_str("is no longer the named pipe that it was"),
+            Refusal::LeadsAway(why) => why.fmt(f),
             Refusal::InPart(what) => f.write_str(what),
             Refusal::Unparsed => f.write_str("could not be parsed"),
             Refusal::NotWritten(blocked) => blocked.fmt(f),

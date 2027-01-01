@@ -14,6 +14,7 @@ pub mod host;
 #[path = "../../../test-support/in_turns.rs"]
 mod in_turns;
 pub mod ipc;
+pub mod links;
 mod listed;
 pub mod os;
 pub mod paths;

@@ -35,9 +35,10 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
-use pathlamp_fs::{LinePos, stamp_of, target_of};
+use pathlamp_fs::{LinePos, stamp_in, target_of};
 use pathlamp_model::INITIAL_REVISION;
 use pathlamp_platform::regular::with_time_of_its_own;
+use pathlamp_platform::sight::Sight;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -197,18 +198,25 @@ impl Changes {
     /// arrived at `arrived`: any change from before the file was read is in
     /// that text. One that arrived later is in it when the file, which `path`
     /// names, looks as it did at that read, and it is not `reading` again, for
-    /// that text is newer. Where the look of the file was not taken, or cannot
-    /// tell ([`stamp_tells_writes_apart`]), it is the one the reload was for
-    /// when no other was and it arrived not long after. `None` when the change
-    /// is in no reload yet.
-    fn line_of(&mut self, path: &str, arrived: Instant, reading: bool) -> Option<Option<usize>> {
+    /// that text is newer; one that leads away by now, in `sight`, is not looked
+    /// at. Where the look of the file was not taken, or cannot tell
+    /// ([`stamp_tells_writes_apart`]), it is the one the reload was for when no
+    /// other was and it arrived not long after. `None` when the change is in no
+    /// reload yet.
+    fn line_of(
+        &mut self,
+        sight: &Sight,
+        path: &str,
+        arrived: Instant,
+        reading: bool,
+    ) -> Option<Option<usize>> {
         let noted = self.reloads.get_mut(path)?;
         if arrived > noted.read.at {
             let is_the_one = !noted.told && noted.at + HOLD >= arrived;
             let is_in_it = match &noted.read.stamp {
                 Some(stamp) => {
                     let file = Path::new(path);
-                    stamp_of(file).as_ref() == Some(stamp)
+                    stamp_in(sight, file).as_ref() == Some(stamp)
                         && (stamp_tells_writes_apart(file) || is_the_one)
                 }
                 None => is_the_one,
@@ -581,8 +589,9 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
 /// has been made.
 fn line_of(registry: &mut Registry, pending: &Pending, path: &str) -> Option<Option<usize>> {
     let reading = reading::job(registry, path).is_some();
+    let sight = registry.state::<Open>()?.sight().clone();
     let changes = registry.state_mut::<Changes>()?;
-    let line = changes.line_of(path, pending.arrived, reading)?;
+    let line = changes.line_of(&sight, path, pending.arrived, reading)?;
     Some(Some(line.unwrap_or(1)))
 }
 
@@ -632,6 +641,11 @@ fn limit(config: Option<&ConfigLoad>) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use pathlamp_platform::os::Os;
+    #[cfg(unix)]
+    use pathlamp_platform::sight::Look;
+
     use super::*;
 
     struct Tree;
@@ -663,17 +677,27 @@ mod tests {
 
     const PATH: &str = "/a.md";
 
+    /// [`Changes::line_of`] where no link leads away.
+    fn line_of(
+        changes: &mut Changes,
+        path: &str,
+        arrived: Instant,
+        reading: bool,
+    ) -> Option<Option<usize>> {
+        changes.line_of(&Sight::default(), path, arrived, reading)
+    }
+
     #[test]
     fn every_change_from_before_the_read_is_in_the_reload() {
         let (mut changes, arrived) = feed();
         let read = arrived + Duration::from_millis(100);
         changes.note_reload(PATH, Some(3), read);
         for _ in 0..3 {
-            assert_eq!(changes.line_of(PATH, arrived, false), Some(Some(3)));
+            assert_eq!(line_of(&mut changes, PATH, arrived, false), Some(Some(3)));
         }
         // It was told with those: a later one waits for its own.
         let later = read + Duration::from_millis(1);
-        assert_eq!(changes.line_of(PATH, later, false), None);
+        assert_eq!(line_of(&mut changes, PATH, later, false), None);
     }
 
     #[test]
@@ -681,12 +705,12 @@ mod tests {
         let (mut changes, read) = feed();
         changes.note_reload(PATH, Some(3), read);
         let later = Instant::now();
-        assert_eq!(changes.line_of("/b.md", later, false), None);
-        assert_eq!(changes.line_of(PATH, later, false), Some(Some(3)));
-        assert_eq!(changes.line_of(PATH, later, false), None);
+        assert_eq!(line_of(&mut changes, "/b.md", later, false), None);
+        assert_eq!(line_of(&mut changes, PATH, later, false), Some(Some(3)));
+        assert_eq!(line_of(&mut changes, PATH, later, false), None);
         changes.note_reload(PATH, Some(3), read);
         assert_eq!(
-            changes.line_of(PATH, later + 2 * HOLD, false),
+            line_of(&mut changes, PATH, later + 2 * HOLD, false),
             None,
             "too late"
         );
@@ -697,8 +721,8 @@ mod tests {
         let (mut changes, read) = feed();
         changes.note_reload(PATH, Some(3), read);
         let later = Instant::now();
-        assert_eq!(changes.line_of(PATH, later, true), None);
-        assert_eq!(changes.line_of(PATH, read, true), Some(Some(3)));
+        assert_eq!(line_of(&mut changes, PATH, later, true), None);
+        assert_eq!(line_of(&mut changes, PATH, read, true), Some(Some(3)));
     }
 
     #[test]
@@ -708,11 +732,11 @@ mod tests {
         let arrived = [(); 2].map(|()| Instant::now());
         changes.note_unread(PATH, true);
         for arrived in arrived {
-            assert_eq!(changes.line_of(PATH, arrived, false), Some(Some(3)));
+            assert_eq!(line_of(&mut changes, PATH, arrived, false), Some(Some(3)));
         }
         let next = Instant::now();
         changes.note_unread(PATH, true);
-        assert_eq!(changes.line_of(PATH, next, false), Some(None));
+        assert_eq!(line_of(&mut changes, PATH, next, false), Some(None));
     }
 
     /// Makes the note of `path` as old as if it were made `age` ago.
@@ -732,7 +756,7 @@ mod tests {
             age(&mut changes, path, 3 * HOLD);
         }
         changes.note_reload(PATH, None, Instant::now());
-        assert_eq!(changes.line_of(PATH, read, false), Some(Some(3)));
+        assert_eq!(line_of(&mut changes, PATH, read, false), Some(Some(3)));
         // The old notes of other files are dropped still.
         assert_eq!(changes.reloads.len(), 1);
     }
@@ -741,7 +765,46 @@ mod tests {
     fn after_an_opening_that_failed_only_the_changes_there_are_count() {
         let (mut changes, arrived) = feed();
         changes.note_unread(PATH, false);
-        assert_eq!(changes.line_of(PATH, arrived, false), Some(None));
-        assert_eq!(changes.line_of(PATH, Instant::now(), false), None);
+        assert_eq!(line_of(&mut changes, PATH, arrived, false), Some(None));
+        assert_eq!(line_of(&mut changes, PATH, Instant::now(), false), None);
+    }
+
+    /// What is behind the link looks as the file did when it was read, which
+    /// says here whether it was looked at.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_leads_away_by_now_is_not_compared_with_what_was_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.md");
+        std::fs::write(&file, "text").unwrap();
+        let (mut changes, at) = feed();
+        let stamp = pathlamp_fs::stamp_of(&file);
+        assert!(stamp.is_some());
+        let path = file.to_str().unwrap();
+        changes.note_reload(path, Some(3), ReadAt { stamp, at });
+        let later = Instant::now();
+        let windows = Sight::new(Os::Windows, Arc::new(Disk));
+        let mut line = || changes.line_of(&windows, path, later, false);
+        assert_eq!(line(), Some(Some(3)), "the file itself");
+
+        let share = r"\\srv\share";
+        std::fs::rename(&file, file.with_file_name(share)).unwrap();
+        std::os::unix::fs::symlink(share, &file).unwrap();
+        assert_eq!(line(), None);
+    }
+
+    /// The disk, looked at by the rules of another system.
+    #[cfg(unix)]
+    struct Disk;
+
+    #[cfg(unix)]
+    impl Look for Disk {
+        fn exists(&self, path: &Path) -> bool {
+            path.exists()
+        }
+
+        fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+            pathlamp_platform::paths::canonicalize(path)
+        }
     }
 }

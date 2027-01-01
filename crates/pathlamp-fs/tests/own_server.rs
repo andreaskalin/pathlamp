@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use pathlamp_fs::{Ask, Resolved, resolve_in};
+use pathlamp_platform::links::Node;
 use pathlamp_platform::os::Os;
 use pathlamp_platform::sight::{Look, Sight};
 
@@ -29,6 +30,17 @@ impl Look for Noted {
             Ok(path.to_path_buf())
         } else {
             Err(io::ErrorKind::NotFound.into())
+        }
+    }
+
+    fn node(&self, path: &Path) -> io::Result<Node> {
+        let path = path.to_string_lossy().replace('\\', "/");
+        let below = self.file.strip_prefix(&path);
+        self.asked.lock().unwrap().push(path);
+        match below {
+            Some("") => Ok(Node::File),
+            Some(rest) if rest.starts_with('/') => Ok(Node::Directory),
+            _ => Err(io::ErrorKind::NotFound.into()),
         }
     }
 }

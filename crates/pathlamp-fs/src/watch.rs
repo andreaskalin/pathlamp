@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use pathlamp_platform::regular;
+use pathlamp_platform::sight::Sight;
 
 /// How long the watcher collects after the first event before it reports:
 /// short enough that a reader of a file being rewritten feels no lag, long
@@ -275,12 +276,23 @@ pub fn stamp_of(path: &Path) -> Option<Stamp> {
     })
 }
 
+/// [`stamp_of`] the file at `path`, or `None` if it leads away by now: what
+/// is there is not looked at.
+pub fn stamp_in(sight: &Sight, path: &Path) -> Option<Stamp> {
+    match sight.leads_by_now(path).away() {
+        Some(_) => None,
+        None => stamp_of(path),
+    }
+}
+
 pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     files.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Reports changes to the files it watches.
 pub struct Watcher {
+    /// By which it is told whether a file leads away by now.
+    sight: Sight,
     notify: RecommendedWatcher,
     files: Files,
     /// The stamps taken at watch time, until their grace ends or an event shows a change.
@@ -296,6 +308,15 @@ impl Watcher {
     /// A watcher that calls `on_change` from a thread of its own, once per
     /// debounce window, with the distinct paths that changed.
     pub fn new(on_change: impl Fn(Vec<PathBuf>) + Send + 'static) -> io::Result<Watcher> {
+        Watcher::new_in(Sight::default(), on_change)
+    }
+
+    /// [`Watcher::new`] in `sight`, which says whether a file that changed
+    /// leads away: that is reported as if the file were gone.
+    pub fn new_in(
+        sight: Sight,
+        on_change: impl Fn(Vec<PathBuf>) + Send + 'static,
+    ) -> io::Result<Watcher> {
         let (tx, rx) = mpsc::channel::<Option<PathBuf>>();
         let files: Files = Arc::default();
         let events = tx.clone();
@@ -312,6 +333,7 @@ impl Watcher {
         let known = Arc::clone(&files);
         let recorded = Arc::<Mutex<Recorded>>::default();
         let first_events = Arc::clone(&recorded);
+        let seen_in = sight.clone();
         let thread = std::thread::Builder::new()
             .name("pathlamp-watch".into())
             .spawn(move || {
@@ -329,7 +351,7 @@ impl Watcher {
                                 &path,
                                 Instant::now(),
                                 GRACE,
-                                || stamp_of(&path),
+                                || stamp_in(&seen_in, &path),
                                 || hash_of_file(&path),
                             )
                         {
@@ -361,6 +383,7 @@ impl Watcher {
                 }
             })?;
         Ok(Watcher {
+            sight,
             notify,
             files,
             recorded,
@@ -398,7 +421,7 @@ impl Watcher {
         *self.directories.entry(directory).or_insert(0) += 1;
         // Compared after the watch began: a write from now on is an event.
         let watch_start = std::time::SystemTime::now();
-        let current = stamp_of(path);
+        let current = stamp_in(&self.sight, path);
         let changed = read
             .as_ref()
             .is_some_and(|read| Some(&read.stamp) != current.as_ref());

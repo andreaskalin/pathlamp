@@ -7,17 +7,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// What one name in a directory is, a symbolic link not followed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Node {
-    Directory,
-    /// A regular file.
-    File,
-    /// A symbolic link, and what is written in it.
-    Link(PathBuf),
-    /// A pipe, a socket, a device.
-    Other,
-}
+use crate::links::{self, Node};
 
 /// The files as the judge of a path sees them.
 pub trait Tree {
@@ -41,16 +31,7 @@ impl Tree for Disk {
     }
 
     fn node(&self, path: &Path) -> io::Result<Node> {
-        let metadata = std::fs::symlink_metadata(path)?;
-        Ok(if metadata.is_symlink() {
-            Node::Link(std::fs::read_link(path)?)
-        } else if metadata.is_dir() {
-            Node::Directory
-        } else if metadata.is_file() {
-            Node::File
-        } else {
-            Node::Other
-        })
+        links::node(path)
     }
 
     fn open(&self, root: &Path, below: &Path) -> io::Result<File> {

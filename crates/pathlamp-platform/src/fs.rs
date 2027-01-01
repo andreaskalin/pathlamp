@@ -4,6 +4,8 @@ use std::fs::Metadata;
 use std::path::Path;
 use std::time::SystemTime;
 
+use crate::os::{Os, current_os};
+
 /// A file that is neither a regular file nor a directory.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Special {
@@ -21,6 +23,20 @@ pub enum Special {
 /// such files.
 pub fn special(metadata: &Metadata) -> Option<Special> {
     imp::special(metadata)
+}
+
+/// Which special file `path` leads to, links followed; `None` when it cannot
+/// be examined. Looks without opening. On Windows, which has no such files, not
+/// even that: a look there contacts the server that a link leads to.
+pub fn special_at(path: impl AsRef<Path>) -> Option<Special> {
+    special_at_on(current_os(), path.as_ref())
+}
+
+fn special_at_on(os: Os, path: &Path) -> Option<Special> {
+    if os == Os::Windows {
+        return None;
+    }
+    special(&std::fs::metadata(path).ok()?)
 }
 
 /// What tells a file from every other, by whatever path it is found.
@@ -302,6 +318,16 @@ mod tests {
         let socket = tmp.path().join("s");
         let _bound = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         assert_eq!(of(&socket), Some(Special::Socket));
+    }
+
+    /// Where a look alone contacts the server that a link leads to, none is
+    /// taken: there is nothing to find. The device here would show it.
+    #[cfg(unix)]
+    #[test]
+    fn on_windows_no_path_is_looked_at_for_a_special_file() {
+        let at = |os| special_at_on(os, "/dev/null".as_ref());
+        assert_eq!(at(current_os()), Some(Special::Device));
+        assert_eq!(at(Os::Windows), None);
     }
 
     #[cfg(target_os = "linux")]

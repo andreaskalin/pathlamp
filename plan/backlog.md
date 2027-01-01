@@ -22,6 +22,13 @@ Those found before 2026-12-31 are stories in release 6 and term 7.
   and BEL gives `q`, which quits, and Ctrl-G (the limit is 64 KiB, and has to be: an unended string would otherwise swallow
   every key). No terminal known to us sends either, and a viewed file cannot bring it about, since its content is sanitised.
   Found 2027-01-01 by the work on mutants-gaps-in-term; not new.
+* **A UTF-16 file is shown with `^@` between the characters.** Seen on an `.ini` file in `C:\Users\All Users`.
+  `docs/configuration.md` says that UTF-16 is not read, so this is a known limit, but the reader is not told why the text
+  looks so. Found 2027-01-01 by Andreas on Windows; older.
+* **An `.aspx` file has no syntax highlighting.** Found 2027-01-01 by Andreas on Windows, who says it is not a priority;
+  older.
+* **Enter on a `.lnk` file in a listing shows nothing on Windows.** Not reproduced: on Linux a made-up `.lnk` is said to
+  be binary, as a `.docx` is. Found 2027-01-01 by Andreas on Windows.
 * **A key can wait 0.2 to 0.4 s when very large diagrams arrive.** Eight sequence diagrams of 50 participants and 900 messages:
   each time some of them come or go, the one on the screen is laid out whole, 2,710 rows, and probably twice (not traced; that
   may be a cheap gain). The full cure is to lay out only the part that is shown. Ordinary diagrams take under 10 ms. Found

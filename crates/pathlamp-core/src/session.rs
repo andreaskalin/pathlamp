@@ -1541,6 +1541,7 @@ mod tests {
     use std::sync::Arc;
 
     use pathlamp_model::{DocumentKind, Link, LinkKind, Span, SpanKind};
+    use pathlamp_platform::links::Node;
     use pathlamp_platform::os::Os;
     use pathlamp_platform::sight::Look;
     use serde_json::json;
@@ -1557,6 +1558,10 @@ mod tests {
 
         fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
             Ok(path.to_path_buf())
+        }
+
+        fn node(&self, _: &Path) -> io::Result<Node> {
+            Ok(Node::Directory)
         }
     }
 

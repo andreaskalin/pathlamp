@@ -42,7 +42,7 @@ use std::thread;
 use std::time::Duration;
 
 use pathlamp_model::DocumentKind;
-use pathlamp_platform::fs::{Identity, Special, identity_at, special, stdin_identity};
+use pathlamp_platform::fs::{Identity, Special, identity_at, special_at, stdin_identity};
 use pathlamp_text::{TextStore, complete_prefix_len};
 
 /// The name of standard input.
@@ -62,8 +62,7 @@ pub fn names_stdin(path: &str) -> bool {
 /// `None` when that is no pipe.
 fn pipe_at(path: impl AsRef<Path>) -> Option<Option<Identity>> {
     let path = path.as_ref();
-    let metadata = std::fs::metadata(path).ok()?;
-    (special(&metadata) == Some(Special::NamedPipe)).then(|| identity_at(path))
+    (special_at(path) == Some(Special::NamedPipe)).then(|| identity_at(path))
 }
 
 /// Whether `path`, symbolic links followed, is a pipe: a named one, or

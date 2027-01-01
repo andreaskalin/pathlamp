@@ -62,3 +62,4 @@ MIT. See `LICENSE` for details.
   `docs/terminal-setup.md`
 - Scripting (the command API from bash, Python and anything else): see
   `docs/scripting-guide.md`
+- [Using pathlamp with Codex and Claude Code](docs/scripting-guide.md#instructions-for-codex-and-claude-code)

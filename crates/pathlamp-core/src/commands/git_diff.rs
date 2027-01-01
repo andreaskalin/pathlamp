@@ -24,7 +24,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::doc::{current, not_a_file, read_file, resolve_gone};
+use super::doc::{current, not_a_file, read_file, refuse_away, resolve_gone};
 use super::git::{self, Built, Runner};
 use super::open::Open;
 use crate::stream::{STDIN, leads_to_pipe};
@@ -98,11 +98,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 None => {
                     let open = context.state_mut();
                     let document = current(open)?;
-                    match document.path.strip_prefix(PREFIX) {
+                    let path = match document.path.strip_prefix(PREFIX) {
                         Some(file) if document.kind == DocumentKind::Diff => file.to_owned(),
                         _ if open.has_file(document) => document.path.clone(),
                         _ => return Err(not_a_file(&document.path)),
-                    }
+                    };
+                    refuse_away(open.sight(), &path)?;
+                    path
                 }
             };
             let file = PathBuf::from(&path);

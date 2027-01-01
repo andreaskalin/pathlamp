@@ -7,7 +7,8 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 
-use pathlamp_platform::beneath::{Node, Tree};
+use pathlamp_platform::beneath::Tree;
+use pathlamp_platform::links::Node;
 use pathlamp_platform::os::{Os, current_os};
 use pathlamp_platform::paths;
 

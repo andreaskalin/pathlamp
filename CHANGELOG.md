@@ -227,6 +227,30 @@ What a user notices in each version of pathlamp, newest first.
 * **Closing the file finder at once no longer leaves `walking: N files` on the status line.** When you closed it
   before it had read through the project, the words stayed until another message took their place.
 
+## 0.2.4 (2027-01-01)
+
+A security fix for Windows. All versions before have the fault. If you use pathlamp on Windows in folders that others
+made, such as an unpacked archive or a shared disk, update. Linux and macOS do not have it.
+
+* **On Windows a link in a folder no longer makes pathlamp contact another computer before you open it.** A symbolic
+  link or a junction can lead to a folder on a server. pathlamp looked through such links by itself, when it opened a
+  document in the folder or listed it, and Windows then contacts that server and normally offers to sign you in: the
+  server learns that you were there, your user name, and an answer from which a weak password can be guessed. No file
+  was sent, and no program was run. Now pathlamp reads what a link says before it looks behind it, and follows none to
+  another server until you open it. A listing shows where it leads.
+
+  What you may notice on Windows: git is not started for a project whose `.git` is, or names, a repository on another
+  server than the project's; an `.editorconfig`, `.gitignore` or `tags` file behind such a link is left out, and you are
+  told; the same goes for a link of which pathlamp cannot tell where it leads. Links that stay on your computer, or on
+  the server that the project is on, work as before. Not covered is what git itself follows once you have asked
+  pathlamp about a project's git: links and names inside a `.git` directory, and the `.git` of folders below the
+  project. Nor is, in every case, a file or a folder that somebody replaces with such a link while you have it open.
+  See `docs/configuration.md`.
+
+Also new, as text only: instructions that you can give to Codex or Claude Code, so that the agent shows you code in the
+pathlamp you have open. They are in `examples/agents/`, and `docs/scripting-guide.md` says how to use them. Thanks to
+bernhauser on GitHub, who wrote them.
+
 ## 0.2.3 (2026-12-31)
 
 A security fix. All versions before have the fault. If you open files with `pathlamp *` in folders that others made, such

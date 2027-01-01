@@ -19,9 +19,10 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::json;
 
 use pathlamp_nav::{ComparedLines, Found, Heading};
-use pathlamp_platform::fs::{Special, special};
+use pathlamp_platform::fs::{Special, special_at};
 use pathlamp_platform::paths;
 use pathlamp_platform::regular::{self, Refusal, Unread};
+use pathlamp_platform::sight::Sight;
 
 use super::changes::{Changes, note_unread};
 use super::fallback_root;
@@ -748,7 +749,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             move |context: &mut Context<'_, Open>, p: OptionalPath| {
                 let threshold = long_line_threshold(context);
                 let open = context.state_mut();
+                let leads_away = |path: &str| open.sight().leads_by_now(Path::new(path)).away();
                 let path = match p.path {
+                    // To resolve what leads away by now is to look at it.
+                    Some(path) if open.get(&path).is_some() && leads_away(&path).is_some() => path,
                     Some(path) => resolve_lenient(open, &path),
                     None => current(open)?.path.clone(),
                 };
@@ -758,6 +762,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let document = open.get(&path).ok_or_else(|| not_open(&path))?;
                 if !open.has_file(document) {
                     return Err(not_a_file(&path));
+                }
+                // The file, or a directory above it, may have been replaced.
+                if let Err(error) = refuse_away(open.sight(), &path) {
+                    note_unread(context.registry_mut(), &path, true);
+                    return Err(error);
                 }
                 let streams = open.streams().is_streaming();
                 let watched = context
@@ -1743,6 +1752,17 @@ pub(super) fn not_a_file(path: &str) -> Error {
         .with_data("path", path.into())
 }
 
+/// `1001 doc.not_found` if the file `path` of an open document leads away by
+/// now, in `sight`: it, or a directory above it, may have been replaced by a
+/// link since it was read. Nothing behind the link is looked at.
+pub(super) fn refuse_away(sight: &Sight, path: &str) -> Result<(), Error> {
+    let Some(why) = sight.leads_by_now(Path::new(path)).away() else {
+        return Ok(());
+    };
+    let message = format!("cannot read `{path}`: by now it {why}");
+    Err(Error::not_found("doc.not_found", message).with_data("path", path.into()))
+}
+
 /// Standard input, opened before and closed since: it is read once.
 fn stdin_taken() -> Error {
     Error::not_found(
@@ -2020,7 +2040,7 @@ pub(super) fn resolve(path: &str) -> Result<String, Error> {
     if names_stdin(path) {
         return Ok(STDIN.to_owned());
     }
-    match special_file(Path::new(path)) {
+    match special_at(Path::new(path)) {
         Some(Special::NamedPipe) => Ok(absolute(path)),
         // One of a file descriptor has no path either.
         Some(Special::Socket) => Err(special_refusal(path, Special::Socket)),
@@ -2237,7 +2257,7 @@ fn decode(path: &str, bytes: &[u8]) -> Decoded {
 /// is a named pipe, a socket or a device: for a target that nobody
 /// typed, which must not hold the program. It is not opened.
 pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
-    match special_file(file) {
+    match special_at(file) {
         Some(what) => Err(special_refusal(path, what)),
         None => Ok(()),
     }
@@ -2246,7 +2266,7 @@ pub(super) fn refuse_special(file: &Path, path: &str) -> Result<(), Error> {
 /// What the file `path` is when [`refuse_special`] refuses it, in the words
 /// of a status line that has the path beside them; `None` when it does not.
 pub(crate) fn file_refusal(path: &str) -> Option<String> {
-    let what = named(special_file(Path::new(path))?);
+    let what = named(special_at(Path::new(path))?);
     Some(format!("the file is a {what} now"))
 }
 
@@ -2255,12 +2275,6 @@ pub(crate) fn file_refusal(path: &str) -> Option<String> {
 pub(crate) fn leased_refusal() -> String {
     let why = Refusal::Unreadable(io::ErrorKind::WouldBlock);
     format!("the file {why}")
-}
-
-/// What special file `path` leads to; `None` for any other and for a
-/// path that cannot be examined. Looks without opening.
-pub(super) fn special_file(path: &Path) -> Option<Special> {
-    special(&std::fs::metadata(path).ok()?)
 }
 
 fn named(what: Special) -> &'static str {
