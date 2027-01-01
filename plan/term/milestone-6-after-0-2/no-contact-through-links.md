@@ -49,5 +49,9 @@ impl Sight { pub fn leads(&self, path: &Path, base: &Path) -> Leads }
 
 * Built for 0.2.4 first and carried over to `main`'s code. Reviewed twice there and three times here; each review found something, and all of it is mended but for the list below.
 * **More than the three stories said:** git.blame, git.diff and the change marks of an open file that has become such a link; on `main` also the images of a document, the look for special files, and the stamp of a changed file.
+* **Run on Windows 11** (Andreas's laptop, 2027-01-01, the code of 0.2.4): 0.2.3 fails as it should, with contact at nearly all of 62 places; the mend passes, 18 tests, 64 places shown and none contacted. git is found on `PATH`, and ordinary folders open as before. The code of `main` has not run there.
+* **Not proven on Windows:**
+  * That a junction to a server is refused. `mklink` makes none, so none was there before or after the mend. Junctions are read by the same code as symbolic links, and one that stays on the computer is followed as it should.
+  * That git.diff had the fault before its mend: the harness gave pathlamp no `PATH`, so no git was found. It is proven on Linux (`links_away_git_open.rs`). The test gives a `PATH` since; that has not run on Windows.
 * **Not proven red here:** the Windows cases (`windows_no_contact.rs`), which only run on Windows. The image tests need the feature `pictures`.
 * **Left, for triage:** a directory or file that is swapped for such a link while it is open is still followed by what hands the file to another program (`open_with`, `editor.open`), and by git.status and `fs.root` when a directory above was swapped. Each needs somebody who may write in the folder at that moment.
