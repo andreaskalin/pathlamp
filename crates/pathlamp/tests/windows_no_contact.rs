@@ -594,7 +594,8 @@ fn a_followed_link_to_a_share_opens_the_file() {
 const WAYS: [(Way, &str, bool); 3] = [
     (Way::Symbolic, r"\\.\pipe", false),
     (Way::Symbolic, r"\\127.0.0.1\pipe", true),
-    // Anyone may make a junction, but it may not lead to every place.
+    // Anyone may make a junction, but `mklink` makes none to a server or a
+    // pipe ("Local volumes are required"), so this is not shown today.
     (Way::Junction, r"\\.\pipe", false),
 ];
 
@@ -686,9 +687,11 @@ impl Linked {
 
 /// Makes `link` a junction to the directory `to`.
 fn junction(link: &Path, to: &Path) -> Result<(), String> {
+    // A `/` in the path would be the start of an option.
+    let link = link.to_str().unwrap().replace('/', r"\");
     let made = Command::new("cmd.exe")
-        .args(["/d", "/c", "mklink", "/J"])
-        .args([link, to])
+        .args(["/d", "/c", "mklink", "/J", &link])
+        .arg(to)
         .output()
         .map_err(|e| e.to_string())?;
     let said = String::from_utf8_lossy(&made.stderr);
@@ -999,7 +1002,13 @@ fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
 fn ask_git_of_a_replaced_document(linked: &mut Linked, method: &str) {
     linked.no_proof = Some(format!("{method} was not asked"));
     let session = session_name();
-    let terminal = start(&["--session", &session, &linked.document], &[], None);
+    // The harness gives a program no `PATH`, and git is looked up there.
+    let inherited = ["PATH", "PATHEXT", "SYSTEMROOT"]
+        .map(|name| (name, std::env::var(name).unwrap_or_default()));
+    let env = inherited
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
+    let terminal = start(&["--session", &session, &linked.document], &env, None);
     wait(&terminal, "the document", |screen| {
         screen.rows()[1] == "# Title"
     });
