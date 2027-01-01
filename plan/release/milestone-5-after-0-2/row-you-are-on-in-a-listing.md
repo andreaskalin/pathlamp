@@ -19,6 +19,9 @@ so that I know what `enter` opens.
     `cursor.entry`. `docs/configuration.md` says so.
   * **One row at most is reversed, the one `enter` acts on.** With something selected, in the cursor mode, or when `tab` has chosen an entry on
     another row, the row of the document has `cursor.line` as before.
+  * With a selection of the mouse, outside the cursor mode, `enter` acts on the row still, if nothing says otherwise, and bold is not seen on a
+    folder: there the text of the row is underlined as well, which is told apart from the selection's reverse (2027-01-01, asked for by the
+    orchestrator of the project). If that grows past a small change it is left, and said here and in the demo.
   * What is reversed is what was bold: the text of the row in the document, the whole row in the pane.
   * A search match is drawn reversed, so on the reversed row it is not seen. There it stays reversed and is underlined; were its reverse
     turned off, a name that matches from end to end would look like a row without a mark.
@@ -29,6 +32,7 @@ so that I know what `enter` opens.
 - [ ] A hidden entry and one that could not be read are reversed on the cursor's row and keep their colour.
 - [ ] A match of a search on the row is seen, part of a name or all of it, and looks as before on the other rows.
 - [ ] With something selected, in the cursor mode, and with `tab` on another row, no more than one row is reversed by the cursor or the focus, and the selection looks as before.
+- [ ] With a selection of the mouse in a listing the row that `enter` acts on is seen, on a folder too, selected itself or not.
 - [ ] The mark is there without colours (`NO_COLOR`), and on a name that is cut or wrapped.
 - [ ] An empty listing is drawn as before.
 - [ ] In the directory pane the row is reversed in the same way.
