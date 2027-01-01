@@ -13,7 +13,7 @@ mod links_away;
 use std::fs;
 use std::sync::Arc;
 
-use images_common::{Client, png};
+use images_common::{Client, pixels, png};
 use links_away::{Watched, link_to, link_to_share};
 use serde_json::json;
 
@@ -44,11 +44,11 @@ fn a_document_that_leads_away_by_now_has_no_images_looked_for() {
 /// The pictures have been shown before, and each width asks for them anew.
 #[test]
 fn nor_has_one_any_read_again_through_a_directory_that_leads_away_by_now() {
-    let mut client = Client::of("# Title\n", &[("docs/a.png", png(400, 100))]);
+    let mut client = Client::of("# Title\n", &[("docs/in/a.png", png(400, 100))]);
     client
         .session
         .set_sight(Arc::new(Watched::default()).sight());
-    client.open("docs/b.md", "![a](a.png)\n");
+    client.open("docs/in/b.md", "![a](a.png)\n");
     client.finish();
     client.width = 20;
     client.finish();
@@ -58,12 +58,14 @@ fn nor_has_one_any_read_again_through_a_directory_that_leads_away_by_now() {
     fs::rename(&docs, client.path("before")).unwrap();
     fs::rename(client.path("before"), link_to_share(&docs)).unwrap();
     // Another image, which shows that it was read.
-    fs::write(client.path("docs/a.png"), png(50, 200)).unwrap();
+    fs::write(client.path("docs/in/a.png"), png(50, 200)).unwrap();
     let reload = client.session.dispatch("doc.reload", json!({}));
     assert_eq!(reload.unwrap_err().kind(), "doc.not_found");
-    client.width = 60;
+    client.width = 30;
     client.finish();
-    assert_eq!(client.drawn(), [""; 0], "after");
+    let read = client.known_bitmap("a.png").map(|bitmap| pixels(&bitmap));
+    assert_eq!(read, None, "from behind the link");
+    assert!(client.drawn().is_empty(), "{:?}", client.drawn());
 }
 
 #[test]

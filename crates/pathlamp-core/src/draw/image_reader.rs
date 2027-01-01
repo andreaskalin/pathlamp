@@ -613,7 +613,7 @@ mod tests {
     }
 
     /// No file of it can have been replaced, and the reader is in the working
-    /// directory, wherever that is.
+    /// directory, wherever that is. Nothing outside the project there is opened.
     #[test]
     fn what_a_pipe_gives_is_not_taken_for_a_file_that_leads_away() {
         let sight = Sight::new(Os::Windows, Arc::new(Away));
@@ -622,7 +622,7 @@ mod tests {
             let opens = |file| move |root: &ImageRoot| root.open(&Disk, file).is_some();
             (
                 root.get(&sight).map(opens("src/lib.rs")),
-                root.get(&sight).map(opens("../pathlamp-model/src/lib.rs")),
+                root.get(&sight).map(opens("/etc/passwd")),
             )
         };
         assert_eq!(opens("-"), (Some(true), Some(false)));
