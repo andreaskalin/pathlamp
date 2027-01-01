@@ -145,12 +145,14 @@ fn a_key_after_the_drawings_have_come_is_cheap() {
     let _counting = counting();
     let mut v = drawn(&file_of(2));
     let jobs = drawings(&mut v.view);
-    for notation in ["j", "j", "G", "k", "g", "j"] {
+    let top = body(&mut v.view);
+    for notation in ["j", "j", "G", "k", "g", "g"] {
         let before = TAKEN.load(Ordering::Relaxed);
         key(&mut v.view, notation);
         let taken = TAKEN.load(Ordering::Relaxed) - before;
         assert!(taken <= 8_000_000, "{notation} allocated {taken} bytes");
     }
+    assert_eq!(body(&mut v.view), top, "the last keys go to the top");
     assert_eq!(drawings(&mut v.view), jobs);
 }
 
