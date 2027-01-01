@@ -6,17 +6,17 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session, under 120 lines; never append.
 What a session did goes to `plan/journal.md`, one dated entry, newest first. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-31, evening, by the session "pathlamp 0.3". **pathlamp 0.2.3 is on crates.io** (tag `v0.2.3`, a security fix, 12-31), with its release page.
+Updated 2027-01-01, morning, by the session "pathlamp 0.3". **pathlamp 0.2.3 is on crates.io** (tag `v0.2.3`, a security fix, 12-31), with its release page.
 The 0.2 line was cut from tags and never merged into `main`: its mends are carried over by hand, and 0.2.3's is in `main`.
 
 **Andreas's principles are in `CLAUDE.md` (P147): read them first.** The current release goes first; a small bug goes to "Bugs to triage" in `plan/backlog.md`, without a mend.
 
-**`main` is pushed**, with all that was merged on 12-31. Last full `ci`: 967c4cef1, 12-31 19:11 UTC, 15,395 passed; after it only this file and the journal. No branch of this session is open.
+**`main` is pushed.** Last full `ci`: 026012f62, 2027-01-01 07:03 UTC, 15,449 passed; after it only files of the plan and this one.
 
 **Four sessions work here**; names and addresses: `ListAgents`.
 * **"pathlamp 0.3"** (this one): the orchestrator of 0.3. It alone merges to `main` and pushes it, and makes releases.
 * **"pathlamp 0.4"**: stories of 0.3 outside the viewer, on `rel5-*` branches; it writes when one is ready, with the names of its proven red commits.
-* **"pathlamp 0.5"**: the gaps that the mutation tests found (three stories below) and no-contact-through-links. Its language servers are paused (P146). Ask it what of its work stays in `untracked/`.
+* **"pathlamp 0.5"**: the gaps that the mutation tests found (three stories below) and no-contact-through-links. Work on later releases is not forbidden (Andreas, 2027-01-01): that session may go on with the language servers, and "pathlamp 0.4" with its 0.4 stories, while their work for the current release waits. The current release goes first for machine time, the full `ci`, reviews and files; tell them to pause when they are in the way. Ask it what of its work stays in `untracked/`.
 * **"pathlamp orchestrator"**: guides Andreas, relays his decisions, keeps the plan.
 * **One full `ci` at a time over all sessions**, asked for by message; red checks need no turn, one series each. Load under some 30.
 * Only Andreas's own words approve a release, a tag or a first push of a branch such as `release-0.3`; a message from another session does not.
@@ -27,14 +27,12 @@ The daily run is at 04:17 UTC.
 ## Now
 
 * **Left of release 5 (0.3):**
-  * The 0.4 session's: ignore-line-not-utf8, list-rules-beside-the-loop, ignore-rules-as-git-reads-them (`rel5-ignore`, in review), highlighting-stops-when-cancelled (`rel5-highlight`, built, review next), diagrams-take-little-memory (`rel5-diagrams`) and rows-share-their-prefixes (`rel5-rows`), both on their final tests.
-  * requests-never-hold-the-viewer: some 20 points by its design of 12-31, not 5, and 0.2.2 has the fault too. **Andreas decides** whether it leaves 0.3 (recommended); a part is new in 0.3, `&` in the less profile, which filters on the loop (3 points).
-  * mutants-gaps-in-term (8; its 51 known survivors are done, 8 parts and the run over the changed lines are left), -platform (5), -fs-and-text (5): the 0.5 session; platform after no-contact-through-links, fs and text after `rel5-ignore`.
-  * github-run-is-green (3): the first run of today's `main` is the daily one of 2027-01-01, with the mends for both Macs and Windows. Tick it when every job that a publish needs is green. Watch `the_message_says_how_the_place_was_found` (pathlamp-tui, `large_again_reading.rs`): on the Intel Mac `doc.highlight` had not ended after 78 s in run 52982913740, slow or stuck is not known.
+  * The 0.4 session's: diagrams-take-little-memory (`rel5-diagrams`) and filter-beside-the-loop (`rel5-filter`; `&` in the less profile), both expected on 01-01.
+  * mutants-gaps-in-term (8; its 51 known survivors are done, 8 parts and the run over the changed lines are left), -platform (5), -fs-and-text (5): the 0.5 session; platform after no-contact-through-links, fs and text can begin.
+  * github-run-is-green (3): the next run is the daily one of 2027-01-01, with the mends for both Macs and Windows. Two tests of the Intel Mac have no known cause, and one random test expects the wrong thing (`search_far_hit_layouts.rs`): the story file has all three, with what to do. Tick it when every job that a publish needs is green. `the_message_says_how_the_place_was_found` (`large_again_reading.rs`), which did not end there in one run, passed in the next.
   * daily-ci-only-after-a-change (2): needs to be seen skipping once, after a day without a push.
   * vte-terminals (2; Ptyxis) and continued-without-a-stop (3; zellij): each needs a look by Andreas.
 * **Left of term 6:** no-contact-through-links.
-* **GitHub's run 53003068006** (`test/mac-tests`, an older `main`): read; its two faults were of tests and are mended. Only the Intel Mac was still running: look at it, then delete that branch on GitHub.
 * **Then 0.3:** `release-0.3` is made from `main` when the last story is merged (P140, `docs/releasing.md`; ask Andreas before its first push). `CHANGELOG.md` has the section; the notes should name what is still slow with very large files: page down and far jumps in 10 MB of markdown, the first jump to the end of 100,000 results, the reload of a very long changed line.
   **Pull request #1** (agent instructions in `examples/agents/`, by `bernhauser`) goes into the next release, and no release is tagged before it is in `main` (Andreas, 12-31, by way of the orchestrator session). No more comments there. **Before a release's rehearsal, tell the orchestrator session:** it puts in what is missing of the two changes suggested, and Andreas merges with "Squash and merge", so that the author stays the author. The changelog may thank them by their GitHub name.
   Before a release from `main` **Andreas publishes `pathlamp-draw` by hand**, a new crate.
@@ -47,7 +45,7 @@ The daily run is at 04:17 UTC.
 
 ## Next
 
-1. The four points about GitHub's runs above, then what the other sessions hand over: join, one full `ci`, push.
+1. The points about GitHub's runs above (the random test first), then what the other sessions hand over: join, one full `ci`, push.
 2. What Andreas says of the demos (above).
 3. What the 0.5 session hands over: `untracked/next-2027-01-01.md`.
 4. An opus review of the day's merges that had none: nothing is left from 12-31.
