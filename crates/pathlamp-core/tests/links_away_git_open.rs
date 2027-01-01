@@ -156,6 +156,27 @@ fn the_marks_of_a_file_that_leads_away_by_now_are_not_looked_for() {
     }
 }
 
+/// Its project was found while it was a file, and git is asked there after.
+#[test]
+fn nor_where_their_project_is_known_from_before() {
+    let repo = repository("known");
+    repo.git(&["init", "-q", "inner"]);
+    for file in ["inner/a.txt", "inner/b.txt", "beside.txt"] {
+        repo.write(file, b"before\n");
+    }
+    let mut session = session(&repo, "inner/a.txt");
+    let [beside, inner] = ["beside.txt", "inner/b.txt"].map(|file| repo.path(file));
+    call(&mut session, "doc.open", json!({"path": beside})).unwrap();
+    call(&mut session, "git.status", json!({})).unwrap();
+    assert_eq!(marked(&mut session), [beside.clone()]);
+
+    let file = repo.root().join("inner/a.txt");
+    replace(&file, &file);
+    call(&mut session, "doc.open", json!({"path": inner})).unwrap();
+    call(&mut session, "git.status", json!({})).unwrap();
+    assert_eq!(marked(&mut session), [beside, inner]);
+}
+
 /// The path is the reader's own, also where it is that of an open document.
 #[test]
 fn guard_a_link_that_the_reader_names_is_followed() {

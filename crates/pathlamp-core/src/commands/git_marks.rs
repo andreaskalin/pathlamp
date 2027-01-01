@@ -17,7 +17,8 @@
 //! tree is one the reader asked git about in this session
 //! ([`AskedRoots`], P90). It compares and starts jobs, nothing more:
 //! git runs on the job's worker. A path's work tree is found once, the
-//! first time the path is under an asked root, and kept. A job of an
+//! first time the path is under an asked root, and kept. No job is
+//! started for a file that leads away by now. A job of an
 //! older revision of the same path that still runs is cancelled, and
 //! so is the job of a document no longer open.
 //!
@@ -176,16 +177,18 @@ pub(crate) fn sync(registry: &mut Registry) {
         return;
     };
     let limits = registry.state::<GitLimits>().copied().unwrap_or_default();
+    let sight = registry.state::<Open>().map(|open| open.sight().clone());
+    let sight = sight.unwrap_or_default();
     for want in start {
-        let root = root_of(registry, &want.path);
+        let Some(root) = root_of(registry, &sight, &want.path) else {
+            continue;
+        };
         let asked = registry
             .state::<AskedRoots>()
             .is_some_and(|roots| roots.contains(&root));
-        if !asked || given_up.rests(&root) {
+        if !asked || given_up.rests(&root) || refuse_away(&sight, &want.path).is_err() {
             continue;
         }
-        let sight = registry.state::<Open>().map(|open| open.sight().clone());
-        let sight = sight.unwrap_or_default();
         let Some(jobs) = registry.state_mut::<Jobs>() else {
             return;
         };
@@ -196,7 +199,7 @@ pub(crate) fn sync(registry: &mut Registry) {
             root,
             limits,
             given_up.clone(),
-            sight,
+            sight.clone(),
             hold.clone(),
         );
         if let (Some(job), Some(asked)) = (number(&handle.job), registry.state_mut::<Asked>()) {
@@ -240,20 +243,23 @@ fn cancel(registry: &mut Registry, numbers: Vec<u64>) {
     }
 }
 
-/// The work tree of the file `path`, found once and kept.
-fn root_of(registry: &mut Registry, path: &str) -> PathBuf {
+/// The work tree of the file `path`, found once and kept. None is looked for
+/// while the file leads away, in `sight`: that would be to look behind the
+/// link.
+fn root_of(registry: &mut Registry, sight: &Sight, path: &str) -> Option<PathBuf> {
     if let Some(root) = registry
         .state::<Asked>()
         .and_then(|asked| asked.roots.get(path))
     {
-        return root.clone();
+        return Some(root.clone());
     }
+    refuse_away(sight, path).ok()?;
     let dir = directory(path);
     let root = project_root_of(&dir, &dir);
     if let Some(asked) = registry.state_mut::<Asked>() {
         asked.roots.insert(path.to_owned(), root.clone());
     }
-    root
+    Some(root)
 }
 
 fn directory(path: &str) -> PathBuf {
@@ -291,7 +297,6 @@ fn spawn(
 
 /// The job's result for `want`.
 fn work(git: &Runner<'_>, want: &Wanted) -> Result<Value, Error> {
-    refuse_away(git.sight(), &want.path)?;
     let found = match file_change(git, &want.path)? {
         FileChange::New if want.lines > 0 => vec![Run {
             start: 1,
