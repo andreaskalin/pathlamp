@@ -205,7 +205,8 @@ fn highlighted(session: &mut Session) -> Result<Vec<TokenSpan>, Error> {
 /// code, and the layout gives its lines the class of plain text. A file
 /// with nothing highlighted keeps them.
 fn code_runs(laid_out: &mut Layout) {
-    for run in laid_out.lines.iter_mut().flat_map(|line| &mut line.runs) {
+    let own = laid_out.lines.iter_mut();
+    for run in own.flat_map(|line| line.runs.own_mut()) {
         if run.class == "text" {
             run.class = "code.block".to_owned();
         }

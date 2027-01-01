@@ -63,6 +63,15 @@ What a user notices in each version of pathlamp, newest first.
   (`docs/configuration.md`, "A large file and your programs").
 * **Scripts that read the links of a list of results** (`doc.links`) get `%` as `%25` and `#` as `%23` in every target,
   and mostly `:LINE:COL` at its end. Give a target to `fs.resolve` and do not cut it yourself.
+* **Ignore files are read as git reads them**, a `.ignore` too. `{a,b}` is the name of a file and leaves out neither `a`
+  nor `b`, a tab at the end of a line belongs to the rule, and a rule after a line that is not UTF-8 holds. A line `*.{o,a}`,
+  which left out both kinds, is to be written as two lines. What still differs from git is in `docs/configuration.md`.
+* **`fs.list` with `ignore=true` is a job**, so that a project with many or slow ignore files does not hold up the
+  viewer, and `job.cancel` ends it. A script that uses it has to change: it gets `{"job":"j1","state":"running"}` where
+  it got `entries`. On the command line, add `--wait`: `pathlamp run --wait fs.list path=. ignore=true` prints
+  `{"entries":[...]}` as before. A program that talks to the socket asks `job.wait` for the result, and so does
+  `pathlamp run --batch`. Without `ignore` the answer comes at once, as before, and a `path` that cannot be listed is an
+  error at once in both.
 * **The choice you make with `=` is kept for the file** while pathlamp runs, for JSON and XML too: after the help, after
   another file, and when you close the file and open it again. It ended when you looked at something else.
 * **A send template gets `{selection}` without its last line end where the template goes on with one**, so that whole
@@ -136,6 +145,9 @@ What a user notices in each version of pathlamp, newest first.
   `stdout = "status"` or `"commands"`.
 * **A small markdown file can no longer use up the memory with one very wide table cell.** This is the known fault of
   0.2.2. In such a table the wide cell is wrapped, and the table scrolls sideways.
+* **A small markdown file can no longer take gigabytes of memory because of short lines deep in lists and quotes.** Every
+  row held a copy of every bar and indent before it, so that 300 KB of such lines took over a gigabyte in
+  the viewer and in `pathlamp render`. Now the rows of a block share them, and take about what they take outside a list.
 * **A project can no longer make git wait for ever** with a named pipe in the place of a file that git reads. pathlamp
   ends a git that gets no further for 30 seconds (on Linux and macOS), with error 1005 `git.timeout`, and leaves no git
   behind when it ends itself. A program that git started and left behind does not hold the answer either.
@@ -165,6 +177,8 @@ What a user notices in each version of pathlamp, newest first.
 * **Following goes on to the last of two quick writes.** When a file was written twice in quick succession,
   `user.follow` could stay at the first change, or go on to line 1 a second later, and the list of changes said the
   same. Both now have the line of the last text.
+* **Following a large source file that is written often no longer fills the memory.** After each write the colouring of
+  the text before went on to its end; it stops at once now.
 * **A batch of `pathlamp run --batch` can wait for a job.** `job.wait` for a job that is running was error 1004
   there; now it waits and answers with the result, and keeps `timeout_ms`. So `search.tree` and `job.wait` in one batch
   give the result every time.
@@ -202,6 +216,8 @@ What a user notices in each version of pathlamp, newest first.
 * **A file that another program keeps to itself no longer holds the viewer** (a lease, as file servers take them).
   pathlamp waits two seconds and then says so.
 * **A send to tmux that is cancelled or takes too long leaves no text in a tmux buffer.**
+* **A search or a finder that you cancel stops also among files that the ignore files leave out.** It went on until it
+  came to a file that they do not, which could take seconds in a directory with many of them.
 * **A name in an empty list of results is looked up in the project that the list is about**, not in the one indexed last.
 * **Smaller things in the viewer:** the history of `:` has the commands that open another prompt; the history pane shows
   the line you are on; link hints of two letters are shown whole; `n` and a click in a tall table row go to the row that

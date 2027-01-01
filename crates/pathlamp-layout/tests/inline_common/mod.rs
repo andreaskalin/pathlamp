@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use pathlamp_layout::{
-    BlockHeight, Cell, DrawnId, Glyphs, InlinePicture, Layout, LayoutOptions, Line, Run, heights,
+    BlockHeight, Cell, DrawnId, Glyphs, InlinePicture, Layout, LayoutOptions, Line, Runs, heights,
     layout, layout_blocks, layout_pieces, line_width, pieces_with_tables,
 };
 use pathlamp_model::Document;
@@ -56,7 +56,7 @@ pub fn within_lines(document: &Document) -> Vec<(DrawnId, Range<usize>)> {
 
 /// What each of the cells of `runs` shows, the characters of each run on their
 /// own.
-fn cells(runs: &[Run], options: &LayoutOptions) -> Vec<Shown> {
+fn cells(runs: &Runs, options: &LayoutOptions) -> Vec<Shown> {
     let mut cells = Vec::new();
     for run in runs {
         for text in graphemes(&run.text) {

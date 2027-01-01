@@ -17,12 +17,21 @@ so that a search finds what is the project's and hides nothing of it.
 
 ## Acceptance criteria
 
-- [ ] For random ignore files and names, `search.files` finds what `git check-ignore` does not name (a property test that
+- [x] For random ignore files and names, `search.files` finds what `git check-ignore` does not name (a property test that
       runs where git is, with the forms above among its parts).
-- [ ] The differences that stay, if any, are listed in `docs/configuration.md` with the reason.
-- [ ] The time and memory of tags-and-ignores-in-bounds hold.
+- [x] The differences that stay, if any, are listed in `docs/configuration.md` with the reason.
+- [x] The time and memory of tags-and-ignores-in-bounds hold.
 
 ## Execution notes
 
 * **Crates:** pathlamp-fs. **Split roles** (P100). After tags-and-ignores-in-bounds; ignore-line-not-utf8 is beside it.
 * **Points:** 3. **Model:** opus.
+
+## As built (2026-12-31)
+
+* The matching of rules is our own (`crates/pathlamp-fs/src/rules`), after git's; the `ignore` crate stays for the types of files and as the oracle of a test.
+* The property test compares with `git check-ignore`. Forms with `**` straight after plain characters are compared only from git 2.52 on, which mended a fault of its own there.
+* What still differs is in `docs/configuration.md`: `core.ignoreCase` is not followed, a `.gitignore` that is a symbolic link is read, and composed names on macOS.
+* A path is made ready once for all ignore files: 1,978 nested directories took some 100 s, and take 6.
+* `red` proven for 1d9041c8e.
+* **Verified:** a fresh review compared the matcher with git's own code in 103.7 million cases without a difference; its findings are mended.

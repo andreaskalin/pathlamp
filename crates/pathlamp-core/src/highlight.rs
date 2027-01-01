@@ -458,11 +458,17 @@ impl Highlights {
         }
         let highlighter = self.highlighter.get_or_init(|| load(&self.rules));
         let mut symbols = Vec::new();
-        let extracted: Result<usize, Error> =
-            highlight_chunks(highlighter, document, threshold, None, |chunk| {
+        let extracted: Result<usize, Error> = highlight_chunks(
+            highlighter,
+            document,
+            threshold,
+            None,
+            || true,
+            |chunk| {
                 symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
                 Ok(())
-            });
+            },
+        );
         debug_assert!(extracted.is_ok(), "nothing cancels the pass");
         Outline::complete(&symbols, source)
     }
@@ -670,35 +676,31 @@ fn run(
 ) -> Result<(Value, Vec<Symbol>), Error> {
     let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
     let mut symbols = Vec::new();
-    let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
-        let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
-        if scopes {
-            symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
-        }
-        let live = live.lock().unwrap_or_else(|e| e.into_inner());
-        if !*live || worker.is_cancelled() {
-            return Err(Error::cancelled(
-                "job.cancelled",
-                "highlighting was cancelled",
-            ));
-        }
-        worker.progress(json!({
-            "path": document.path,
-            "revision": document.revision,
-            "first_line": chunk.doc.start,
-            "last_line": chunk.doc.end - 1,
-            "tokens": tokens,
-        }));
-        Ok(())
-    })?;
+    let go_on = || *live.lock().unwrap_or_else(|e| e.into_inner()) && !worker.is_cancelled();
+    let highlighted =
+        highlight_chunks(highlighter, document, threshold, viewport, go_on, |chunk| {
+            let tokens: Vec<Value> = chunk.parts.iter().flat_map(Part::tokens).collect();
+            if scopes {
+                symbols.extend(chunk.parts.iter().flat_map(|part| part.symbols(document)));
+            }
+            let live = live.lock().unwrap_or_else(|e| e.into_inner());
+            if !*live || worker.is_cancelled() {
+                return Err(cancelled());
+            }
+            worker.progress(json!({
+                "path": document.path,
+                "revision": document.revision,
+                "first_line": chunk.doc.start,
+                "last_line": chunk.doc.end - 1,
+                "tokens": tokens,
+            }));
+            Ok(())
+        })?;
     if let Some(sources) = tree_sitter {
         symbols = parsed(sources, document);
         let live = live.lock().unwrap_or_else(|e| e.into_inner());
         if !*live || worker.is_cancelled() {
-            return Err(Error::cancelled(
-                "job.cancelled",
-                "highlighting was cancelled",
-            ));
+            return Err(cancelled());
         }
     }
     // The chunks came in viewport order.
@@ -712,14 +714,23 @@ fn run(
     Ok((result, symbols))
 }
 
+/// Why a highlighting job that was stopped ended.
+fn cancelled() -> Error {
+    Error::cancelled("job.cancelled", "highlighting was cancelled")
+}
+
 /// Highlights every chunk of every unit of `document` in viewport order
 /// and hands `publish` each chunk as it is done; an error from
-/// `publish` ends the work. Returns how many lines were highlighted.
+/// `publish` ends the work. `go_on` is asked before each piece of at
+/// most [`CHECKPOINT_INTERVAL`] lines, those above a chunk as those of
+/// it; `false` ends the work as cancelled. Returns how many lines were
+/// highlighted.
 fn highlight_chunks<H: Highlighter>(
     highlighter: &H,
     document: &Document,
     threshold: usize,
     viewport: Option<Range<usize>>,
+    go_on: impl Fn() -> bool,
     mut publish: impl FnMut(Chunk<'_>) -> Result<(), Error>,
 ) -> Result<usize, Error>
 where
@@ -748,6 +759,17 @@ where
     let mut highlighted = 0;
     for at in viewport_order(&spans, viewport.as_ref()) {
         let chunk = &chunks[at];
+        // A chunk far down has all the lines above it to go over first.
+        for (i, lines) in &chunk.parts {
+            loop {
+                if !go_on() {
+                    return Err(cancelled());
+                }
+                if !caches[*i].approach(highlighter, &code[*i], lines.start) {
+                    break;
+                }
+            }
+        }
         let mut part = |(i, lines): &(usize, Range<usize>)| {
             highlighted += lines.len();
             Part {
@@ -1085,8 +1107,10 @@ fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::BTreeMap;
 
     use pathlamp_highlight::Highlighted;
+    use proptest::prelude::*;
 
     use super::*;
     use crate::in_turns::in_turns;
@@ -1136,6 +1160,7 @@ mod tests {
             &document,
             20_000,
             Some(LINES - 10..LINES),
+            || true,
             |chunk| {
                 order.push(chunk.doc.start);
                 Ok(())
@@ -1153,6 +1178,108 @@ mod tests {
             LINES + (LINES - CHECKPOINT_INTERVAL),
             "the cold start replays the lines before the viewport's chunk, once"
         );
+    }
+
+    /// A job that is cancelled at any line, wherever the view is, goes
+    /// over no more than an interval of lines after it.
+    #[test]
+    fn a_cancelled_pass_ends_within_one_interval_of_lines() {
+        let document = source(LINES);
+        let views = [
+            None,
+            Some(1..40),
+            Some(6_000..6_040),
+            Some(LINES - 40..LINES),
+        ];
+        for view in views {
+            for at in [0, 1, CHECKPOINT_INTERVAL + 1, 5_250, LINES - 700] {
+                let counting = Counting::default();
+                let ended = highlight_chunks(
+                    &counting,
+                    &document,
+                    20_000,
+                    view.clone(),
+                    || counting.lines.get() < at,
+                    |_| Ok(()),
+                );
+                let gone_over = counting.lines.get();
+                assert!(
+                    gone_over <= at + CHECKPOINT_INTERVAL,
+                    "cancelled at line {at}, the view {view:?}: {gone_over} lines were gone over"
+                );
+                assert!(ended.is_err(), "cancelled at line {at}, the view {view:?}");
+            }
+        }
+    }
+
+    /// Lines that carry a state on to those after them, among plain ones.
+    fn stateful_source(openers: &[(usize, usize)], lines: usize) -> Document {
+        let mut text: Vec<String> = (0..lines).map(|i| format!("fn f{i}() {{}}")).collect();
+        for &(at, kind) in openers {
+            let line = [
+                "/* a comment",
+                "*/ fn closed() {}",
+                "let s = \"a string",
+                "\";",
+            ][kind];
+            text[at % lines] = line.to_owned();
+        }
+        let text = text.join("\n");
+        pathlamp_source::parse("big.rs", TextStore::from_bytes(text.as_bytes()), 20_000)
+    }
+
+    /// The tokens and the symbols of each chunk, by its first line.
+    fn coloured(
+        highlighter: &SyntectHighlighter,
+        document: &Document,
+        viewport: Option<Range<usize>>,
+    ) -> BTreeMap<usize, (Vec<Value>, Vec<Symbol>)> {
+        let mut found = BTreeMap::new();
+        highlight_chunks(
+            highlighter,
+            document,
+            20_000,
+            viewport,
+            || true,
+            |chunk| {
+                let tokens = chunk.parts.iter().flat_map(Part::tokens).collect();
+                let symbols = chunk.parts.iter().flat_map(|p| p.symbols(document));
+                found.insert(chunk.doc.start, (tokens, symbols.collect()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        found
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(8))]
+
+        /// A screen far down has the same colours and symbols after
+        /// jobs cancelled anywhere as after a pass from line 1.
+        #[test]
+        fn cancelled_jobs_leave_the_colours_of_later_ones_alone(
+            openers in proptest::collection::vec((0..1_700_usize, 0..4_usize), 0..12),
+            cancelled in proptest::collection::vec(0..9_usize, 1..5),
+            view in 1_000..1_660_usize,
+        ) {
+            let document = stateful_source(&openers, 1_700);
+            let highlighter = load(&RuleSet::shipped());
+            for asked in cancelled {
+                let left = Cell::new(asked);
+                let go_on = || {
+                    let go_on = left.get() > 0;
+                    left.set(left.get().saturating_sub(1));
+                    go_on
+                };
+                let view = Some(view..view + 40);
+                // It may end, when it is not asked so often.
+                let _ = highlight_chunks(&highlighter, &document, 20_000, view, go_on, |_| Ok(()));
+            }
+            let after = coloured(&highlighter, &document, Some(view..view + 40));
+            let fresh = coloured(&load(&RuleSet::shipped()), &document, None);
+            prop_assert_eq!(after, fresh);
+        }
     }
 
     /// The diff document of one file with a `rust` language, as git
@@ -1247,10 +1374,17 @@ mod tests {
     fn chunks_of(text: &str) -> Vec<(Range<usize>, usize)> {
         let mut chunks = Vec::new();
         let counting = Counting::default();
-        highlight_chunks(&counting, &markdown(text), 20_000, None, |chunk| {
-            chunks.push((chunk.doc, chunk.parts.len()));
-            Ok(())
-        })
+        highlight_chunks(
+            &counting,
+            &markdown(text),
+            20_000,
+            None,
+            || true,
+            |chunk| {
+                chunks.push((chunk.doc, chunk.parts.len()));
+                Ok(())
+            },
+        )
         .unwrap();
         chunks
     }
@@ -1314,6 +1448,7 @@ mod tests {
                     document,
                     20_000,
                     Some(viewport.clone()),
+                    || true,
                     |c| {
                         near += usize::from(c.doc.start < viewport.end);
                         if c.doc.start < viewport.end {

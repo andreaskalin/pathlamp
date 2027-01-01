@@ -42,8 +42,9 @@ fn lead_runs(line: &Line) -> usize {
 fn start(line: &Line, o: &LayoutOptions) -> Option<usize> {
     let n = lead_runs(line);
     (n < line.runs.len()).then(|| {
-        line.runs[..n]
+        line.runs
             .iter()
+            .take(n)
             .map(|r| width_of(&r.text, o.width))
             .sum()
     })

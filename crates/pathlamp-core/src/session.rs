@@ -326,7 +326,7 @@ impl Session {
 
     /// Whether a job that walks a project is running.
     fn is_walking(&self) -> bool {
-        let walks = ["search.files", "search.tree", "sym.index"];
+        let walks = ["fs.list", "search.files", "search.tree", "sym.index"];
         self.jobs_as_known().iter().any(|(_, command, state)| {
             *state == State::Running && walks.contains(&command.as_str())
         })
@@ -1195,6 +1195,14 @@ impl Session {
     #[doc(hidden)]
     pub fn hold_tree_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         commands::hold_tree_search(&mut self.registry, hook);
+    }
+
+    /// Sets a hook that every `fs.list` job's worker calls, on its own
+    /// thread, at each entry it comes to, before it looks whether it was
+    /// cancelled. A test holds a job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_list(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_list(&mut self.registry, hook);
     }
 
     /// Sets how long a turn waits for the search worker; `None`, which a

@@ -1,8 +1,9 @@
 //! Which rule wins does not depend on how the rules of a file are held:
-//! pathlamp may keep them in several sets, since many are too much for
-//! one, and what a walk finds is what one set of them all gives. The
-//! `ignore` crate is the oracle, with files of some hundred rules that it
-//! still makes one set of. Story tags-and-ignores-in-bounds.
+//! pathlamp looks up the plain ones and matches those with wildcards, and
+//! what a walk finds is what one set of them all gives. The `ignore` crate
+//! is the oracle, with files of some hundred rules that it still makes one
+//! set of, each of a form that it reads as git does. Story
+//! tags-and-ignores-in-bounds.
 #![cfg(unix)]
 
 use std::fs;
@@ -19,7 +20,7 @@ fn rule() -> impl Strategy<Value = String> {
         (letter(), letter()).prop_map(|(a, b)| format!("{a}*{b}")),
         (letter(), letter()).prop_map(|(a, b)| format!("?{a}{b}")),
         (letter(), letter(), letter()).prop_map(|(a, b, c)| format!("[{a}{b}]?{c}")),
-        (letter(), letter(), letter()).prop_map(|(a, b, c)| format!("{a}{{{b},{c}}}*")),
+        (letter(), letter(), letter()).prop_map(|(a, b, c)| format!("{a}[!{b}{c}]*")),
         (letter(), letter()).prop_map(|(a, b)| format!("/{a}{b}*")),
     ];
     (any::<bool>(), body).prop_map(|(keep, body)| if keep { format!("!{body}") } else { body })

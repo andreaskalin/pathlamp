@@ -49,8 +49,10 @@ fn every_layout(md: &str) -> Vec<Drawn> {
                 let rules: Vec<&Line> = l.lines.iter().filter(is_rule).collect();
                 assert_eq!(rules.len(), 1, "{case}: not one rule line");
                 let mut before = rules[0].clone();
-                let at = before.runs.iter().position(|r| r.class == "rule");
-                let after = before.runs.split_off(at.expect("a rule run"));
+                let mut all: Vec<_> = before.runs.iter().cloned().collect();
+                let at = all.iter().position(|r| r.class == "rule");
+                let after = all.split_off(at.expect("a rule run"));
+                before.runs = all.into_iter().collect();
                 assert!(
                     after.iter().all(|r| r.class == "rule"),
                     "{case}: something after the rule: {:?}",

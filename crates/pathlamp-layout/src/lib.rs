@@ -147,6 +147,7 @@ mod plain;
 mod quote;
 #[cfg(test)]
 mod room_tests;
+mod runs;
 pub mod spacing;
 mod table;
 mod tokens;
@@ -166,6 +167,7 @@ pub use pieces::{
     pieces_with_tables,
 };
 pub use plain::{plain_lines, render_plain};
+pub use runs::{Runs, RunsIter};
 pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens, tokens_in};
 
@@ -256,7 +258,7 @@ pub enum TableStage {
 /// One row of output.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Line {
-    pub runs: Vec<Run>,
+    pub runs: Runs,
     /// The source text the line shows, markup included.
     pub source: Range,
     /// The innermost block the line belongs to.

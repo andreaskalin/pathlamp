@@ -70,6 +70,26 @@ impl<S: Clone> Checkpointed<S> {
         self.replayed
     }
 
+    /// Goes over one interval of the lines above `line`, up to the
+    /// next checkpoint, and keeps its state; `false` when there is
+    /// none to make at or before `line`, so that a request from there
+    /// replays fewer lines than an interval. A caller that may have to
+    /// stop asks this first, and whether to go on between the calls.
+    pub fn approach<H: Highlighter<State = S>>(
+        &mut self,
+        highlighter: &H,
+        lines: &[&str],
+        line: usize,
+    ) -> bool {
+        let next = (self.states.len() + 1) * self.interval;
+        if next > line.min(lines.len()) {
+            return false;
+        }
+        self.go_over(highlighter, lines, self.states.len(), next, |_, _| {});
+        self.replayed += self.interval;
+        true
+    }
+
     /// Highlights `lines[range]` (clamped to the lines there are),
     /// resuming from the nearest known checkpoint at or before
     /// `range.start`: one list of spans per line, relative to the line.
@@ -100,8 +120,28 @@ impl<S: Clone> Checkpointed<S> {
             return Vec::new();
         }
         let known = (range.start / self.interval).min(self.states.len());
-        let mut state = known.checked_sub(1).map(|k| self.states[k].clone());
         let mut out = Vec::with_capacity(end - range.start);
+        self.replayed += range.start - known * self.interval;
+        self.go_over(highlighter, lines, known, end, |at, line| {
+            if at >= range.start {
+                out.push(line);
+            }
+        });
+        out
+    }
+
+    /// Highlights the lines from the checkpoint `known`, 0 for the
+    /// start of the text, to `end`, keeping the states that are new at
+    /// the checkpoints passed, and hands each line to `take`.
+    fn go_over<H: Highlighter<State = S>>(
+        &mut self,
+        highlighter: &H,
+        lines: &[&str],
+        known: usize,
+        end: usize,
+        mut take: impl FnMut(usize, HighlightedLine),
+    ) {
+        let mut state = known.checked_sub(1).map(|k| self.states[k].clone());
         for (at, line) in lines
             .iter()
             .enumerate()
@@ -109,21 +149,19 @@ impl<S: Clone> Checkpointed<S> {
             .skip(known * self.interval)
         {
             let highlighted = highlighter.highlight(self.language, line, state.as_ref());
-            if at < range.start {
-                self.replayed += 1;
-            } else {
-                out.push(HighlightedLine {
+            take(
+                at,
+                HighlightedLine {
                     spans: highlighted.spans,
                     symbols: highlighted.symbols,
-                });
-            }
+                },
+            );
             let next = at + 1;
             if next.is_multiple_of(self.interval) && next / self.interval == self.states.len() + 1 {
                 self.states.push(highlighted.state.clone());
             }
             state = Some(highlighted.state);
         }
-        out
     }
 }
 
