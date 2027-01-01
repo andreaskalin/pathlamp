@@ -257,12 +257,18 @@ fn expected(d: &Document, l: &Layout, options: &LayoutOptions) -> Vec<BlockHeigh
         .iter()
         .map(|block| {
             let lines = of(&block.id);
+            let has_text =
+                |line: &&pathlamp_layout::Line| line.runs.iter().any(|run| !run.text.is_empty());
+            let shown: Vec<usize> = (0..lines.len()).filter(|&i| has_text(&lines[i])).collect();
+            let starts = shown.iter().enumerate().filter(|&(n, &i)| {
+                let of_heading = |run: &pathlamp_layout::Run| run.class.starts_with("heading.");
+                let is_first = n == 0 || lines[shown[n - 1]].block != lines[i].block;
+                is_first && lines[i].runs.iter().any(of_heading)
+            });
             BlockHeight {
                 height: lines.len(),
-                first_text: lines
-                    .iter()
-                    .position(|line| line.runs.iter().any(|run| !run.text.is_empty())),
-                heading_starts: Vec::new(),
+                first_text: shown.first().copied(),
+                heading_starts: starts.map(|(_, &i)| i).collect(),
                 widest: lines
                     .iter()
                     .map(|line| line_width(line, options))
@@ -273,12 +279,13 @@ fn expected(d: &Document, l: &Layout, options: &LayoutOptions) -> Vec<BlockHeigh
         .collect()
 }
 
-const PARTS: [&str; 5] = [
+const PARTS: [&str; 6] = [
     "A paragraph that is long enough to wrap where the view is narrow.\n",
     "```mermaid\nflowchart TD\n    a[Alpha] --> b[Beta]\n```\n",
     "- item\n\n  ```mermaid\n  flowchart TD\n      a[Alpha] --> b[Beta]\n  ```\n",
     "> ```mermaid\n> flowchart TD\n>     a[Alpha] --> b[Beta]\n> ```\n",
     "```rust\nfn main() {}\n```\n",
+    "> # Before\n>\n> - ```mermaid\n>   a\n>   ```\n>\n>   ## Between\n>\n>   ```mermaid\n>   b\n>   ```\n>\n> # After\n",
 ];
 
 /// The ids of the mermaid blocks of `d`, at any depth.

@@ -6,6 +6,7 @@
 mod draw_common;
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -13,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use draw_common::*;
 use pathlamp_core::Session;
+use pathlamp_core::jobs::State;
 use pathlamp_tui::{Event, EventLoop};
 use serde_json::{Value, json};
 
@@ -20,6 +22,11 @@ static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 /// All that was ever allocated.
 static TAKEN: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// How often this thread has allocated.
+    static OWN: Cell<usize> = const { Cell::new(0) };
+}
 
 struct Counting;
 
@@ -30,6 +37,7 @@ unsafe impl GlobalAlloc for Counting {
         let now = LIVE.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
         PEAK.fetch_max(now, Ordering::Relaxed);
         TAKEN.fetch_add(layout.size(), Ordering::Relaxed);
+        let _ = OWN.try_with(|own| own.set(own.get() + 1));
         // SAFETY: as the caller of this function promises.
         unsafe { System.alloc(layout) }
     }
@@ -136,6 +144,35 @@ fn a_file_of_one_megabyte_of_diagrams_is_viewed_within_the_bound() {
     assert!(file_of(95).len() > 1_000_000, "the premise");
     let peak = peak_of_viewing(95);
     assert!(peak <= BOUND, "{peak} bytes at the most");
+}
+
+/// The work of the main loop is counted in its allocations: each row that is
+/// laid out makes some hundred.
+#[test]
+fn a_turn_in_which_drawings_come_beside_the_screen_lays_none_of_them_out() {
+    let _counting = counting();
+    let text = "words\n\n".repeat(600) + &file_of(4);
+    let mut v = held(&text);
+    // To the end and back, which has the height of every block measured.
+    for notation in ["G", "g", "g"] {
+        key(&mut v.view, notation);
+    }
+    v.gate.open();
+    let mut most = 0;
+    let is_running = |view: &mut EventLoop| {
+        let jobs = view.session_mut().jobs_as_known().into_iter();
+        jobs.map(|(.., state)| state)
+            .any(|state| state == State::Running)
+    };
+    while is_running(&mut v.view) {
+        let before = OWN.with(Cell::get);
+        v.view.turn().unwrap();
+        most = most.max(OWN.with(Cell::get) - before);
+    }
+    println!("{most} allocations in a turn");
+    settle(&mut v.view);
+    assert!(drawings(&mut v.view).len() >= 4, "the premise");
+    assert!(most <= 50_000, "{most} allocations in a turn");
 }
 
 /// Once all is drawn that is drawn, a key draws nothing anew: it starts no
