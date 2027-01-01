@@ -254,6 +254,35 @@ fn with_no_screen_the_small_ones_after_a_large_one_are_drawn() {
     assert!(all_bytes(&drawn) <= all);
 }
 
+/// What is on the screen may change because a drawing came or went. One that was
+/// dropped is not made again for that, only once the reader moves.
+#[test]
+fn a_dropped_one_is_made_again_once_the_reader_moves() {
+    let unit = unit();
+    let (one, all) = (unit * 4, unit * 3 / 2);
+    let mut client = limited(smalls(2), one, all);
+    client.on_screen = ids(1, 1);
+    settled(&mut client, one, all);
+    client.on_screen = ids(2, 2);
+    client.has_moved = false;
+    // The first is dropped for the second when that comes.
+    settled(&mut client, one, all);
+    let begun = client.begun();
+    for screen in [1, 2, 1, 2, 1] {
+        client.on_screen = ids(screen, screen);
+        settled(&mut client, one, all);
+    }
+    assert_eq!(client.begun(), begun, "made again with no move");
+    for screen in [2, 1] {
+        client.on_screen = ids(screen, screen);
+        client.has_moved = true;
+        client.ask();
+        client.has_moved = false;
+        let drawn = settled(&mut client, one, all);
+        assert_eq!(drawn_ids(&client, &drawn), ids(screen, screen));
+    }
+}
+
 /// Under the limit all are drawn, wherever the screen is.
 #[test]
 fn what_there_is_room_for_is_all_drawn() {

@@ -114,7 +114,8 @@ pub(crate) fn refresh(session: &mut Session) {
         session.known_drawings(&document, width, measured, glyphs)
     } else {
         let on_screen = view.drawn_on_screen();
-        let (drawings, taken) = session.drawings_at(&document, width, measured, glyphs, &on_screen);
+        let (drawings, taken) =
+            session.drawings_at(&document, width, measured, glyphs, &on_screen, true);
         view_state(session).paced.taken = taken;
         drawings
     };

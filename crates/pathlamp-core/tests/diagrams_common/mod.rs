@@ -144,6 +144,8 @@ pub struct Client {
     pub width: usize,
     /// The blocks on the screen.
     pub on_screen: Vec<String>,
+    /// Whether the client says at each turn that the reader has moved.
+    pub has_moved: bool,
     /// One for each worker that has left its answer.
     pub wakes: Receiver<()>,
     /// How many drawings were begun.
@@ -177,6 +179,7 @@ impl Client {
             sources,
             width: 80,
             on_screen: Vec::new(),
+            has_moved: true,
             wakes,
             begun,
             _dir: dir,
@@ -187,7 +190,12 @@ impl Client {
     pub fn ask(&mut self) -> (Drawings, bool) {
         let (measured, glyphs) = (WidthOptions::default(), Glyphs::Unicode);
         let (session, document) = (&mut self.session, &self.document);
-        session.drawings(document, self.width, measured, glyphs, &self.on_screen)
+        let on_screen = self.on_screen.iter().map(|id| id.as_str().into());
+        let on_screen: Vec<DrawnId> = on_screen.collect();
+        let has_moved = self.has_moved;
+        session.drawings_at(
+            document, self.width, measured, glyphs, &on_screen, has_moved,
+        )
     }
 
     /// Those known already.

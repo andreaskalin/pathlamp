@@ -515,7 +515,7 @@ impl Session {
     ) -> (pathlamp_layout::Drawings, bool) {
         let whole = on_screen.iter().map(|block| block.as_str().into());
         let on_screen: Vec<DrawnId> = whole.collect();
-        self.drawings_at(document, width, measured, glyphs, &on_screen)
+        self.drawings_at(document, width, measured, glyphs, &on_screen, true)
     }
 
     /// The [`drawings`](Session::drawings) for a client that says which part of
@@ -530,6 +530,7 @@ impl Session {
         measured: WidthOptions,
         glyphs: Glyphs,
         on_screen: &[DrawnId],
+        _has_moved: bool,
     ) -> (pathlamp_layout::Drawings, bool) {
         let wanted = Wanted::Started(on_screen);
         Drawings::of_view(
