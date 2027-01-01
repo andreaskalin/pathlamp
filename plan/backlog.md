@@ -11,6 +11,12 @@ chooses which become stories.
 
 Those found before 2026-12-31 are stories in release 6 and term 7.
 
+* **Scripts that wait for a slow diagram keep others from being drawn.** Five `doc.draw` commands that wait for the same
+  slow diagram take all four places for drawing, and no other diagram on the screen is begun until it is done. Found
+  2026-12-31 by the review of diagrams-take-little-memory; older in part, by reading; new in 0.3, as diagrams are.
+* **A diagram whose drawing was cancelled is called wrong.** When the viewer's own job is ended with `job.cancel`, the next
+  `doc.draw` at that width answers `invalid` of a diagram that is right, and the viewer shows its source at that width from
+  then on. Found by the same review; older than it, by reading.
 * **Following a file of very long lines that is written often still fills the memory.** 200 lines of `.rs` of 19.9 kB each
   (3.9 MB), 60 appends 200 ms apart, end the viewer under a limit of 4 GB; as `.txt` it stays at 53 MB. A cancelled
   highlighting job looks at its flag every 500 lines, however long they are; pieces with a limit in bytes would mend it.
