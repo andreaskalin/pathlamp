@@ -1,16 +1,31 @@
 //! Where what a project keeps between runs is written.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use pathlamp_fs::{Kept, NotWritten, read_kept, write_kept};
+use pathlamp_fs::{Kept, LOCK_PATIENCE, NotWritten, read_kept, write_kept};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// The state directory of the session: the user's, which its owner
 /// sets ([`Session::set_state_dir`](crate::Session::set_state_dir)),
 /// or none, which a new session has and for which nothing is written.
-#[derive(Default)]
-pub(crate) struct StateDir(pub(crate) Option<PathBuf>);
+#[derive(Clone)]
+pub(crate) struct StateDir {
+    pub(crate) dir: Option<PathBuf>,
+    /// How long a command waits for the lock of another session; past it
+    /// the command writes without.
+    pub(crate) patience: Duration,
+}
+
+impl Default for StateDir {
+    fn default() -> StateDir {
+        StateDir {
+            dir: None,
+            patience: LOCK_PATIENCE,
+        }
+    }
+}
 
 /// What is kept of kind `kind` for the project `key`, in the file
 /// `<dir>/<kind>/<key>.json`, read whole.

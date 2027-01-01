@@ -45,17 +45,19 @@ impl NotWritten {
     }
 }
 
-/// How long a command waits for another session to have written.
+/// How long a command waits for another session to have written, unless
+/// its owner says otherwise.
 pub const LOCK_PATIENCE: Duration = Duration::from_millis(50);
 
 /// Takes the lock of what is kept of kind `kind` under the state
 /// directory `dir`, the file `<dir>/<kind>.lock`, which is to be held
 /// from the reading of such a file until it is written again, so that no
-/// other session writes between. Waits [`LOCK_PATIENCE`] at most;
-/// `None` is to go on without, as [`private::lock`] says.
-pub fn lock_kept(dir: &Path, kind: &str) -> Option<Lock> {
+/// other session writes between. Waits `patience` at most
+/// ([`LOCK_PATIENCE`] for a command); `None` is to go on without, as
+/// [`private::lock`] says.
+pub fn lock_kept(dir: &Path, kind: &str, patience: Duration) -> Option<Lock> {
     private::private_dir_all(dir).ok()?;
-    private::lock(&dir.join(format!("{kind}.lock")), LOCK_PATIENCE)
+    private::lock(&dir.join(format!("{kind}.lock")), patience)
 }
 
 /// Reads the state file at `file`, which `parse` makes something of, or

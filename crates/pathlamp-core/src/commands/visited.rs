@@ -10,7 +10,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pathlamp_command::{
@@ -107,10 +107,11 @@ fn entries(list: &Visited) -> Vec<Entry> {
 
 /// Puts the `paths` visited, oldest first, onto the list of each one's
 /// project, and writes each list changed.
-fn apply(paths: Vec<String>, lists: &mut Lists, dir: Option<&Path>) {
+fn apply(paths: Vec<String>, lists: &mut Lists, state: &StateDir) {
     if paths.is_empty() {
         return;
     }
+    let dir = state.dir.as_deref();
     let at = now();
     let visits: Vec<(String, String)> = paths
         .into_iter()
@@ -120,7 +121,7 @@ fn apply(paths: Vec<String>, lists: &mut Lists, dir: Option<&Path>) {
         })
         .collect();
     // From the reading to the writing no other session writes.
-    let _lock = dir.and_then(|dir| pathlamp_fs::lock_kept(dir, KIND));
+    let _lock = dir.and_then(|dir| pathlamp_fs::lock_kept(dir, KIND, state.patience));
     for (key, path) in visits {
         let held = list(lists, dir, &key);
         held.visited.push(&path, at);
@@ -146,11 +147,9 @@ pub(crate) fn record(registry: &mut Registry) {
     if paths.is_empty() {
         return;
     }
-    let dir = registry
-        .state::<StateDir>()
-        .and_then(|state| state.0.clone());
+    let state = registry.state::<StateDir>().cloned().unwrap_or_default();
     if let Some(lists) = registry.state_mut::<Lists>() {
-        apply(paths, lists, dir.as_deref());
+        apply(paths, lists, &state);
     }
 }
 
@@ -173,15 +172,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let paths = context.state_mut().take_visits();
             let root = default_root(context.state_mut());
             let key = pathlamp_fs::project_key(&root);
-            let dir: Option<PathBuf> = context
+            let state = context
                 .other_state::<StateDir>()
-                .and_then(|state| state.0.clone());
+                .map(|state| state.clone())
+                .unwrap_or_default();
             let lists = context
                 .other_state::<Lists>()
                 .expect("the visited slot is inserted at registration");
-            apply(paths, lists, dir.as_deref());
+            apply(paths, lists, &state);
             Ok::<Listed, Error>(Listed {
-                entries: entries(&list(lists, dir.as_deref(), &key).visited),
+                entries: entries(&list(lists, state.dir.as_deref(), &key).visited),
             })
         },
     )

@@ -1425,7 +1425,19 @@ impl Session {
         self.registry
             .state_mut::<StateDir>()
             .expect("the state directory slot is inserted at registration")
-            .0 = state_dir;
+            .dir = state_dir;
+    }
+
+    /// Sets how long a command waits for another session that is writing
+    /// in the state directory; past it the command writes all the same. A
+    /// test that writes at once from several sessions gives a longer
+    /// limit with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_state_patience(&mut self, patience: std::time::Duration) {
+        self.registry
+            .state_mut::<StateDir>()
+            .expect("the state directory slot is inserted at registration")
+            .patience = patience;
     }
 
     /// Raised each time a configuration option is set
