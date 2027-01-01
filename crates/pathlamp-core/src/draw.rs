@@ -356,6 +356,15 @@ impl Drawings {
         wanted: Wanted,
     ) -> (layout::Drawings, bool) {
         if !Self::are_wanted(registry) || document.kind != DocumentKind::Markdown {
+            // The client says it once, so it is noted though nothing is drawn.
+            if let Wanted::Started {
+                has_moved: true, ..
+            } = wanted
+                && let Some(drawings) = registry.state_mut::<Drawings>()
+                && let Some(known) = drawings.of.get_mut(&document.path)
+            {
+                known.let_dropped_return();
+            }
             return Default::default();
         }
         let has_images = Self::images_are_wanted(registry);
