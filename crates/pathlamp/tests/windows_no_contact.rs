@@ -611,6 +611,8 @@ struct Linked {
     /// The link, or the path behind it that names the trap.
     behind: PathBuf,
     document: String,
+    /// Why a trap that nobody contacted shows nothing, if so.
+    no_proof: Option<String>,
     _temp: tempfile::TempDir,
 }
 
@@ -657,6 +659,7 @@ impl Linked {
             behind: dir.join(named.replace('/', r"\")),
             document: document.to_str().unwrap().to_owned(),
             dir,
+            no_proof: None,
             _temp: temp,
         })
     }
@@ -666,6 +669,9 @@ impl Linked {
     fn contacted(&self) -> Result<bool, String> {
         if self.trap.count() > 0 {
             return Ok(true);
+        }
+        if let Some(why) = &self.no_proof {
+            return Err(why.clone());
         }
         let path = self.behind.clone();
         let looked = in_time(move || path.symlink_metadata().is_ok() && path.exists());
@@ -988,9 +994,10 @@ fn a_document_replaced_by_a_link_that_leads_away_is_not_followed() {
 }
 
 /// Asks for `method` about the open document, no path given, once the link is
-/// in its place. What it answers is printed: nothing else tells an answer that
-/// contacts nobody from a command that was not run.
+/// in its place. Only the refusal shows that the command was run and contacted
+/// nobody.
 fn ask_git_of_a_replaced_document(linked: &mut Linked, method: &str) {
+    linked.no_proof = Some(format!("{method} was not asked"));
     let session = session_name();
     let terminal = start(&["--session", &session, &linked.document], &[], None);
     wait(&terminal, "the document", |screen| {
@@ -1000,10 +1007,10 @@ fn ask_git_of_a_replaced_document(linked: &mut Linked, method: &str) {
     let output = ctl(&session, &[method, "--wait"]);
     let said = [output.stderr, output.stdout].concat();
     let said = String::from_utf8_lossy(&said).into_owned();
-    say(&format!(
-        "{method} answered: {}",
-        said.lines().next().unwrap_or("nothing")
-    ));
+    let first = said.lines().next().unwrap_or("nothing");
+    say(&format!("{method} answered: {first}"));
+    let refused = said.contains("another server");
+    linked.no_proof = (!refused).then(|| format!("{method} did not refuse the link: {first}"));
     type_keys(&terminal, "q");
 }
 
