@@ -385,7 +385,10 @@ impl ViewState {
         self.area_mut().set_laid_out(Vec::new());
     }
 
+    /// Lays the area out with what is `due`, which is no move of the reader
+    /// ([`crate::drawings::AskedFrom`]).
     fn lay_out_due(&mut self, due: Due) {
+        let has_moved = self.asked_from != Some(self.asks_from());
         let focus = self.area().focus.clone();
         let began = self.origin_rows();
         let held = self.places_to_keep();
@@ -394,6 +397,9 @@ impl ViewState {
         self.recount_origin(began);
         self.show_again(held);
         self.area_mut().focus = focus;
+        if !has_moved {
+            self.asked_from = Some(self.asks_from());
+        }
     }
 
     /// Lays the area out with the blocks that are open now as their source

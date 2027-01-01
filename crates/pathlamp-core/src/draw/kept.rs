@@ -98,6 +98,16 @@ impl Kept {
         }
     }
 
+    /// The reader has moved: a diagram that was dropped may be drawn again. The
+    /// drawings there are stay the same.
+    pub(super) fn let_dropped_return(&mut self) {
+        if self.of.let_dropped_return()
+            && let Some(made) = &mut self.made
+        {
+            made.plan = None;
+        }
+    }
+
     /// Finds out which of the diagrams that are not drawn there is room for within
     /// `limits`, once the drawings are made.
     pub(super) fn plan_within(&mut self, limits: Limits) {

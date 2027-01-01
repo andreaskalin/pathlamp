@@ -181,7 +181,11 @@ enum Known {
         bytes: usize,
     },
     /// A drawing of so many bytes that was dropped for the [`Limits`].
-    Dropped(usize),
+    Dropped {
+        bytes: usize,
+        /// Whether it is left so until the reader moves.
+        rests: bool,
+    },
     Not(NotDrawn),
 }
 
@@ -239,7 +243,11 @@ pub(crate) enum Wanted<'a> {
     Known,
     /// Also what has come since, with what is missing started: that of these,
     /// which are on the screen, first ([`Formulas::screen`]).
-    Started(&'a [DrawnId]),
+    Started {
+        on_screen: &'a [DrawnId],
+        /// Whether the reader has moved since the client asked last.
+        has_moved: bool,
+    },
     /// The same, but no pictures: for a caller that shows text.
     StartedText,
 }
@@ -353,10 +361,14 @@ impl Drawings {
         let has_images = Self::images_are_wanted(registry);
         Self::with(registry, |drawings, jobs| {
             drawings.has_images = has_images;
-            let on_screen = match wanted {
-                Wanted::Known => None,
-                Wanted::Started(on_screen) => Some(on_screen),
-                Wanted::StartedText => Some(&[][..]),
+            let (on_screen, has_moved) = match wanted {
+                Wanted::Known => (None, false),
+                Wanted::Started {
+                    on_screen,
+                    has_moved,
+                } => (Some(on_screen), has_moved),
+                // With no screen nothing shifts.
+                Wanted::StartedText => (Some(&[][..]), true),
             };
             // Not collected here: whoever turns the session has done it.
             let came = on_screen.is_some() && drawings.settle(jobs, Some(&document.path));
@@ -390,6 +402,10 @@ impl Drawings {
             };
             known.is_seen_at(on_screen);
             known.keep_within(limits);
+            // After that: what is dropped for the move itself may come back.
+            if has_moved {
+                known.let_dropped_return();
+            }
             let screen = known.formulas.screen(on_screen);
             if look.is_some() {
                 drawings.drop_over(document, &screen);
@@ -1186,7 +1202,7 @@ impl Text {
         match &self.answers.last()?.1 {
             Known::Drawn { drawing, .. } => Some(Ok(Arc::clone(drawing))),
             Known::Not(why) => Some(Err(*why)),
-            Known::Dropped(_) => None,
+            Known::Dropped { .. } => None,
         }
     }
 
@@ -1245,7 +1261,7 @@ impl Text {
     fn known(&self, size: Size) -> Option<Arc<TextDrawing>> {
         match self.at(self.room(size))? {
             Known::Drawn { drawing, .. } => Some(Arc::clone(drawing)),
-            Known::Dropped(_) | Known::Not(_) => None,
+            Known::Dropped { .. } | Known::Not(_) => None,
         }
     }
 }

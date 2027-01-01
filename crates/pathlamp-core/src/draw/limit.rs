@@ -10,8 +10,15 @@
 //!
 //! **What a drawing takes is known once it is made.** One that is dropped leaves
 //! its size behind ([`Known::Dropped`]), so it is made again only when there is
-//! room for it, and never without end: the order is that of the screen, and
-//! what comes before a drawing in it is not pushed out by it.
+//! room for it: the order is that of the screen, and what comes before a drawing
+//! in it is not pushed out by it.
+//!
+//! **Never without end.** That order alone does not see to it, since what is on
+//! the screen depends on what is drawn: a drawing has other rows than its source.
+//! So one that was dropped rests until the reader moves. The client says when that
+//! is, as it says what is on the screen; nothing here finds it out. Between two
+//! moves each is then made once at a size, and once more if the first of them had
+//! it dropped.
 
 use std::collections::HashSet;
 
@@ -100,8 +107,11 @@ impl Diagrams {
                     continue;
                 }
                 Some(Known::Drawn { bytes, .. }) => (*bytes, true),
-                Some(Known::Dropped(bytes)) => {
+                Some(Known::Dropped { bytes, rests }) => {
                     has_dropped = true;
+                    if *rests {
+                        continue;
+                    }
                     (*bytes, false)
                 }
                 Some(Known::Not(_)) => continue,
@@ -131,7 +141,8 @@ impl Diagrams {
         plan
     }
 
-    /// Drops all drawings but those there is room for within `limits`.
+    /// Drops all drawings but those there is room for within `limits`. They rest
+    /// until [`let_dropped_return`](Diagrams::let_dropped_return).
     pub(super) fn drop_drawings_over(&mut self, limits: Limits) {
         let plan = self.plan(limits);
         for (at, text) in self.texts.iter_mut().enumerate() {
@@ -141,10 +152,23 @@ impl Diagrams {
                 if let Known::Drawn { bytes, .. } = known
                     && !has_room
                 {
-                    *known = Known::Dropped(*bytes);
+                    *known = Known::Dropped {
+                        bytes: *bytes,
+                        rests: true,
+                    };
                 }
             }
         }
+    }
+
+    /// Has the drawings that were dropped made again where there is room for
+    /// them. Whether one rested.
+    pub(super) fn let_dropped_return(&mut self) -> bool {
+        let answers = self.texts.iter_mut().flat_map(|text| &mut text.answers);
+        answers.fold(false, |rested, (_, known)| match known {
+            Known::Dropped { rests, .. } => std::mem::take(rests) || rested,
+            _ => rested,
+        })
     }
 
     /// Drops the drawings that alone take more than `one`, in bytes.
@@ -154,7 +178,10 @@ impl Diagrams {
             if let Known::Drawn { bytes, .. } = known
                 && *bytes > one
             {
-                *known = Known::Dropped(*bytes);
+                *known = Known::Dropped {
+                    bytes: *bytes,
+                    rests: false,
+                };
             }
         }
     }
@@ -170,7 +197,7 @@ impl Diagrams {
         rooms.cells.get(&id.block).is_some_and(|&width| {
             let text = &self.texts[*at];
             let known = text.at(text.room(Size { width, glyphs }));
-            matches!(known, Some(Known::Dropped(bytes)) if *bytes > one)
+            matches!(known, Some(Known::Dropped { bytes, .. }) if *bytes > one)
         })
     }
 }

@@ -502,7 +502,8 @@ impl Session {
     /// (`LayoutOptions::drawings`). Those that are missing are started as
     /// jobs (`doc.draw`), the blocks `on_screen` first, with all formulas in
     /// them; a client asks again when a job has ended. With them whether one
-    /// had come since it asked last, or was started now. None while
+    /// had come since it asked last, or was started now. Each time is as after a
+    /// move of the reader ([`drawings_at`](Session::drawings_at)). None while
     /// `view.draw` is false. Not part of the command API.
     #[doc(hidden)]
     pub fn drawings(
@@ -520,8 +521,11 @@ impl Session {
 
     /// The [`drawings`](Session::drawings) for a client that says which part of
     /// a paragraph is `on_screen`, by places in it: of a long one only the
-    /// formulas that begin at one of them are first. Not part of the command
-    /// API.
+    /// formulas that begin at one of them are first. It also says whether the
+    /// reader `has_moved` since it asked last, or chose another size or text,
+    /// and not only the layout, which changes when drawings come: a diagram
+    /// that was dropped for want of room is not drawn again before that. Not
+    /// part of the command API.
     #[doc(hidden)]
     pub fn drawings_at(
         &mut self,
@@ -530,9 +534,12 @@ impl Session {
         measured: WidthOptions,
         glyphs: Glyphs,
         on_screen: &[DrawnId],
-        _has_moved: bool,
+        has_moved: bool,
     ) -> (pathlamp_layout::Drawings, bool) {
-        let wanted = Wanted::Started(on_screen);
+        let wanted = Wanted::Started {
+            on_screen,
+            has_moved,
+        };
         Drawings::of_view(
             &mut self.registry,
             document,
