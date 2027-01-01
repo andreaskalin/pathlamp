@@ -13,8 +13,11 @@
 //! on a thread named `hostile-worker` and numbered from 1 per run; then
 //! `title-allow` (`title::allow(true)`), `title=TEXT` (`title::set`
 //! with `TEXT`) and `hold` (`lifecycle::hold` with [`HOLDING`] until
-//! `q`, Ctrl-Z suspending); then `keys` (raw mode, bracketed paste, and
-//! a line per input [`Reader`] gives, until `q`; then, when standard
+//! `q`, Ctrl-Z suspending) and `hold-as-the-viewer` (the same line until
+//! `q`, with the keys from [`Reader`], as the viewer has them: `hold` reads
+//! them through crossterm, which on macOS waits inside a read, so that a
+//! continue in the background stops the process again); then `keys` (raw
+//! mode, bracketed paste, and a line per input [`Reader`] gives, until `q`; then, when standard
 //! input is not a terminal, what it holds) and `keys-beside-a-document`
 //! (this program again with `keys`, its standard input a pipe with
 //! [`DOCUMENT`]); `limit=MS`
@@ -122,6 +125,19 @@ fn say(line: &str) -> io::Result<()> {
         .collect();
     let mut stdout = io::stdout().lock();
     write!(stdout, "{line}\r\n").and_then(|()| stdout.flush())
+}
+
+/// Says [`HOLDING`] and takes keys from [`Reader`] until `q`.
+fn hold_as_the_viewer() -> io::Result<()> {
+    let mut reader = Reader::open()?;
+    say(HOLDING)?;
+    loop {
+        if let Input::Event(Event::Key(key)) = reader.read()?
+            && key.code == KeyCode::Char('q')
+        {
+            return Ok(());
+        }
+    }
 }
 
 /// Takes raw mode and bracketed paste, says `ready`, and writes what
@@ -997,6 +1013,7 @@ fn main() -> ExitCode {
             }
             "show" => show_pictures(),
             "hold" => lifecycle::hold(HOLDING, 'q'),
+            "hold-as-the-viewer" => hold_as_the_viewer(),
             "keys" => report_keys(),
             "keys-beside-a-document" => report_keys_beside_a_document(),
             _ if step.starts_with("cell=") => {

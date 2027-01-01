@@ -372,6 +372,12 @@ fn read(mut device: tty::InputDevice, chunks: &Sender<Chunk>) {
         let outputs = match result {
             Ok(outputs) => outputs,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            // In the background. The wait would say at once that there is
+            // something, for as long as nobody else takes it.
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(PAUSE_SLICE);
+                continue;
+            }
             Err(error) => {
                 let _ = chunks.send(Chunk::Failed(error));
                 return;

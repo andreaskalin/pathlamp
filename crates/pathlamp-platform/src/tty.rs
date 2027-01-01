@@ -146,7 +146,10 @@ impl InputDevice {
     /// Takes what is there, in order, after [`InputDevice::wait`] said
     /// so. Empty when it was nothing to a terminal's reader, as the
     /// release of a key on Windows. The end is an
-    /// [`io::ErrorKind::UnexpectedEof`] error.
+    /// [`io::ErrorKind::UnexpectedEof`] error. Off Windows, an
+    /// [`io::ErrorKind::WouldBlock`] error while the process is in the
+    /// background: what was typed is not for it, and [`InputDevice::wait`] may
+    /// say again at once that there is something.
     ///
     /// Resizes come from here on Windows only; on a Unix they are the
     /// signal [`Winch`](crate::signals::Signal::Winch).
@@ -359,13 +362,61 @@ mod imp {
 
         pub fn read(&mut self) -> io::Result<Vec<Output>> {
             let mut buffer = [0; 4096];
-            match self.0.read(&mut buffer)? {
+            let read = without_stop_for_reading(|| self.0.read(&mut buffer));
+            match read.map_err(|error| or_from_the_background(error, &self.0))? {
                 0 => Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
                     "the terminal input ended",
                 )),
                 n => Ok(vec![Output::Bytes(buffer[..n].to_vec())]),
             }
+        }
+    }
+
+    /// Runs `read` with `SIGTTIN` blocked on this thread. The system then
+    /// answers a read of the terminal from the background with `EIO`, where it
+    /// would stop the whole process. A look before the read would not do: the
+    /// process may be stopped, and continued in the background, between them.
+    fn without_stop_for_reading<T>(read: impl FnOnce() -> T) -> T {
+        let mut reading = MaybeUninit::uninit();
+        let mut before = MaybeUninit::uninit();
+        // SAFETY: sigemptyset and the first call of pthread_sigmask set the
+        // sets they are given, and cannot fail with these arguments; the mask
+        // put back is the one that was there.
+        unsafe {
+            libc::sigemptyset(reading.as_mut_ptr());
+            libc::sigaddset(reading.as_mut_ptr(), libc::SIGTTIN);
+            libc::pthread_sigmask(libc::SIG_BLOCK, reading.as_ptr(), before.as_mut_ptr());
+            let result = read();
+            libc::pthread_sigmask(libc::SIG_SETMASK, before.as_ptr(), std::ptr::null_mut());
+            result
+        }
+    }
+
+    /// `error` of a read of `terminal`, or [`io::ErrorKind::WouldBlock`] when
+    /// it was one from the background, of a job that its shell can bring back or
+    /// has brought back since. The system says `EIO` then, and also when the
+    /// terminal is gone, which has no foreground any more, or the shell that
+    /// started the process is: nothing will ever be read then, and the error
+    /// stays as it is. Of a shell further up (`git log`, whose pager this is)
+    /// nothing is known here: without it the job waits until the terminal is
+    /// gone.
+    pub fn or_from_the_background(error: io::Error, terminal: &File) -> io::Error {
+        if error.raw_os_error() != Some(libc::EIO) {
+            return error;
+        }
+        // SAFETY: none of these has a memory-safety precondition.
+        let (foreground, own, has_shell) = unsafe {
+            (
+                libc::tcgetpgrp(terminal.as_raw_fd()),
+                libc::getpgrp(),
+                libc::getsid(libc::getppid()) == libc::getsid(0),
+            )
+        };
+        if foreground == own || (foreground >= 0 && has_shell) {
+            io::ErrorKind::WouldBlock.into()
+        } else {
+            error
         }
     }
 
@@ -984,5 +1035,37 @@ mod tests {
         }
         reader.read_exact(&mut [0; 4]).unwrap();
         assert!(took(&writer) < Duration::from_millis(200));
+    }
+
+    /// As when the terminal is gone: nobody is to try again for ever.
+    #[test]
+    fn an_error_of_what_is_no_terminal_is_not_taken_for_the_background() {
+        let (reader, _writer) = std::io::pipe().unwrap();
+        let reader = File::from(std::os::fd::OwnedFd::from(reader));
+        let error = io::Error::from_raw_os_error(libc::EIO);
+        let error = imp::or_from_the_background(error, &reader);
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+
+    /// Programs that are started get the mask of the thread that starts them.
+    #[test]
+    fn a_read_leaves_the_signals_of_its_thread_as_they_were() {
+        use std::io::Write;
+
+        // SAFETY: an all-zero set is valid; it is overwritten.
+        let blocked = || unsafe {
+            let mut now: libc::sigset_t = std::mem::zeroed();
+            libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut now);
+            libc::sigismember(&now, libc::SIGTTIN) == 1
+        };
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let mut device = InputDevice::from(File::from(std::os::fd::OwnedFd::from(reader)));
+        writer.write_all(b"key").unwrap();
+        assert!(!blocked());
+        device.read().unwrap();
+        assert!(!blocked(), "after a read");
+        drop(writer);
+        device.read().unwrap_err();
+        assert!(!blocked(), "after the end");
     }
 }
