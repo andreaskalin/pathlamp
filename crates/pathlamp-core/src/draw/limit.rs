@@ -4,7 +4,9 @@
 //! limit and all of a document have one together ([`Limits`]). There is room for
 //! them in this order: those on the screen, then the others from there
 //! outwards. One that does not fit is passed over on the screen; beside it, it is
-//! the end, and what is farther away is not drawn beforehand.
+//! the end, and what is farther away is not drawn beforehand. With no screen
+//! (`pathlamp render`) the order is that of the document, and each that does not
+//! fit is passed over.
 //!
 //! **What a drawing takes is known once it is made.** One that is dropped leaves
 //! its size behind ([`Known::Dropped`]), so it is made again only when there is
@@ -108,7 +110,7 @@ impl Diagrams {
                 continue;
             }
             if taken + bytes > limits.all {
-                if is_on_screen {
+                if is_on_screen || self.on_screen.is_empty() {
                     continue;
                 }
                 break;
