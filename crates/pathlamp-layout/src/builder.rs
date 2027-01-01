@@ -363,6 +363,11 @@ pub(crate) struct Builder<'a> {
     /// Whether [`Builder::code_rooms`] is all that is wanted: the text of a
     /// paragraph, which has no part in them, is left out.
     pub only_rooms: bool,
+    /// Whether the lines are only to be measured: of the rows of a drawing the
+    /// widest stands for them all, and [`Builder::rows_left_out`] has the others.
+    pub only_heights: bool,
+    /// After how many lines rows of a drawing were left out, and how many.
+    pub rows_left_out: Vec<(usize, usize)>,
     open: Option<Open>,
     /// The classes and links of the items collected.
     names: Names,
@@ -403,6 +408,8 @@ impl<'a> Builder<'a> {
             code_blocks: Vec::new(),
             code_rooms: Vec::new(),
             only_rooms: false,
+            only_heights: false,
+            rows_left_out: Vec::new(),
             open: None,
             names: Names::default(),
             styles: Styles::default(),
