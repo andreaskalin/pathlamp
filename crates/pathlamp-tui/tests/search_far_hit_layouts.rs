@@ -251,6 +251,9 @@ proptest! {
         // The scroll the view was switched to with, and whether its size is
         // the same since.
         let mut arrived = (0, true);
+        // The scroll that the last step but a new size left: a window too
+        // wide for it shows less of it, and a narrower one all of it again.
+        let mut kept = 0;
         let mut reader = doc.clone().open();
         for (step, n) in &steps {
             let before = reader.sideways();
@@ -279,13 +282,16 @@ proptest! {
                     asked.size = SIZES[n % 3];
                     resize(&mut reader, asked.size);
                     arrived.1 = false;
-                    before
+                    kept
                 }
                 _ => {
                     reader.ok("view.hscroll", json!({ "offset": n }));
                     *n
                 }
             };
+            if *step != 4 {
+                kept = reader.sideways();
+            }
             prop_assert_eq!(
                 reader.shown(), asked.afresh(&doc, sideways),
                 "{} {:?}, {:?}, scrolled to {}", doc.name, &steps, asked, sideways
