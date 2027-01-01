@@ -81,7 +81,7 @@ fn every_way_of_matching_reaches_over_the_line_end() {
         let matcher = Matcher::new(&regex(r"foo[\s\S]*?bar")).unwrap();
         let store = TextStore::from_bytes(text.as_bytes());
         let lines = matching_lines(&store, &regex(r"foo[\s\S]*?bar")).unwrap();
-        assert_eq!(matcher.lines(&store), lines);
+        assert_eq!(matcher.lines(&store, || true).unwrap(), lines);
         let numbers: Vec<usize> = lines.iter().map(|l| l.line).collect();
         assert_eq!(numbers, [2, 3], "{end:?}");
 

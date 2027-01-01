@@ -126,7 +126,7 @@ pub struct MatchedLine {
 /// The lines of `text` that `query` matches in, in source order, each
 /// once. A match across lines puts every line it touches in the list.
 pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine>, PatternError> {
-    Ok(Matcher::new(query)?.lines(text))
+    Ok(Matcher::new(query)?.all_lines(text))
 }
 
 /// A query compiled once, for matching many texts: what a project
@@ -193,10 +193,24 @@ impl Matcher {
             .map_or_else(Vec::new, |regex| ranges(regex, text))
     }
 
-    /// What [`matching_lines`] gives for this matcher's query.
-    pub fn lines(&self, text: &TextStore) -> Vec<MatchedLine> {
+    /// What [`matching_lines`] gives for this matcher's query. `keep_going`
+    /// is asked as by [`Matcher::overlapping`].
+    pub fn lines(
+        &self,
+        text: &TextStore,
+        mut keep_going: impl FnMut() -> bool,
+    ) -> Result<Vec<MatchedLine>, Stopped> {
+        let Some(regex) = &self.regex else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for piece in self.pieces(text, &(0..usize::MAX), Direction::Forward) {
+            for span in shown::matches(regex, text, piece, &mut keep_going) {
+                found.push(span?);
+            }
+        }
         let mut lines: Vec<MatchedLine> = Vec::new();
-        for range in self.find(text) {
+        for range in with_positions(text, found) {
             let last = if range.end.col == 1 && range.end.line > range.start.line {
                 range.end.line - 1
             } else {
@@ -213,7 +227,12 @@ impl Matcher {
                 }
             }
         }
-        lines
+        Ok(lines)
+    }
+
+    /// [`Matcher::lines`] to its end.
+    pub(crate) fn all_lines(&self, text: &TextStore) -> Vec<MatchedLine> {
+        self.lines(text, || true).expect("it is never told to stop")
     }
 }
 
@@ -334,7 +353,7 @@ mod tests {
             };
             let matcher = Matcher::new(&query).unwrap();
             assert_eq!(
-                matcher.lines(&text),
+                matcher.lines(&text, || true).unwrap(),
                 matching_lines(&text, &query).unwrap(),
                 "{pattern}"
             );

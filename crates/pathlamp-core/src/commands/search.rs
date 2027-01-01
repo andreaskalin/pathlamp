@@ -12,14 +12,14 @@ use pathlamp_model::{
     Block, Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{
-    Direction, Matcher, PatternError, Query, Reached, Session, matching_lines, overlapping,
+    Direction, MatchedLine, Matcher, PatternError, Query, Reached, Session, overlapping,
 };
 use pathlamp_text::{Pos, PosSpec, Range, RangeSpec, TextError, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc;
-use super::open::{LiveSearch, Open};
+use super::open::{LiveSearch, Open, Patience, with_patience};
 use super::text::{CaseParam, ModeParam, invalid_pattern, query};
 use crate::searcher::{Question, What};
 
@@ -438,20 +438,51 @@ pub fn typed_fault(registry: &mut Registry) -> Result<Option<Error>, Error> {
     Ok(fault.map(invalid_pattern))
 }
 
-/// What `search.filter_lines` with `params` refuses its pattern with, when
-/// `mode`, `case` and `word` are among them; `None` when it takes the
-/// pattern. For a command handler of the client that has something to do
-/// before it filters. Not part of the command API.
+/// What `search.filter_lines` with `params` shows of the document `path`:
+/// found, and nothing is changed yet. `None` when it is not open; the
+/// pattern compiles then too. For a command handler of the client that has
+/// something to do before the list is shown ([`show_lines`], or
+/// [`filter_now`] once the document is open). Not part of the command API.
 ///
 /// # Errors
 ///
-/// `params` that are not those of the command.
+/// That of the command for its pattern, `params` that are not its own, and
+/// when the command is put back ([`is_put_back`](super::is_put_back)).
 #[doc(hidden)]
-pub fn filter_fault(params: &serde_json::Value) -> Result<Option<Error>, Error> {
+pub fn find_lines(
+    registry: &mut Registry,
+    path: &str,
+    params: &serde_json::Value,
+) -> Result<Option<FoundLines>, Error> {
     let p = FilterParams::deserialize(params)
         .map_err(|e| Error::invalid_params("search.filter_params", e.to_string()))?;
-    let query = filter_query(p, Query::default());
-    Ok(Matcher::new(&query).err().map(invalid_pattern))
+    let open = open_of(registry)?;
+    if let Some(document) = open.get(path).cloned() {
+        return lines_in(open, &document, p).map(Some);
+    }
+    Matcher::new(&filter_query(p, Query::default())).map_err(invalid_pattern)?;
+    Ok(None)
+}
+
+/// Shows `found` as `search.filter_lines` does. For a command handler of the
+/// client. Not part of the command API.
+#[doc(hidden)]
+pub fn show_lines(registry: &mut Registry, found: &FoundLines) -> Result<(), Error> {
+    show_found(open_of(registry)?, found);
+    Ok(())
+}
+
+/// Runs `search.filter_lines` with `params` and waits for its answer, also
+/// when a key runs it: for one that has changed something already. For a
+/// command handler of the client. Not part of the command API.
+#[doc(hidden)]
+pub fn filter_now(
+    registry: &mut Registry,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, Error> {
+    with_patience(registry, Patience::Command, |registry| {
+        registry.dispatch("search.filter_lines", params)
+    })
 }
 
 /// What `p` looks for, with the options of `live` for those it leaves out.
@@ -696,41 +727,83 @@ fn listed_targets(document: &Document) -> Option<Vec<Option<String>>> {
     listed.then(|| document.blocks.iter().map(target).collect())
 }
 
+/// The lines that a filter has found, of the document or file at `path`.
+#[doc(hidden)]
+pub struct FoundLines {
+    path: String,
+    lines: Vec<MatchedLine>,
+    /// Those of [`listed_targets`].
+    targets: Option<Vec<Option<String>>>,
+}
+
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
-    let (path, text, targets) = match &p.path {
-        Some(given) => {
-            if let Some(document) = doc::open_document(open, given) {
-                let targets = listed_targets(document);
-                (document.path.clone(), document.text.clone(), targets)
-            } else {
-                let path = doc::resolve(given)?;
-                let text = doc::read(open, &path)?;
-                (path, text, None)
-            }
-        }
-        None => {
-            let document = open
-                .current()
-                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
-            let targets = listed_targets(document);
-            (document.path.clone(), document.text.clone(), targets)
+    let document = match &p.path {
+        Some(given) => doc::open_document(open, given),
+        None => Some(
+            open.current()
+                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?,
+        ),
+    };
+    let found = if let Some(document) = document.cloned() {
+        lines_in(open, &document, p)?
+    } else {
+        let path = doc::resolve(p.path.as_deref().unwrap_or_default())?;
+        let text = doc::read(open, &path)?;
+        FoundLines {
+            lines: matching_lines(open, &path, text, false, p)?,
+            path,
+            targets: None,
         }
     };
+    Ok(Filtered {
+        document: show_found(open, &found),
+    })
+}
+
+/// What `p` shows of the open `document`.
+fn lines_in(open: &mut Open, document: &Document, p: FilterParams) -> Result<FoundLines, Error> {
+    let path = document.path.clone();
+    Ok(FoundLines {
+        lines: matching_lines(open, &path, document.text.clone(), true, p)?,
+        path,
+        targets: listed_targets(document),
+    })
+}
+
+/// The lines that `p` looks for in `text`, that of `path`, which `is_open` or
+/// was read for it.
+fn matching_lines(
+    open: &mut Open,
+    path: &str,
+    text: TextStore,
+    is_open: bool,
+    p: FilterParams,
+) -> Result<Vec<MatchedLine>, Error> {
     let live = open
         .live_search()
         .filter(|live| live.start.path == path)
         .map(|live| live.session.query().clone())
         .unwrap_or_default();
-    let query = filter_query(p, live);
-    let lines = matching_lines(&text, &query).map_err(invalid_pattern)?;
+    let what = What::Lines(filter_query(p, live));
+    let lines = open.lines(Question { text, what }, is_open)?;
+    lines.map_err(invalid_pattern)
+}
+
+/// Makes the list of the lines `found` the current document.
+fn show_found(open: &mut Open, found: &FoundLines) -> Arc<Document> {
+    let FoundLines {
+        path,
+        lines,
+        targets,
+    } = found;
     let entries: Vec<Entry> = lines
         .iter()
         .map(|l| Entry {
             text: l.text.clone(),
-            target: match &targets {
+            target: match targets {
                 Some(listed) => listed.get(l.line - 1).cloned().flatten(),
                 None => Some(target_of(
-                    &path,
+                    path,
                     Some(LinePos {
                         line: l.line,
                         col: 1,
@@ -742,18 +815,16 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
     let document = results_document(format!("{FILTERED}{path}"), &entries);
     // The lines of a generated document are those of what it was made for,
     // and the links kept from a list are the words of whoever made that.
-    let source = open.get(&path).filter(|_| targets.is_some());
+    let source = open.get(path).filter(|_| targets.is_some());
     let by_reader = source.is_some_and(|source| open.written(source).by_reader());
-    let project = open.project_of(&path).or_else(|| Path::new(&path).parent());
+    let project = open.project_of(path).or_else(|| Path::new(path).parent());
     match project.map(Path::to_path_buf) {
         _ if by_reader => open.jump_named(document),
         Some(project) => open.jump_derived_for(document, &project),
         None => open.jump_derived(document),
     };
     let document = open.current().expect("a jump makes the document current");
-    Ok(Filtered {
-        document: Arc::clone(document),
-    })
+    Arc::clone(document)
 }
 
 /// One line of a `results` document.

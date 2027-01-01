@@ -8,6 +8,8 @@
 //! happens before them, so the reference gets it first and the waiting
 //! keys when the search is let go.
 //!
+//! `&` and its Enter are among the keys (filter-beside-the-loop, release 5).
+//!
 //! Left out, because nothing settles what they are to give: `N`, an Enter
 //! or an `n` behind an Enter that waits, and a move or a close by another
 //! client while keys wait (those have tests of their own in
@@ -26,6 +28,8 @@ use serde_json::{Value, json};
 enum Step {
     /// `/`, or `?` when backward.
     Open(bool),
+    /// `&`, which asks for the lines to show.
+    Filter,
     /// A character of the pattern.
     Char(char),
     Backspace,
@@ -46,6 +50,7 @@ enum Step {
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         3 => any::<bool>().prop_map(Step::Open),
+        2 => Just(Step::Filter),
         6 => prop_oneof![Just('a'), Just('b')].prop_map(Step::Char),
         1 => Just(Step::Backspace),
         3 => Just(Step::Enter),
@@ -98,6 +103,9 @@ impl Twins {
         let mut held = Viewer::held(&text(0, 0));
         let mut instant = Viewer::instant(&text(0, 0));
         for view in [&mut held, &mut instant] {
+            let asks = "prompt.open kind=lines";
+            let params = json!({ "keys": "&", "command": asks, "context": "document" });
+            view.run("keys.bind", params);
             view.key("/");
             view.type_keys("ab");
             view.key("enter");
@@ -140,6 +148,11 @@ impl Twins {
         match *step {
             Step::Open(backward) if !self.prompt => {
                 self.key(if backward { "?" } else { "/" });
+                self.prompt = true;
+                self.typed = 0;
+            }
+            Step::Filter if !self.prompt => {
+                self.key("&");
                 self.prompt = true;
                 self.typed = 0;
             }
@@ -188,6 +201,8 @@ impl Twins {
                     let path = view.path.clone();
                     view.run("nav.goto", json!({ "path": path, "line": line }));
                 }
+                // The marks, when that was from a list to the file.
+                self.release();
             }
             Step::Release => self.release(),
             _ => {}

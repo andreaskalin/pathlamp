@@ -26,17 +26,32 @@ so that no key can lock my viewer.
 
 ## Acceptance criteria
 
-- [ ] `&`, a pattern and Enter while the search is held: "searching..." is shown and a key waits; after it the
+- [x] `&`, a pattern and Enter while the search is held: "searching..." is shown and a key waits; after it the
       screen is that of a search answered at once.
-- [ ] Escape while it waits: no list, the history as before, the prompt closed; with the directory pane focused the
+- [x] Escape while it waits: no list, the history as before, the prompt closed; with the directory pane focused the
       focus is still there.
-- [ ] A pattern that does not compile, a reload and a close while it is held end as for a search answered at once.
-- [ ] `:search.filter_lines`, and a key bound to it, wait in the same way.
-- [ ] `search.filter_lines` with the `path` of a file that is not open is answered, by a key and by a request.
-- [ ] In the program: `&name.*zzz|` on 1 MB in one line, then Escape and `q`, ends it.
+- [x] A pattern that does not compile, a reload and a close while it is held end as for a search answered at once.
+- [x] `:search.filter_lines`, and a key bound to it, wait in the same way.
+- [x] `search.filter_lines` with the `path` of a file that is not open is answered, by a key and by a request.
+- [x] In the program: `&name.*zzz|` on 1 MB in one line, then Escape and `q`, ends it.
 
 ## Execution notes
 
 * **Crates:** pathlamp-search, pathlamp-core, pathlamp-tui; a test in pathlamp
 * **Depends on:** nothing
 * **Points:** 3. **Model:** opus (the main loop: a command that is put back); one agent, since the way is that of `/`
+
+## As built (2027-01-01)
+
+* The worker has a question of its own for the lines that match, and `Matcher::lines` stops when told. `search.filter_lines`
+  is put back as `prompt.accept` is, so `&`, `:` and a key bound to it wait as `/` does. Beside the directory pane the lines
+  are found before the focus moves, and `filter_fault` is gone.
+* **Other than planned:** a request finds its lines on the spot, as before, and not through `Open::answer` with
+  `settled()`. It would else wait for a slow `/` that the reader is typing, which it never did.
+* **Known limits:** the lines are still looked for on the loop when the file is not open: with `path`, and for `&` beside
+  the directory pane when another client has closed the file. Noted in file-searches-beside-the-loop (release 6).
+* A search of lines takes as long as before, within some 15 % (release build, 10 MB and 300 small files, four patterns).
+
+**Verified** 2027-01-01 by the orchestrator: `xtask red` 2 of 2; the tests of pathlamp-search, pathlamp-core and pathlamp-tui and
+the viewer's in the program. The opus review compared 240 random cases with `main` and found no fault; the three tests it missed
+are added, each shown to fail without what it guards.

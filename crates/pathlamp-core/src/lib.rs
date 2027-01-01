@@ -38,12 +38,12 @@ mod written;
 pub use aside::drop_aside;
 pub use commands::named_file;
 pub use commands::{
-    ChangeSink, Edition, EditorEnv, FilledList, GitLimits, Handoff, Handover, KeyFeed, Opener,
-    PairedSend, PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer, SearchTrail,
-    SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory, check_untyped, filter_fault,
-    held_history_entry, highlight_starting_in, highlight_starting_in_any, hold_history_entry,
-    is_put_back, listed_panes, repeat_search, search_number, send_to_paired, type_search,
-    typed_fault,
+    ChangeSink, Edition, EditorEnv, FilledList, FoundLines, GitLimits, Handoff, Handover, KeyFeed,
+    Opener, PairedSend, PaneJob, PaneRow, PaneSend, Ran, Register, RenameError, Renamer,
+    SearchTrail, SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory, check_untyped, filter_now,
+    find_lines, held_history_entry, highlight_starting_in, highlight_starting_in_any,
+    hold_history_entry, is_put_back, listed_panes, repeat_search, search_number, send_to_paired,
+    show_lines, type_search, typed_fault,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use draw::{Drawable, ImageStep, drawable, drawables, is_within_a_line};

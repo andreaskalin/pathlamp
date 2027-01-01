@@ -24,7 +24,7 @@ is published moves to [milestone 6](milestone-6-left-from-0-3.md) (P136).
 * [x] [A cursor on the first letter of a heading stays there over a reload](milestone-5-after-0-2/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
 * [x] [The test with a pipe on standard input does not race on macOS](milestone-5-after-0-2/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
 * [x] [The view and the session are on one line when the line left is blank now](milestone-5-after-0-2/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
-* [ ] [A pattern to filter on never holds the viewer](milestone-5-after-0-2/filter-beside-the-loop.md) — 3 pts (split 2027-01-01 from requests-never-hold-the-viewer, whose rest went to milestone 6; new in 0.3)
+* [x] [A pattern to filter on never holds the viewer](milestone-5-after-0-2/filter-beside-the-loop.md) — 3 pts (split 2027-01-01 from requests-never-hold-the-viewer, whose rest went to milestone 6; new in 0.3)
 * [x] [An empty line in a list of results can be opened](milestone-5-after-0-2/empty-entry-opens.md) — 2 pts (found 2026-12-25 by the review of search-finds-empty-lines; older; split roles)
 * [x] [The format check does not grow out of a Windows command line](milestone-5-after-0-2/fmt-in-parts.md) — 1 pts (found 2026-12-24; split roles)
 * [ ] [Ptyxis, GNOME Terminal and other VTE terminals show what they can](milestone-5-after-0-2/vte-terminals.md) — 2 pts (Andreas, 2026-12-24; split roles)
