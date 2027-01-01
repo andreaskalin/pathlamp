@@ -222,19 +222,22 @@ impl Client {
         self.session.collect_jobs();
     }
 
-    /// Turns until no job runs and none is started, and returns the drawings.
-    /// `each` sees those of every turn.
+    /// Turns until no job runs, none is started and none waits for the thread of
+    /// a cancelled one, and returns the drawings. `each` sees those of every
+    /// turn.
     #[track_caller]
     pub fn finish_seeing(&mut self, mut each: impl FnMut(&Drawings)) -> Drawings {
         for _ in 0..TURNS {
             let (drawn, news) = self.ask();
             each(&drawn);
-            let running = self.running();
-            if running == 0 && !news {
-                return drawn;
-            }
-            if running > 0 {
+            if self.running() > 0 {
                 self.wait();
+            } else if self.session.drawings_under_way(&self.document) {
+                // A cancelled job is no running one, but its thread draws to
+                // the end, and wakes the client then.
+                let _ = self.wakes.recv_timeout(Duration::from_millis(10));
+            } else if !news {
+                return drawn;
             }
         }
         panic!("drawings are started without end");
