@@ -327,3 +327,40 @@ fn with_a_pane_focused_the_listing_row_is_not_reversed() {
     assert!(!cells[0].modifier.contains(Modifier::REVERSED), "{cells:?}");
     assert!(all(&cells, Modifier::BOLD), "{cells:?}");
 }
+
+fn search(view: &mut EventLoop, pattern: &str) {
+    key(view, "/");
+    for c in pattern.chars() {
+        key(view, &c.to_string());
+    }
+    key(view, "enter");
+}
+
+/// The columns of `name`'s cells that have `modifier`, counted from its
+/// first.
+fn marked(view: &mut EventLoop, name: &str, modifier: Modifier) -> Vec<usize> {
+    let cells = name_cells(view, name);
+    let cells = cells.iter().enumerate();
+    cells
+        .filter(|(_, cell)| cell.modifier.contains(modifier))
+        .map(|(col, _)| col)
+        .collect()
+}
+
+#[test]
+fn a_match_on_the_cursor_row_is_underlined_and_the_others_are_as_before() {
+    let (mut view, _tmp, _root) = listing();
+    search(&mut view, "md");
+    assert_eq!(marked(&mut view, "d.md", Modifier::REVERSED), [0, 1, 2, 3]);
+    assert_eq!(marked(&mut view, "d.md", Modifier::UNDERLINED), [2, 3]);
+    assert_eq!(marked(&mut view, "e.md", Modifier::REVERSED), [2, 3]);
+    assert_eq!(marked(&mut view, "e.md", Modifier::UNDERLINED), [0usize; 0]);
+}
+
+#[test]
+fn a_match_of_a_whole_name_on_the_cursor_row_is_seen() {
+    let (mut view, _tmp, _root) = listing();
+    search(&mut view, "cc/");
+    assert_eq!(marked(&mut view, "cc/", Modifier::REVERSED), [0, 1, 2]);
+    assert_eq!(marked(&mut view, "cc/", Modifier::UNDERLINED), [0, 1, 2]);
+}
